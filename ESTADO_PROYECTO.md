@@ -1,6 +1,6 @@
 # Estado del Proyecto — Soleil Recomp (Android)
 
-> Última actualización: **Fase 4E** lista y subida a GitHub para compilación de APK y pruebas en Android.
+> Última actualización: **Fase 4F** lista y subida a GitHub para compilación de APK (`soleil-recomp-fase4f-debug.apk`) y pruebas en Android.
 
 ## 1. ROM local analizada (NO está en GitHub)
 - Archivo local: `rom_local/Soleil (Spain).md` (siempre bloqueada en `.gitignore`).
@@ -23,15 +23,17 @@
   - Eliminación total del popping de sprites en los 58 puntos de recorte de la ROM (OK).
   - Fondos de interiores (casa inicial) y bordes de fin de escenario limpios sin rayas (OK).
   - HUD completo arriba del todo y alineado (manzana azul, `x0`, corazones, `MAX`, oro) en `8:7` y `1:1` (OK).
-- **Fase 4E (pendiente de prueba en Android):**
-  1. **Eliminación del parpadeo puntual a negro (`vdp.cpp`):**
-     - `tryActivateSoleilMap()` ahora prueba la predicción continua del fotograma anterior (`prevCtx`) **antes** de comprobar `($A502 & 0xF000) == planeBase` (evitando perder 1 fotograma cuando el 68000 envuelve `$A502` de `$CFxx -> $D0xx -> $C0xx` o `$C000 -> $BFFC -> $C07C` justo en la línea 0 a 60 Hz) y tampoco descarta el fotograma si `$A4E0` está brevemente activo.
-  2. **Menú de guardar / inventario limpio (`vdp.cpp`):**
-     - Soleil dibuja ese menú en la capa **Window** a pantalla completa (`R18 = 0x1F`) sin borrar el mapa anterior de Plane A VRAM/WRAM. Ahora `prepareFrameMapContext()` detecta cualquier Window a pantalla completa y desactiva la extensión de mapa, dejando bordes negros totalmente limpios en `16:9`, `8:7` y `1:1`.
-  3. **Mapa general sin franjas amarillas ni parpadeo (`vdp.cpp`, `engine.cpp`):**
-     - Replicada en `Vdp::sampleSoleilWorldMapPlaneB()` la subrutina `0x002ECE..0x00302A` de Soleil (WRAM `$FF6C08` + flags `$FFC800` + tabla ROM `$00111400`) para dibujar los caminos/rutas del Plane B directamente sin depender del envoltorio VRAM de 256px (eliminando la franja amarilla superior en `8:7`/`1:1` y el rectángulo amarillo inferior izquierdo en `16:9`).
-  4. **Pantalla de título adaptada a todos los formatos (`vdp.cpp`):**
-     - Detecta la pantalla de título (`$FFC84C == 0x00039C3A`) y extiende el fondo ilustrado sin deformación en `16:9` (espejado suave en los márgenes laterales exteriores), `8:7` y `1:1` (extensión limpia de cielo superior y horizonte inferior), manteniendo centrados los sprites del logo **SOLEIL** y el texto.
+- **Fase 4E (commit `9db42ee`, probada en Android):**
+  - Eliminación total del parpadeo a negro en todas las relaciones de aspecto (OK).
+  - Menú de guardar / inventario limpio con bordes negros sin restos de mapa (OK).
+- **Fase 4F (pendiente de prueba en Android):**
+  1. **Mapa exterior / general limpio sin franjas amarillas ni caminos clonados (`vdp.cpp`, `vdp.h`):**
+     - Corregido el orden de detección en `prepareFrameMapContext()`: al salir del pueblo de Soleil, `$A508/$A50A/$A518/$A51C` conservaban las dimensiones `2×2` (`512×512`) y capturaban el mapa general como mapa normal (`isWorldMap = false`), haciendo que Plane B envolviera la VRAM de 256 px (clonando los caminos amarillos arriba y mostrando las filas fuera de pantalla `$FF7408 = 0x0000` como franja/rectángulo amarillo).
+     - Ahora el mapa general se detecta primero verificando en vivo **tanto Plane A (`$FF2C04`) como Plane B (`verifySoleilWorldMapPlaneB` contra `$FF6C08 + $FFC800 + ROM $111400`)**, y toda la capa Plane B del mapa general se renderiza directamente desde `sampleSoleilWorldMapPlaneB()`.
+  2. **Pantalla de título sin clonados ni rayas verticales (`vdp.cpp`, `vdp.h`):**
+     - Eliminado el espejado horizontal y estirado vertical (`titleScreenActive_` / `titleSampleX` / `titleSampleY`) que reflejaba el texto de copyright en `16:9` y estiraba la última línea de `COMPUTER DESIGNED BY NEXTECH` en `8:7` y `1:1`. Ahora usa márgenes negros puros que se funden de forma natural con el fondo negro del título en todos los formatos.
+  3. **Nombre y versión de la APK actualizados a Fase 4F (`.github/workflows/android-apk.yml`, `android/app/build.gradle.kts`):**
+     - Artefacto y archivo renombrados a `soleil-recomp-fase4f-debug.apk` (`versionCode = 9`, `versionName = "0.5.6-fase4f"`).
 
 ## 3. Notas técnicas
 - En este PC Windows no hay Java/C++/CMake locales; toda la compilación de APK ocurre en **GitHub Actions** (`ubuntu-latest`).

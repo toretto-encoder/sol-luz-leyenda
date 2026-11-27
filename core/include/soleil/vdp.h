@@ -76,6 +76,11 @@ private:
                                  int rowStrideBytes,
                                  uint16_t metatileMask) const;
     uint16_t sampleSoleilWorldMapPlaneB(int worldX, int worldY) const;
+    bool verifySoleilWorldMapPlaneB(int candCamX,
+                                    int candCamY,
+                                    uint16_t planeBBase,
+                                    int hScrollB,
+                                    int vScrollB) const;
     int verifySoleilCandidate(int candCamX,
                               int candCamY,
                               int mapWidthPx,
@@ -106,7 +111,6 @@ private:
     const uint8_t* workRam_{nullptr};
     const RomImage* rom_{nullptr};
     SoleilMapContext mapCtx_{};
-    bool titleScreenActive_{false};
 
     std::array<uint8_t, 65536> vram_{};
     std::array<uint16_t, 64> cram_{};
