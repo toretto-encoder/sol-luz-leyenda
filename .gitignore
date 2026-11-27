@@ -39,6 +39,7 @@ local.properties
 *.dex
 *.class
 *.keystore
+!android/app/debug-test.keystore
 *.jks
 captures/
 .externalNativeBuild/

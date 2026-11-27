@@ -56,5 +56,6 @@
 
 ## 4. Notas técnicas para el asistente en un chat nuevo
 - En este PC Windows no hay Java/C++/CMake locales; toda la compilación de APK ocurre en **GitHub Actions** (`ubuntu-latest`).
+- Firma Debug fija en `android/app/debug-test.keystore` para que Android permita actualizar las futuras APK encima sin desinstalar ni perder ROM/SRAM.
 - Git está instalado en `C:\Program Files\Git\cmd\git.exe` y el repositorio ya apunta a `origin` (`https://github.com/toretto-encoder/soleil-recomp.git`, rama `main`).
 - Mantener siempre `rom_local/` y `third_party/` fuera de Git.

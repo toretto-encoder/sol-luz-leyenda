@@ -118,7 +118,9 @@ jobs:
 
       - name: Compilar APK Debug (68000 + VDP + Z80 + YM2612 + PSG)
         working-directory: android
-        run: gradle assembleDebug --stacktrace
+        run: |
+          keytool -list -keystore app/debug-test.keystore -storepass android
+          gradle assembleDebug --stacktrace
 
       - name: Preparar APK generada
         shell: bash
