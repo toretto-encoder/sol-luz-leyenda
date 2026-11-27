@@ -11,6 +11,8 @@ Engine::Engine()
       frameCounter_(0) {
     bus_.attachRom(&rom_);
     bus_.attachVdp(&vdp_);
+    bus_.attachAudio(&audio_);
+    audio_.attachBus(&bus_);
     vdp_.attachCpu(&cpu_);
     cpu_.attachBus(&bus_);
     resizeBuffer();
@@ -20,9 +22,11 @@ bool Engine::loadRom(const uint8_t* data, size_t size, std::string& errorOut) {
     if (!rom_.loadFromBytes(data, size, errorOut)) {
         return false;
     }
+    const bool isPal = rom_.header().isPal;
     bus_.reset(true);
     vdp_.reset();
-    vdp_.setPalMode(rom_.header().isPal);
+    vdp_.setPalMode(isPal);
+    audio_.reset(isPal);
     cpu_.reset();
     frameCounter_ = 0;
     return true;
@@ -32,9 +36,11 @@ void Engine::resetGame() {
     if (!rom_.isLoaded()) {
         return;
     }
+    const bool isPal = rom_.header().isPal;
     bus_.reset(false);
     vdp_.reset();
-    vdp_.setPalMode(rom_.header().isPal);
+    vdp_.setPalMode(isPal);
+    audio_.reset(isPal);
     cpu_.reset();
     frameCounter_ = 0;
 }
@@ -56,6 +62,26 @@ float Engine::getTargetFps() const {
 
 void Engine::setPad1State(uint8_t buttonsMask) {
     bus_.setPad1State(buttonsMask);
+}
+
+void Engine::importSram(const uint8_t* data, size_t size) {
+    bus_.loadSram(data, size);
+}
+
+const std::array<uint8_t, 8192>& Engine::exportSram() const {
+    return bus_.sram();
+}
+
+bool Engine::isSramDirty() const {
+    return bus_.isSramDirty();
+}
+
+void Engine::clearSramDirty() {
+    bus_.clearSramDirty();
+}
+
+size_t Engine::drainAudioPcm(int16_t* outSamples, size_t maxSamples) {
+    return audio_.drainPcm(outSamples, maxSamples);
 }
 
 void Engine::setAspectRatio(AspectRatioMode mode) {
@@ -98,9 +124,11 @@ void Engine::runMegaDriveFrame() {
     const int w = frameConfig_.internalWidth;
     const int h = frameConfig_.internalHeight;
     const int totalLines = rom_.header().isPal ? 312 : 262;
-    constexpr int kActiveCycles = 380;
-    constexpr int kHBlankCycles = 108;
-    constexpr int kLineCycles = kActiveCycles + kHBlankCycles;
+    constexpr int kActiveCycles68k = 380;
+    constexpr int kHBlankCycles68k = 108;
+    constexpr int kLineCycles68k = kActiveCycles68k + kHBlankCycles68k;
+    // Reloj Z80 (~3.55 MHz) / 50 Hz / 312 lineas ~= 227.4 ciclos por scanline
+    constexpr int kLineCyclesZ80 = 228;
 
     vdp_.onFrameStart(framebuffer_.data(), w, h);
 
@@ -110,24 +138,28 @@ void Engine::runMegaDriveFrame() {
         vdp_.setVBlank(false);
         vdp_.setHBlank(false);
 
-        cpu_.execute(kActiveCycles);
+        cpu_.execute(kActiveCycles68k);
         vdp_.renderScanline(line, framebuffer_.data(), w, h);
 
         vdp_.setHBlank(true);
         vdp_.onActiveScanlineEnd(line);
-        cpu_.execute(kHBlankCycles);
+        cpu_.execute(kHBlankCycles68k);
+        audio_.stepScanline(kLineCyclesZ80);
     }
 
-    // Inicio de VBlank (linea 224 -> dispara V-Int nivel 6 si esta habilitado)
+    // Inicio de VBlank (linea 224 -> V-Int 68000 nivel 6 + INT del Z80)
     vdp_.setScanline(224);
     vdp_.setHBlank(false);
     vdp_.onVBlankStart();
-    cpu_.execute(kLineCycles);
+    audio_.triggerVBlankInterrupt();
+    cpu_.execute(kLineCycles68k);
+    audio_.stepScanline(kLineCyclesZ80);
 
     // Resto de lineas de VBlank
     for (int line = 225; line < totalLines; ++line) {
         vdp_.setScanline(line);
-        cpu_.execute(kLineCycles);
+        cpu_.execute(kLineCycles68k);
+        audio_.stepScanline(kLineCyclesZ80);
     }
 }
 

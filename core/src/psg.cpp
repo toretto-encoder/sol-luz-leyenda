@@ -1,0 +1,140 @@
+#include "soleil/psg.h"
+
+namespace soleil {
+
+namespace {
+
+// Tabla logaritmica oficial del SN76489 (atenuacion de 2 dB por paso, nivel 15 = silencio)
+constexpr int32_t kPsgVolumeTable[16] = {
+    3200, 2542, 2019, 1604,
+    1274, 1012,  804,  638,
+     507,  403,  320,  254,
+     202,  160,  127,    0
+};
+
+} // namespace
+
+Psg::Psg() {
+    reset(3546894.0);
+}
+
+void Psg::reset(double clockHz) {
+    clockHz_ = clockHz;
+    tickAccum_ = 0.0;
+    toneRegs_.fill(0);
+    volumeRegs_.fill(15); // Silencio inicial en los 4 canales
+    counters_.fill(1);
+    outputs_.fill(1);
+    latchedChannel_ = 0;
+    latchedVolume_ = false;
+    lfsr_ = 0x8000;
+}
+
+void Psg::write(uint8_t value) {
+    if ((value & 0x80U) != 0U) {
+        latchedChannel_ = static_cast<uint8_t>((value >> 5) & 0x03U);
+        latchedVolume_ = (value & 0x10U) != 0U;
+        const uint8_t data = static_cast<uint8_t>(value & 0x0FU);
+
+        if (latchedVolume_) {
+            volumeRegs_[latchedChannel_] = data;
+        } else if (latchedChannel_ == 3) {
+            toneRegs_[3] = data & 0x07U;
+            lfsr_ = 0x8000;
+        } else {
+            toneRegs_[latchedChannel_] = static_cast<uint16_t>((toneRegs_[latchedChannel_] & 0x03F0U) | data);
+        }
+    } else {
+        const uint8_t data = static_cast<uint8_t>(value & 0x3FU);
+        if (latchedVolume_) {
+            volumeRegs_[latchedChannel_] = data & 0x0FU;
+        } else if (latchedChannel_ == 3) {
+            toneRegs_[3] = data & 0x07U;
+            lfsr_ = 0x8000;
+        } else {
+            toneRegs_[latchedChannel_] =
+                static_cast<uint16_t>((toneRegs_[latchedChannel_] & 0x000FU) | (static_cast<uint16_t>(data) << 4));
+        }
+    }
+}
+
+void Psg::stepTick() {
+    // Canales de tono 0..2
+    for (int ch = 0; ch < 3; ++ch) {
+        --counters_[ch];
+        if (counters_[ch] <= 0) {
+            const uint16_t reload = toneRegs_[ch];
+            if (reload <= 1) {
+                counters_[ch] = 1;
+                outputs_[ch] = 1;
+            } else {
+                counters_[ch] = static_cast<int>(reload);
+                outputs_[ch] = -outputs_[ch];
+            }
+        }
+    }
+
+    // Canal de ruido 3
+    --counters_[3];
+    if (counters_[3] <= 0) {
+        int reload = 16;
+        switch (toneRegs_[3] & 0x03U) {
+            case 0: reload = 0x10; break;
+            case 1: reload = 0x20; break;
+            case 2: reload = 0x40; break;
+            case 3: reload = (toneRegs_[2] > 0) ? static_cast<int>(toneRegs_[2]) : 1; break;
+            default: break;
+        }
+        counters_[3] = reload;
+        outputs_[3] = -outputs_[3];
+
+        if (outputs_[3] > 0) {
+            const bool whiteNoise = (toneRegs_[3] & 0x04U) != 0U;
+            uint16_t feedback = 0;
+            if (whiteNoise) {
+                // Taps oficiales de Sega Mega Drive: bits 0 y 3 (mascara 0x0009)
+                feedback = static_cast<uint16_t>(((lfsr_ & 0x0001U) ^ ((lfsr_ >> 3) & 0x0001U)) & 1U);
+            } else {
+                feedback = static_cast<uint16_t>(lfsr_ & 0x0001U);
+            }
+            lfsr_ = static_cast<uint16_t>((lfsr_ >> 1) | (feedback << 15));
+        }
+    }
+}
+
+int32_t Psg::generateSample(double outputRateHz) {
+    // El SN76489 divide su reloj de entrada por 16 internamente
+    const double ticksPerSample = (clockHz_ / 16.0) / outputRateHz;
+    tickAccum_ += ticksPerSample;
+
+    int32_t accum = 0;
+    int count = 0;
+    while (tickAccum_ >= 1.0) {
+        stepTick();
+        tickAccum_ -= 1.0;
+
+        int32_t mix = 0;
+        for (int ch = 0; ch < 3; ++ch) {
+            mix += outputs_[ch] * kPsgVolumeTable[volumeRegs_[ch] & 0x0FU];
+        }
+        const int noiseOut = (lfsr_ & 1U) ? 1 : -1;
+        mix += noiseOut * kPsgVolumeTable[volumeRegs_[3] & 0x0FU];
+
+        accum += mix;
+        ++count;
+    }
+
+    if (count > 0) {
+        return accum / count;
+    }
+
+    int32_t mix = 0;
+    for (int ch = 0; ch < 3; ++ch) {
+        mix += outputs_[ch] * kPsgVolumeTable[volumeRegs_[ch] & 0x0FU];
+    }
+    const int noiseOut = (lfsr_ & 1U) ? 1 : -1;
+    mix += noiseOut * kPsgVolumeTable[volumeRegs_[3] & 0x0FU];
+    return mix;
+}
+
+} // namespace soleil

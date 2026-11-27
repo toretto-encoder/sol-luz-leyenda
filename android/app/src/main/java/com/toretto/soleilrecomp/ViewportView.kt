@@ -11,7 +11,9 @@ import android.view.View
 
 class ViewportView(
     context: Context,
-    private val engine: NativeEngine
+    private val engine: NativeEngine,
+    private val audioOutput: AudioOutput,
+    private val onAfterFrame: () -> Unit
 ) : View(context), Choreographer.FrameCallback {
 
     private val pixelPaint = Paint().apply {
@@ -20,6 +22,7 @@ class ViewportView(
     }
 
     private val destRect = Rect()
+    private val pcmBuffer = ShortArray(4096)
     private var frameBitmap: Bitmap? = null
     private var isRunning = false
     private var lastFrameNanos = 0L
@@ -60,7 +63,7 @@ class ViewportView(
         if (lastFrameNanos == 0L) {
             lastFrameNanos = frameTimeNanos
             if (!hasRenderedOnce) {
-                engine.stepFrame()
+                stepOneFrame()
                 hasRenderedOnce = true
             }
         } else {
@@ -70,7 +73,7 @@ class ViewportView(
 
             var steps = 0
             while (accumulatorSeconds >= stepSeconds && steps < 2) {
-                engine.stepFrame()
+                stepOneFrame()
                 accumulatorSeconds -= stepSeconds
                 hasRenderedOnce = true
                 steps++
@@ -82,6 +85,15 @@ class ViewportView(
 
         invalidate()
         Choreographer.getInstance().postFrameCallback(this)
+    }
+
+    private fun stepOneFrame() {
+        engine.stepFrame()
+        val count = engine.drainAudioPcm(pcmBuffer)
+        if (count > 0) {
+            audioOutput.writeSamples(pcmBuffer, count)
+        }
+        onAfterFrame()
     }
 
     override fun onDraw(canvas: Canvas) {

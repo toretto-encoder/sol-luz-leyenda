@@ -1,5 +1,7 @@
 #include "soleil/memory_bus.h"
 
+#include "soleil/audio.h"
+
 #include <algorithm>
 
 namespace soleil {
@@ -17,16 +19,18 @@ void MemoryBus::attachVdp(Vdp* vdp) {
     vdp_ = vdp;
 }
 
+void MemoryBus::attachAudio(AudioSubsystem* audio) {
+    audio_ = audio;
+}
+
 void MemoryBus::reset(bool clearSram) {
     workRam_.fill(0);
-    z80Ram_.fill(0);
     if (clearSram) {
         sram_.fill(0xFF);
+        sramDirty_ = false;
     }
     sramEnabled_ = true;
     sramWritable_ = true;
-    z80BusRequested_ = false;
-    z80Reset_ = true;
     tmssRegister_ = 0;
 
     // En arranque en frio los registros de control I/O ($A10008-$A1000D) deben ser 0x00
@@ -54,6 +58,15 @@ void MemoryBus::loadSram(const uint8_t* data, size_t size) {
         const size_t copyLen = std::min(size, sram_.size());
         std::copy_n(data, copyLen, sram_.begin());
     }
+    sramDirty_ = false;
+}
+
+bool MemoryBus::isSramDirty() const {
+    return sramDirty_;
+}
+
+void MemoryBus::clearSramDirty() {
+    sramDirty_ = false;
 }
 
 uint8_t MemoryBus::readControllerPort1() const {
@@ -100,22 +113,15 @@ uint8_t MemoryBus::read8(uint32_t address) const {
         return 0xFF;
     }
 
-    // 0xA00000 - 0xA0FFFF: Memoria Z80 y YM2612 (bit 7 = 0 => listo)
+    // 0xA00000 - 0xA0FFFF: Memoria Z80 y YM2612
     if (addr >= 0xA00000U && addr <= 0xA0FFFFU) {
-        if (addr <= 0xA01FFFU) {
-            return z80Ram_[addr & 0x1FFFU];
-        }
-        if (addr >= 0xA02000U && addr <= 0xA03FFFU) {
-            return z80Ram_[addr & 0x1FFFU];
-        }
-        return 0x00;
+        return audio_ != nullptr ? audio_->readZ80Space8(addr & 0xFFFFU) : 0x00U;
     }
 
     // 0xA10000 - 0xA1001F: Registro de version de hardware y puertos I/O
     if (addr >= 0xA10000U && addr <= 0xA1001FU) {
         const uint32_t reg = addr & 0x1EU;
         if (reg == 0x00U) {
-            // Bit 7: Overseas (1), Bit 6: PAL (1 si es ROM PAL), Bit 5: Sin Mega-CD (1)
             const bool isPal = (rom_ != nullptr && rom_->isLoaded()) ? rom_->header().isPal : true;
             return isPal ? 0xE0U : 0xA0U;
         }
@@ -123,7 +129,7 @@ uint8_t MemoryBus::read8(uint32_t address) const {
             return readControllerPort1();
         }
         if (reg == 0x04U) {
-            return 0x7FU; // Puerto 2 sin pulsar
+            return 0x7FU;
         }
         if (reg == 0x06U) {
             return ioDataExt_;
@@ -142,12 +148,9 @@ uint8_t MemoryBus::read8(uint32_t address) const {
 
     // 0xA11100: Estado de bus Z80 (bit 0 = 0 cuando el 68000 posee el bus)
     if (addr == 0xA11100U) {
-        return (z80BusRequested_ && !z80Reset_) ? 0x00U : 0x01U;
+        return (audio_ != nullptr && audio_->isZ80BusGranted()) ? 0x00U : 0x01U;
     }
-    if (addr == 0xA11101U) {
-        return 0x00U;
-    }
-    if (addr == 0xA11200U || addr == 0xA11201U) {
+    if (addr == 0xA11101U || addr == 0xA11200U || addr == 0xA11201U) {
         return 0x00U;
     }
 
@@ -168,6 +171,12 @@ uint8_t MemoryBus::read8(uint32_t address) const {
 
 uint16_t MemoryBus::read16(uint32_t address) const {
     const uint32_t addr = address & 0x00FFFFFEU;
+
+    // En Mega Drive las lecturas de 16 bits al espacio Z80 duplican el byte leido
+    if (addr >= 0xA00000U && addr <= 0xA0FFFFU) {
+        const uint8_t b = read8(addr);
+        return static_cast<uint16_t>((static_cast<uint16_t>(b) << 8) | b);
+    }
 
     if (addr >= 0xC00000U && addr <= 0xC0001FU && vdp_ != nullptr) {
         const uint32_t port = addr & 0x1EU;
@@ -205,16 +214,21 @@ void MemoryBus::write8(uint32_t address, uint8_t value) {
             if (h.hasSram && addr >= h.sramStart && addr <= h.sramEnd) {
                 const uint32_t offset = (addr - h.sramStart) >> 1;
                 if (offset < sram_.size()) {
-                    sram_[offset] = value;
+                    if (sram_[offset] != value) {
+                        sram_[offset] = value;
+                        sramDirty_ = true;
+                    }
                 }
             }
         }
         return;
     }
 
-    // Memoria Z80
-    if (addr >= 0xA00000U && addr <= 0xA03FFFU) {
-        z80Ram_[addr & 0x1FFFU] = value;
+    // Espacio Z80 y YM2612
+    if (addr >= 0xA00000U && addr <= 0xA0FFFFU) {
+        if (audio_ != nullptr) {
+            audio_->writeZ80Space8(addr & 0xFFFFU, value);
+        }
         return;
     }
 
@@ -239,11 +253,15 @@ void MemoryBus::write8(uint32_t address, uint8_t value) {
 
     // Control de bus y reset del Z80
     if (addr == 0xA11100U) {
-        z80BusRequested_ = (value & 0x01U) != 0U;
+        if (audio_ != nullptr) {
+            audio_->setZ80BusRequest((value & 0x01U) != 0U);
+        }
         return;
     }
     if (addr == 0xA11200U) {
-        z80Reset_ = (value & 0x01U) == 0U;
+        if (audio_ != nullptr) {
+            audio_->setZ80Reset((value & 0x01U) == 0U);
+        }
         return;
     }
 
@@ -254,10 +272,16 @@ void MemoryBus::write8(uint32_t address, uint8_t value) {
         return;
     }
 
-    // Escrituras de 8 bits a puertos VDP (se duplican en ambos bytes en hardware real)
-    if (addr >= 0xC00000U && addr <= 0xC0001FU && vdp_ != nullptr) {
-        const uint32_t port = addr & 0x1EU;
-        if (port <= 0x06U) {
+    // Puertos VDP y PSG (0xC00011, 0xC00013, 0xC00015, 0xC00017)
+    if (addr >= 0xC00000U && addr <= 0xC0001FU) {
+        const uint32_t port = addr & 0x1FU;
+        if (port >= 0x10U && (port & 0x01U) == 0x01U) {
+            if (audio_ != nullptr) {
+                audio_->writePsg(value);
+            }
+            return;
+        }
+        if ((port & 0x1EU) <= 0x06U && vdp_ != nullptr) {
             const uint16_t mirrored = static_cast<uint16_t>((static_cast<uint16_t>(value) << 8) | value);
             write16(addr & ~1U, mirrored);
         }
@@ -274,6 +298,14 @@ void MemoryBus::write8(uint32_t address, uint8_t value) {
 void MemoryBus::write16(uint32_t address, uint16_t value) {
     const uint32_t addr = address & 0x00FFFFFEU;
 
+    // En Mega Drive las escrituras de 16 bits al espacio Z80 escriben solo el byte alto
+    if (addr >= 0xA00000U && addr <= 0xA0FFFFU) {
+        if (audio_ != nullptr) {
+            audio_->writeZ80Space8(addr & 0xFFFFU, static_cast<uint8_t>(value >> 8));
+        }
+        return;
+    }
+
     // Registro TMSS ("SEGA")
     if (addr == 0xA14000U) {
         tmssRegister_ = (tmssRegister_ & 0x0000FFFFU) | (static_cast<uint32_t>(value) << 16);
@@ -286,24 +318,36 @@ void MemoryBus::write16(uint32_t address, uint16_t value) {
 
     // Control de bus / reset Z80 escrito como 16 bits
     if (addr == 0xA11100U) {
-        z80BusRequested_ = (value & 0x0100U) != 0U;
+        if (audio_ != nullptr) {
+            audio_->setZ80BusRequest((value & 0x0100U) != 0U);
+        }
         return;
     }
     if (addr == 0xA11200U) {
-        z80Reset_ = (value & 0x0100U) == 0U;
+        if (audio_ != nullptr) {
+            audio_->setZ80Reset((value & 0x0100U) == 0U);
+        }
         return;
     }
 
-    // Puertos del VDP
-    if (addr >= 0xC00000U && addr <= 0xC0001FU && vdp_ != nullptr) {
+    // Puertos del VDP y PSG
+    if (addr >= 0xC00000U && addr <= 0xC0001FU) {
         const uint32_t port = addr & 0x1EU;
-        if (port == 0x00U || port == 0x02U) {
-            vdp_->writeData16(value);
+        if (port >= 0x10U) {
+            if (audio_ != nullptr) {
+                audio_->writePsg(static_cast<uint8_t>(value & 0xFFU));
+            }
             return;
         }
-        if (port == 0x04U || port == 0x06U) {
-            vdp_->writeControl16(value, *this);
-            return;
+        if (vdp_ != nullptr) {
+            if (port == 0x00U || port == 0x02U) {
+                vdp_->writeData16(value);
+                return;
+            }
+            if (port == 0x04U || port == 0x06U) {
+                vdp_->writeControl16(value, *this);
+                return;
+            }
         }
         return;
     }

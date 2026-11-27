@@ -35,12 +35,14 @@ jobs:
           fi
           echo "Verificacion anti-ROM superada correctamente."
 
-      - name: Preparar nucleo Motorola 68000 (Musashi MIT)
+      - name: Preparar nucleos open-source (Musashi 68K, Z80 y YM2612)
         shell: bash
         run: |
           set -euo pipefail
-          rm -rf third_party/musashi
+          rm -rf third_party
           mkdir -p third_party
+
+          # 1) Motorola 68000 (Musashi - MIT)
           git clone --depth 1 https://github.com/kstenerud/Musashi.git third_party/musashi
 
           python3 - <<'EOF'
@@ -82,7 +84,14 @@ jobs:
           gcc -O2 third_party/musashi/m68kmake.c -o third_party/musashi/m68kmake
           (cd third_party/musashi && ./m68kmake)
           rm -f third_party/musashi/m68kmake
-          ls -lh third_party/musashi/m68kops.c third_party/musashi/m68kops.h
+
+          # 2) Zilog Z80 (superzazu/z80 - MIT)
+          git clone --depth 1 https://github.com/superzazu/z80.git third_party/z80
+
+          # 3) Yamaha YM2612 FM (aaronsgiles/ymfm - BSD-3-Clause)
+          git clone --depth 1 https://github.com/aaronsgiles/ymfm.git third_party/ymfm
+
+          ls -lh third_party/musashi/m68kops.c third_party/z80/z80.c third_party/ymfm/src/ymfm_opn.cpp
 
       - name: Configurar Java 17
         uses: actions/setup-java@v4
@@ -107,7 +116,7 @@ jobs:
         with:
           gradle-version: '8.9'
 
-      - name: Compilar APK Debug con motor C++ y 68000 nativo
+      - name: Compilar APK Debug (68000 + VDP + Z80 + YM2612 + PSG)
         working-directory: android
         run: gradle assembleDebug --stacktrace
 
@@ -116,12 +125,12 @@ jobs:
         run: |
           set -euo pipefail
           mkdir -p dist
-          cp android/app/build/outputs/apk/debug/app-debug.apk dist/soleil-recomp-fase2-debug.apk
-          ls -lh dist/soleil-recomp-fase2-debug.apk
+          cp android/app/build/outputs/apk/debug/app-debug.apk dist/soleil-recomp-fase3-debug.apk
+          ls -lh dist/soleil-recomp-fase3-debug.apk
 
       - name: Subir APK como artefacto descargable
         uses: actions/upload-artifact@v4
         with:
-          name: soleil-recomp-fase2-debug-apk
-          path: dist/soleil-recomp-fase2-debug.apk
+          name: soleil-recomp-fase3-debug-apk
+          path: dist/soleil-recomp-fase3-debug.apk
           retention-days: 30

@@ -113,6 +113,88 @@ Java_com_toretto_soleilrecomp_NativeEngine_nativeSetPad1State(
 }
 
 JNIEXPORT void JNICALL
+Java_com_toretto_soleilrecomp_NativeEngine_nativeImportSram(
+    JNIEnv* env,
+    jobject,
+    jlong handle,
+    jbyteArray sramBytes
+) {
+    auto* engine = fromHandle(handle);
+    if (engine == nullptr || sramBytes == nullptr) {
+        return;
+    }
+    const jsize len = env->GetArrayLength(sramBytes);
+    if (len <= 0) {
+        return;
+    }
+    jbyte* raw = env->GetByteArrayElements(sramBytes, nullptr);
+    if (raw != nullptr) {
+        engine->importSram(reinterpret_cast<const uint8_t*>(raw), static_cast<size_t>(len));
+        env->ReleaseByteArrayElements(sramBytes, raw, JNI_ABORT);
+    }
+}
+
+JNIEXPORT jbyteArray JNICALL
+Java_com_toretto_soleilrecomp_NativeEngine_nativeExportSram(JNIEnv* env, jobject, jlong handle) {
+    auto* engine = fromHandle(handle);
+    if (engine == nullptr) {
+        return nullptr;
+    }
+    const auto& sram = engine->exportSram();
+    jbyteArray out = env->NewByteArray(static_cast<jsize>(sram.size()));
+    if (out != nullptr) {
+        env->SetByteArrayRegion(
+            out,
+            0,
+            static_cast<jsize>(sram.size()),
+            reinterpret_cast<const jbyte*>(sram.data())
+        );
+    }
+    return out;
+}
+
+JNIEXPORT jboolean JNICALL
+Java_com_toretto_soleilrecomp_NativeEngine_nativeIsSramDirty(JNIEnv*, jobject, jlong handle) {
+    auto* engine = fromHandle(handle);
+    return (engine != nullptr && engine->isSramDirty()) ? JNI_TRUE : JNI_FALSE;
+}
+
+JNIEXPORT void JNICALL
+Java_com_toretto_soleilrecomp_NativeEngine_nativeClearSramDirty(JNIEnv*, jobject, jlong handle) {
+    auto* engine = fromHandle(handle);
+    if (engine != nullptr) {
+        engine->clearSramDirty();
+    }
+}
+
+JNIEXPORT jint JNICALL
+Java_com_toretto_soleilrecomp_NativeEngine_nativeDrainAudioPcm(
+    JNIEnv* env,
+    jobject,
+    jlong handle,
+    jshortArray outBuffer
+) {
+    auto* engine = fromHandle(handle);
+    if (engine == nullptr || outBuffer == nullptr) {
+        return 0;
+    }
+    const jsize capacity = env->GetArrayLength(outBuffer);
+    if (capacity <= 0) {
+        return 0;
+    }
+    jshort* dst = env->GetShortArrayElements(outBuffer, nullptr);
+    if (dst == nullptr) {
+        return 0;
+    }
+    const size_t copied = engine->drainAudioPcm(
+        reinterpret_cast<int16_t*>(dst),
+        static_cast<size_t>(capacity)
+    );
+    env->ReleaseShortArrayElements(outBuffer, dst, 0);
+    return static_cast<jint>(copied);
+}
+
+JNIEXPORT void JNICALL
 Java_com_toretto_soleilrecomp_NativeEngine_nativeSetAspectRatio(
     JNIEnv*,
     jobject,

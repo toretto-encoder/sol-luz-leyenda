@@ -1,11 +1,13 @@
 #pragma once
 
 #include "soleil/aspect_ratio.h"
+#include "soleil/audio.h"
 #include "soleil/cpu_68k.h"
 #include "soleil/memory_bus.h"
 #include "soleil/rom.h"
 #include "soleil/vdp.h"
 
+#include <array>
 #include <cstddef>
 #include <cstdint>
 #include <string>
@@ -25,14 +27,22 @@ public:
 
     void setPad1State(uint8_t buttonsMask);
 
+    // Persistencia de guardado SRAM (8 KB)
+    void importSram(const uint8_t* data, size_t size);
+    const std::array<uint8_t, 8192>& exportSram() const;
+    bool isSramDirty() const;
+    void clearSramDirty();
+
+    // Audio PCM estereo a 44100 Hz
+    size_t drainAudioPcm(int16_t* outSamples, size_t maxSamples);
+
     void setAspectRatio(AspectRatioMode mode);
     AspectRatioMode getAspectRatio() const;
 
     FrameConfig getCurrentFrameConfig() const;
     std::string getStatusSummary() const;
 
-    // Ejecuta un fotograma completo (68000 + VDP linea a linea) si hay ROM cargada,
-    // o dibuja la pantalla de calibracion si aun no se ha elegido ROM.
+    // Ejecuta un fotograma completo (68000 + Z80 + YM2612 + PSG + VDP linea a linea)
     void stepAndRender();
 
     const uint8_t* getFramebufferRgba() const;
@@ -52,6 +62,7 @@ private:
 
     RomImage rom_;
     Vdp vdp_;
+    AudioSubsystem audio_;
     MemoryBus bus_;
     Cpu68k cpu_;
 };

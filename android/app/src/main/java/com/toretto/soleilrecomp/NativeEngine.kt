@@ -50,6 +50,27 @@ class NativeEngine {
         }
     }
 
+    fun importSram(bytes: ByteArray) {
+        if (nativeHandle != 0L) {
+            nativeImportSram(nativeHandle, bytes)
+        }
+    }
+
+    fun exportSram(): ByteArray? =
+        if (nativeHandle != 0L) nativeExportSram(nativeHandle) else null
+
+    fun isSramDirty(): Boolean =
+        if (nativeHandle != 0L) nativeIsSramDirty(nativeHandle) else false
+
+    fun clearSramDirty() {
+        if (nativeHandle != 0L) {
+            nativeClearSramDirty(nativeHandle)
+        }
+    }
+
+    fun drainAudioPcm(outBuffer: ShortArray): Int =
+        if (nativeHandle != 0L) nativeDrainAudioPcm(nativeHandle, outBuffer) else 0
+
     fun setAspectMode(mode: AspectMode) {
         if (nativeHandle != 0L) {
             nativeSetAspectRatio(nativeHandle, mode.id)
@@ -94,6 +115,11 @@ class NativeEngine {
     private external fun nativeIsRomLoaded(handle: Long): Boolean
     private external fun nativeGetTargetFps(handle: Long): Float
     private external fun nativeSetPad1State(handle: Long, buttonsMask: Int)
+    private external fun nativeImportSram(handle: Long, sramBytes: ByteArray)
+    private external fun nativeExportSram(handle: Long): ByteArray?
+    private external fun nativeIsSramDirty(handle: Long): Boolean
+    private external fun nativeClearSramDirty(handle: Long)
+    private external fun nativeDrainAudioPcm(handle: Long, outBuffer: ShortArray): Int
     private external fun nativeSetAspectRatio(handle: Long, mode: Int)
     private external fun nativeGetFrameWidth(handle: Long): Int
     private external fun nativeGetFrameHeight(handle: Long): Int

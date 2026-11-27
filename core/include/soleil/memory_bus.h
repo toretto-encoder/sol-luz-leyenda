@@ -9,15 +9,17 @@
 
 namespace soleil {
 
+class AudioSubsystem;
+
 // Mapa de memoria de 24 bits del procesador Motorola 68000 en Sega Mega Drive:
 // - 0x000000 - 0x1FFFFF : ROM del cartucho (2 MB en Soleil)
 // - 0x200000 - 0x203FFF : SRAM de guardado (8 KB en bytes impares para Soleil)
-// - 0xA00000 - 0xA0FFFF : Espacio Z80 (8 KB RAM + registros de sonido)
+// - 0xA00000 - 0xA0FFFF : Espacio Z80 (8 KB RAM + YM2612)
 // - 0xA10000 - 0xA1001F : Version de consola (PAL/NTSC) y mandos (3 botones)
 // - 0xA11100 / 0xA11200 : Control de bus y reset del Z80
 // - 0xA130F1            : Control de habilitacion de SRAM
 // - 0xA14000            : Registro TMSS ("SEGA")
-// - 0xC00000 - 0xC0001F : Puertos del chip de video VDP y PSG
+// - 0xC00000 - 0xC0001F : Puertos del chip de video VDP y PSG (0xC00011)
 // - 0xFF0000 - 0xFFFFFF : RAM principal del 68000 (64 KB)
 class MemoryBus {
 public:
@@ -25,6 +27,7 @@ public:
 
     void attachRom(const RomImage* rom);
     void attachVdp(Vdp* vdp);
+    void attachAudio(AudioSubsystem* audio);
     void reset(bool clearSram = false);
 
     uint8_t read8(uint32_t address) const;
@@ -38,24 +41,25 @@ public:
     // Estado del mando 1 (bits activos a 1: 0=Up, 1=Down, 2=Left, 3=Right, 4=B, 5=C, 6=A, 7=Start)
     void setPad1State(uint8_t buttonsMask);
 
-    // Acceso a la SRAM de guardado (8 KB) para persistencia en Android
+    // Persistencia de la SRAM de guardado (8 KB)
     const std::array<uint8_t, 8192>& sram() const;
     void loadSram(const uint8_t* data, size_t size);
+    bool isSramDirty() const;
+    void clearSramDirty();
 
 private:
     uint8_t readControllerPort1() const;
 
     const RomImage* rom_{nullptr};
     Vdp* vdp_{nullptr};
+    AudioSubsystem* audio_{nullptr};
 
     std::array<uint8_t, 65536> workRam_{};
     std::array<uint8_t, 8192> sram_{};
-    std::array<uint8_t, 8192> z80Ram_{};
+    bool sramDirty_{false};
 
     bool sramEnabled_{true};
     bool sramWritable_{true};
-    bool z80BusRequested_{false};
-    bool z80Reset_{true};
     uint32_t tmssRegister_{0};
 
     uint8_t ioData1_{0x7F};

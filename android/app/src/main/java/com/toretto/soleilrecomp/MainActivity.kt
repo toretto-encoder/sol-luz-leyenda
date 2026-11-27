@@ -7,6 +7,7 @@ import android.graphics.Typeface
 import android.graphics.drawable.GradientDrawable
 import android.net.Uri
 import android.os.Bundle
+import android.text.TextUtils
 import android.util.TypedValue
 import android.view.Gravity
 import android.view.InputDevice
@@ -23,16 +24,19 @@ import java.io.File
 class MainActivity : Activity() {
 
     private lateinit var engine: NativeEngine
+    private lateinit var audioOutput: AudioOutput
     private lateinit var viewportView: ViewportView
     private lateinit var touchControlsView: TouchControlsView
     private lateinit var statusText: TextView
     private lateinit var loadRomButton: Button
     private lateinit var resetButton: Button
     private lateinit var toggleControlsButton: Button
+    private lateinit var muteButton: Button
 
     private val aspectButtons = mutableMapOf<AspectMode, Button>()
     private var activeMode: AspectMode = AspectMode.RATIO_4_3
     private var showTouchControls = true
+    private var frameTickCounter = 0
 
     private var touchPadMask = 0
     private var keyPadMask = 0
@@ -42,7 +46,14 @@ class MainActivity : Activity() {
         super.onCreate(savedInstanceState)
 
         engine = NativeEngine()
-        viewportView = ViewportView(this, engine)
+        audioOutput = AudioOutput(44100)
+        viewportView = ViewportView(this, engine, audioOutput) {
+            frameTickCounter++
+            if (frameTickCounter >= 100) {
+                frameTickCounter = 0
+                saveSramIfDirty()
+            }
+        }
         touchControlsView = TouchControlsView(this) { mask ->
             touchPadMask = mask
             syncPadState()
@@ -54,32 +65,31 @@ class MainActivity : Activity() {
             fitsSystemWindows = true
         }
 
+        // Cabecera compacta en 2 filas para no ocupar espacio extra en movil vertical
         val header = LinearLayout(this).apply {
-            orientation = LinearLayout.HORIZONTAL
-            gravity = Gravity.CENTER_VERTICAL
-            setPadding(dp(12), dp(8), dp(12), dp(6))
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(10), dp(6), dp(10), dp(6))
             setBackgroundColor(Color.parseColor("#111827"))
         }
 
-        val headerInfo = LinearLayout(this).apply {
-            orientation = LinearLayout.VERTICAL
+        val headerTopRow = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
         }
 
         val titleView = TextView(this).apply {
-            text = "Soleil Recomp — Fase 2 (68000 + VDP)"
+            text = "Soleil Recomp"
+            maxLines = 1
+            ellipsize = TextUtils.TruncateAt.END
             setTextColor(Color.parseColor("#F8FAFC"))
             setTextSize(TypedValue.COMPLEX_UNIT_SP, 15f)
             setTypeface(typeface, Typeface.BOLD)
         }
 
-        statusText = TextView(this).apply {
-            setTextColor(Color.parseColor("#94A3B8"))
-            setTextSize(TypedValue.COMPLEX_UNIT_SP, 11.5f)
-            setPadding(0, dp(2), 0, 0)
+        muteButton = createHeaderButton("Audio", "#1E293B", "#34D399") {
+            audioOutput.setMuted(!audioOutput.muted)
+            updateMuteButton()
         }
-
-        headerInfo.addView(titleView)
-        headerInfo.addView(statusText)
 
         toggleControlsButton = createHeaderButton("Mandos", "#334155", "#E2E8F0") {
             showTouchControls = !showTouchControls
@@ -87,6 +97,7 @@ class MainActivity : Activity() {
         }
 
         resetButton = createHeaderButton("Reset", "#334155", "#FACC15") {
+            saveSramIfDirty()
             engine.resetGame()
             viewportView.resetTiming()
             Toast.makeText(this, "Consola reiniciada.", Toast.LENGTH_SHORT).show()
@@ -96,18 +107,30 @@ class MainActivity : Activity() {
             openRomPicker()
         }
 
-        val infoParams = LinearLayout.LayoutParams(
+        val titleParams = LinearLayout.LayoutParams(
             0,
             LinearLayout.LayoutParams.WRAP_CONTENT,
             1f
         ).apply {
-            marginEnd = dp(8)
+            marginEnd = dp(6)
         }
 
-        header.addView(headerInfo, infoParams)
-        header.addView(toggleControlsButton, headerBtnParams())
-        header.addView(resetButton, headerBtnParams())
-        header.addView(loadRomButton, headerBtnParams())
+        headerTopRow.addView(titleView, titleParams)
+        headerTopRow.addView(muteButton, headerBtnParams())
+        headerTopRow.addView(toggleControlsButton, headerBtnParams())
+        headerTopRow.addView(resetButton, headerBtnParams())
+        headerTopRow.addView(loadRomButton, headerBtnParams())
+
+        statusText = TextView(this).apply {
+            maxLines = 1
+            ellipsize = TextUtils.TruncateAt.END
+            setTextColor(Color.parseColor("#94A3B8"))
+            setTextSize(TypedValue.COMPLEX_UNIT_SP, 11f)
+            setPadding(0, dp(3), 0, 0)
+        }
+
+        header.addView(headerTopRow)
+        header.addView(statusText)
 
         val gameContainer = FrameLayout(this)
         gameContainer.addView(
@@ -148,7 +171,7 @@ class MainActivity : Activity() {
             }
             val btnParams = LinearLayout.LayoutParams(
                 0,
-                dp(38),
+                dp(36),
                 1f
             ).apply {
                 setMargins(dp(4), 0, dp(4), 0)
@@ -165,20 +188,26 @@ class MainActivity : Activity() {
         tryLoadSavedRom()
         selectAspectMode(AspectMode.RATIO_4_3)
         updateControlsVisibility()
+        updateMuteButton()
     }
 
     override fun onResume() {
         super.onResume()
+        audioOutput.start()
         viewportView.startRendering()
     }
 
     override fun onPause() {
         viewportView.stopRendering()
+        audioOutput.pause()
+        saveSramIfDirty()
         super.onPause()
     }
 
     override fun onDestroy() {
         viewportView.stopRendering()
+        saveSramIfDirty()
+        audioOutput.release()
         engine.destroy()
         super.onDestroy()
     }
@@ -237,7 +266,7 @@ class MainActivity : Activity() {
         engine.setPad1State(touchPadMask or keyPadMask or axisPadMask)
     }
 
-    @Deprecated("Se usa startActivityForResult para no depender de AndroidX en Fase 2")
+    @Deprecated("Se usa startActivityForResult para no depender de AndroidX en Fase 3")
     override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
         super.onActivityResult(requestCode, resultCode, data)
         if (requestCode == REQUEST_PICK_ROM && resultCode == RESULT_OK) {
@@ -257,6 +286,35 @@ class MainActivity : Activity() {
     }
 
     private fun savedRomFile(): File = File(filesDir, "soleil_local_rom.bin")
+    private fun savedSramFile(): File = File(filesDir, "soleil_save.srm")
+
+    private fun loadSavedSramIfPresent() {
+        val file = savedSramFile()
+        if (!file.exists() || !file.isFile) {
+            return
+        }
+        try {
+            val bytes = file.readBytes()
+            if (bytes.isNotEmpty()) {
+                engine.importSram(bytes)
+            }
+        } catch (_: Exception) {
+            // Ignorar si no existe o no se pudo leer
+        }
+    }
+
+    private fun saveSramIfDirty() {
+        if (!engine.isRomLoaded() || !engine.isSramDirty()) {
+            return
+        }
+        try {
+            val data = engine.exportSram() ?: return
+            savedSramFile().writeBytes(data)
+            engine.clearSramDirty()
+        } catch (_: Exception) {
+            // Reintentara en el siguiente ciclo o en onPause
+        }
+    }
 
     private fun tryLoadSavedRom() {
         val file = savedRomFile()
@@ -267,11 +325,12 @@ class MainActivity : Activity() {
             val bytes = file.readBytes()
             val error = engine.loadRom(bytes)
             if (error == null) {
+                loadSavedSramIfPresent()
                 viewportView.resetTiming()
                 updateUiState()
             }
         } catch (_: Exception) {
-            // Si el archivo guardado falla, el usuario podra volver a elegirlo.
+            // El usuario podra volver a elegir la ROM
         }
     }
 
@@ -292,10 +351,11 @@ class MainActivity : Activity() {
             }
 
             savedRomFile().writeBytes(bytes)
+            loadSavedSramIfPresent()
             viewportView.resetTiming()
             updateUiState()
             updateControlsVisibility()
-            Toast.makeText(this, "ROM cargada. Arrancando 68000...", Toast.LENGTH_SHORT).show()
+            Toast.makeText(this, "ROM cargada con audio y guardado SRAM.", Toast.LENGTH_SHORT).show()
         } catch (e: Exception) {
             Toast.makeText(this, "Error al abrir la ROM: ${e.message}", Toast.LENGTH_LONG).show()
         }
@@ -315,12 +375,20 @@ class MainActivity : Activity() {
         loadRomButton.text = if (loaded) "ROM" else "Elegir ROM"
         resetButton.visibility = if (loaded) View.VISIBLE else View.GONE
         toggleControlsButton.visibility = if (loaded) View.VISIBLE else View.GONE
+        muteButton.visibility = if (loaded) View.VISIBLE else View.GONE
     }
 
     private fun updateControlsVisibility() {
         val visible = engine.isRomLoaded() && showTouchControls
         touchControlsView.visibility = if (visible) View.VISIBLE else View.GONE
         toggleControlsButton.text = if (showTouchControls) "Ocultar" else "Mandos"
+    }
+
+    private fun updateMuteButton() {
+        muteButton.text = if (audioOutput.muted) "Mute" else "Audio"
+        muteButton.setTextColor(
+            Color.parseColor(if (audioOutput.muted) "#F87171" else "#34D399")
+        )
     }
 
     private fun updateButtonStyles() {
@@ -344,12 +412,14 @@ class MainActivity : Activity() {
         return Button(this).apply {
             text = label
             isAllCaps = false
-            setTextSize(TypedValue.COMPLEX_UNIT_SP, 12f)
+            minWidth = 0
+            minimumWidth = 0
+            setTextSize(TypedValue.COMPLEX_UNIT_SP, 11.5f)
             setTypeface(typeface, Typeface.BOLD)
-            setPadding(dp(10), 0, dp(10), 0)
+            setPadding(dp(9), 0, dp(9), 0)
             setTextColor(Color.parseColor(fgHex))
             background = GradientDrawable().apply {
-                cornerRadius = dp(9).toFloat()
+                cornerRadius = dp(8).toFloat()
                 setColor(Color.parseColor(bgHex))
             }
             setOnClickListener { onClick() }
@@ -359,9 +429,9 @@ class MainActivity : Activity() {
     private fun headerBtnParams(): LinearLayout.LayoutParams {
         return LinearLayout.LayoutParams(
             LinearLayout.LayoutParams.WRAP_CONTENT,
-            dp(36)
+            dp(32)
         ).apply {
-            marginStart = dp(6)
+            marginStart = dp(5)
         }
     }
 
