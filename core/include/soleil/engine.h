@@ -1,7 +1,11 @@
 #pragma once
 
 #include "soleil/aspect_ratio.h"
+#include "soleil/memory_bus.h"
+#include "soleil/rom.h"
+#include "soleil/vdp.h"
 
+#include <cstddef>
 #include <cstdint>
 #include <string>
 #include <vector>
@@ -11,6 +15,10 @@ namespace soleil {
 class Engine {
 public:
     Engine();
+
+    bool loadRom(const uint8_t* data, size_t size, std::string& errorOut);
+    bool isRomLoaded() const;
+    std::string getRomSummary() const;
 
     void setAspectRatio(AspectRatioMode mode);
     AspectRatioMode getAspectRatio() const;
@@ -34,6 +42,10 @@ private:
     FrameConfig frameConfig_;
     uint64_t frameCounter_;
     std::vector<uint8_t> framebuffer_;
+
+    RomImage rom_;
+    Vdp vdp_;
+    MemoryBus bus_;
 };
 
 } // namespace soleil

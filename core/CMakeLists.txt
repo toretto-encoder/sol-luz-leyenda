@@ -3,6 +3,9 @@ project(soleil_core LANGUAGES CXX)
 
 add_library(soleil_core STATIC
     src/aspect_ratio.cpp
+    src/rom.cpp
+    src/memory_bus.cpp
+    src/vdp.cpp
     src/engine.cpp
 )
 

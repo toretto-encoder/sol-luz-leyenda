@@ -5,6 +5,7 @@
 #include <cstdint>
 #include <cstring>
 #include <jni.h>
+#include <string>
 
 namespace {
 
@@ -40,6 +41,48 @@ Java_com_toretto_soleilrecomp_NativeEngine_nativeCreate(JNIEnv*, jobject) {
 JNIEXPORT void JNICALL
 Java_com_toretto_soleilrecomp_NativeEngine_nativeDestroy(JNIEnv*, jobject, jlong handle) {
     delete fromHandle(handle);
+}
+
+JNIEXPORT jstring JNICALL
+Java_com_toretto_soleilrecomp_NativeEngine_nativeLoadRom(
+    JNIEnv* env,
+    jobject,
+    jlong handle,
+    jbyteArray romBytes
+) {
+    auto* engine = fromHandle(handle);
+    if (engine == nullptr) {
+        return env->NewStringUTF("Motor no inicializado.");
+    }
+    if (romBytes == nullptr) {
+        return env->NewStringUTF("No se recibieron datos de la ROM.");
+    }
+
+    const jsize length = env->GetArrayLength(romBytes);
+    if (length <= 0) {
+        return env->NewStringUTF("El archivo seleccionado esta vacio.");
+    }
+
+    jbyte* raw = env->GetByteArrayElements(romBytes, nullptr);
+    if (raw == nullptr) {
+        return env->NewStringUTF("Error de memoria al leer la ROM.");
+    }
+
+    std::string errorMsg;
+    const bool ok = engine->loadRom(
+        reinterpret_cast<const uint8_t*>(raw),
+        static_cast<size_t>(length),
+        errorMsg
+    );
+    env->ReleaseByteArrayElements(romBytes, raw, JNI_ABORT);
+
+    return env->NewStringUTF(ok ? "" : errorMsg.c_str());
+}
+
+JNIEXPORT jboolean JNICALL
+Java_com_toretto_soleilrecomp_NativeEngine_nativeIsRomLoaded(JNIEnv*, jobject, jlong handle) {
+    auto* engine = fromHandle(handle);
+    return (engine != nullptr && engine->isRomLoaded()) ? JNI_TRUE : JNI_FALSE;
 }
 
 JNIEXPORT void JNICALL

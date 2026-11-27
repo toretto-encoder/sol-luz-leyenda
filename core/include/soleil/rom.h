@@ -1,0 +1,67 @@
+#pragma once
+
+#include <cstddef>
+#include <cstdint>
+#include <string>
+#include <vector>
+
+namespace soleil {
+
+struct RomHeader {
+    std::string consoleName;
+    std::string copyright;
+    std::string domesticTitle;
+    std::string overseasTitle;
+    std::string serial;
+    std::string regionCodes;
+
+    uint16_t headerChecksum{0};
+    uint16_t calculatedChecksum{0};
+    bool checksumValid{false};
+
+    uint32_t romStart{0};
+    uint32_t romEnd{0};
+    uint32_t initialSp{0};
+    uint32_t initialPc{0};
+    uint32_t hIntVector{0};
+    uint32_t vIntVector{0};
+
+    bool hasSram{false};
+    uint8_t sramType{0};
+    uint32_t sramStart{0};
+    uint32_t sramEnd{0};
+
+    bool isPal{false};
+    bool wasSmdInterleaved{false};
+    bool isSoleil{false};
+    size_t sizeBytes{0};
+};
+
+class RomImage {
+public:
+    bool loadFromBytes(const uint8_t* data, size_t size, std::string& errorOut);
+    void clear();
+
+    bool isLoaded() const;
+    const RomHeader& header() const;
+    const std::vector<uint8_t>& bytes() const;
+
+    uint8_t read8(uint32_t address) const;
+    uint16_t read16(uint32_t address) const;
+    uint32_t read32(uint32_t address) const;
+
+    std::string summaryLine() const;
+
+private:
+    static bool isSmdFormat(const uint8_t* data, size_t size);
+    static std::vector<uint8_t> decodeSmd(const uint8_t* data, size_t size);
+    static std::string readAsciiTrimmed(const std::vector<uint8_t>& buf, size_t offset, size_t len);
+    static uint16_t readBe16(const std::vector<uint8_t>& buf, size_t offset);
+    static uint32_t readBe32(const std::vector<uint8_t>& buf, size_t offset);
+
+    std::vector<uint8_t> data_;
+    RomHeader header_{};
+    bool loaded_{false};
+};
+
+} // namespace soleil

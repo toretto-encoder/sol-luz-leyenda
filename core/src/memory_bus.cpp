@@ -1,0 +1,277 @@
+#include "soleil/memory_bus.h"
+
+#include <algorithm>
+
+namespace soleil {
+
+MemoryBus::MemoryBus() {
+    reset();
+}
+
+void MemoryBus::attachRom(const RomImage* rom) {
+    rom_ = rom;
+}
+
+void MemoryBus::attachVdp(Vdp* vdp) {
+    vdp_ = vdp;
+}
+
+void MemoryBus::reset() {
+    workRam_.fill(0);
+    z80Ram_.fill(0);
+    sramEnabled_ = true;
+    sramWritable_ = true;
+    z80BusRequested_ = false;
+    z80Reset_ = true;
+    tmssRegister_ = 0;
+    ioData1_ = 0x40;
+    ioCtrl1_ = 0x40;
+    pad1Buttons_ = 0;
+}
+
+void MemoryBus::setPad1State(uint8_t buttonsMask) {
+    pad1Buttons_ = buttonsMask;
+}
+
+const std::array<uint8_t, 8192>& MemoryBus::sram() const {
+    return sram_;
+}
+
+void MemoryBus::loadSram(const uint8_t* data, size_t size) {
+    sram_.fill(0xFF);
+    if (data != nullptr && size > 0) {
+        const size_t copyLen = std::min(size, sram_.size());
+        std::copy_n(data, copyLen, sram_.begin());
+    }
+}
+
+uint8_t MemoryBus::readControllerPort1() const {
+    // Formato estandar de mando de 3 botones de Mega Drive (activo en bajo: 0 = pulsado)
+    // pad1Buttons_: bit0=Up, bit1=Down, bit2=Left, bit3=Right, bit4=B, bit5=C, bit6=A, bit7=Start
+    const bool thHigh = (ioData1_ & 0x40U) != 0U;
+    uint8_t out = 0x3FU;
+
+    if (thHigh) {
+        if (pad1Buttons_ & 0x01U) out &= ~0x01U; // Up
+        if (pad1Buttons_ & 0x02U) out &= ~0x02U; // Down
+        if (pad1Buttons_ & 0x04U) out &= ~0x04U; // Left
+        if (pad1Buttons_ & 0x08U) out &= ~0x08U; // Right
+        if (pad1Buttons_ & 0x10U) out &= ~0x10U; // B
+        if (pad1Buttons_ & 0x20U) out &= ~0x20U; // C
+        out |= 0x40U;
+    } else {
+        if (pad1Buttons_ & 0x01U) out &= ~0x01U; // Up
+        if (pad1Buttons_ & 0x02U) out &= ~0x02U; // Down
+        out &= ~0x0CU;                           // Bits 2 y 3 a 0 identifican mando conectado
+        if (pad1Buttons_ & 0x40U) out &= ~0x10U; // A
+        if (pad1Buttons_ & 0x80U) out &= ~0x20U; // Start
+    }
+    return out;
+}
+
+uint8_t MemoryBus::read8(uint32_t address) const {
+    const uint32_t addr = address & 0x00FFFFFFU;
+
+    // 0x000000 - 0x3FFFFF: ROM y SRAM de cartucho
+    if (addr < 0x400000U) {
+        if (rom_ != nullptr && rom_->isLoaded()) {
+            const RomHeader& h = rom_->header();
+            if (sramEnabled_ && h.hasSram && addr >= h.sramStart && addr <= h.sramEnd) {
+                const uint32_t offset = (addr - h.sramStart) >> 1;
+                if (offset < sram_.size()) {
+                    return sram_[offset];
+                }
+            }
+            if (addr < rom_->bytes().size()) {
+                return rom_->read8(addr);
+            }
+        }
+        return 0xFF;
+    }
+
+    // 0xA00000 - 0xA0FFFF: Memoria Z80
+    if (addr >= 0xA00000U && addr <= 0xA0FFFFU) {
+        if (addr <= 0xA01FFFU) {
+            return z80Ram_[addr & 0x1FFFU];
+        }
+        return 0x00;
+    }
+
+    // 0xA10000 - 0xA1001F: Registro de version de hardware y puertos de mando
+    if (addr >= 0xA10000U && addr <= 0xA1001FU) {
+        const uint32_t reg = addr & 0x1EU;
+        if (reg == 0x00U) {
+            // Bit 7: Overseas (1), Bit 6: PAL (1 si es ROM PAL), Bit 5: Sin Mega-CD (1), Bits 0-3: Rev 0
+            const bool isPal = (rom_ != nullptr && rom_->isLoaded()) ? rom_->header().isPal : true;
+            return isPal ? 0xE0U : 0xA0U;
+        }
+        if (reg == 0x02U) {
+            return readControllerPort1();
+        }
+        if (reg == 0x04U) {
+            return 0x7FU; // Puerto 2 sin pulsar
+        }
+        if (reg == 0x08U) {
+            return ioCtrl1_;
+        }
+        return 0x00;
+    }
+
+    // 0xA11100: Estado de bus Z80 (bit 0 de byte alto = 0 cuando el 68000 tiene el bus)
+    if (addr == 0xA11100U) {
+        return (z80BusRequested_ && !z80Reset_) ? 0x00U : 0x01U;
+    }
+    if (addr == 0xA11101U) {
+        return 0x00U;
+    }
+
+    // 0xC00000 - 0xC0001F: Puertos VDP
+    if (addr >= 0xC00000U && addr <= 0xC0001FU && vdp_ != nullptr) {
+        const uint16_t word = read16(addr & ~1U);
+        return (addr & 1U) == 0U ? static_cast<uint8_t>(word >> 8)
+                                 : static_cast<uint8_t>(word & 0xFFU);
+    }
+
+    // 0xE00000 - 0xFFFFFF: RAM principal del 68000 (64 KB espejados)
+    if (addr >= 0xE00000U) {
+        return workRam_[addr & 0xFFFFU];
+    }
+
+    return 0xFF;
+}
+
+uint16_t MemoryBus::read16(uint32_t address) const {
+    const uint32_t addr = address & 0x00FFFFFEU;
+
+    if (addr >= 0xC00000U && addr <= 0xC0001FU && vdp_ != nullptr) {
+        const uint32_t port = addr & 0x1EU;
+        if (port == 0x00U || port == 0x02U) {
+            return vdp_->readData16();
+        }
+        if (port == 0x04U || port == 0x06U) {
+            return vdp_->readControl16();
+        }
+        if (port == 0x08U) {
+            return vdp_->readHvCounter16();
+        }
+        return 0x0000;
+    }
+
+    const uint16_t hi = read8(addr);
+    const uint16_t lo = read8(addr + 1U);
+    return static_cast<uint16_t>((hi << 8) | lo);
+}
+
+uint32_t MemoryBus::read32(uint32_t address) const {
+    const uint32_t addr = address & 0x00FFFFFEU;
+    const uint32_t hi = read16(addr);
+    const uint32_t lo = read16(addr + 2U);
+    return (hi << 16) | lo;
+}
+
+void MemoryBus::write8(uint32_t address, uint8_t value) {
+    const uint32_t addr = address & 0x00FFFFFFU;
+
+    // Escritura a SRAM del cartucho
+    if (addr < 0x400000U) {
+        if (rom_ != nullptr && rom_->isLoaded() && sramEnabled_ && sramWritable_) {
+            const RomHeader& h = rom_->header();
+            if (h.hasSram && addr >= h.sramStart && addr <= h.sramEnd) {
+                const uint32_t offset = (addr - h.sramStart) >> 1;
+                if (offset < sram_.size()) {
+                    sram_[offset] = value;
+                }
+            }
+        }
+        return;
+    }
+
+    // Memoria Z80
+    if (addr >= 0xA00000U && addr <= 0xA01FFFU) {
+        z80Ram_[addr & 0x1FFFU] = value;
+        return;
+    }
+
+    // Puertos de mando I/O
+    if (addr >= 0xA10000U && addr <= 0xA1001FU) {
+        const uint32_t reg = addr & 0x1EU;
+        if (reg == 0x02U) {
+            ioData1_ = value;
+        } else if (reg == 0x08U) {
+            ioCtrl1_ = value;
+        }
+        return;
+    }
+
+    // Control de bus y reset del Z80
+    if (addr == 0xA11100U) {
+        z80BusRequested_ = (value & 0x01U) != 0U;
+        return;
+    }
+    if (addr == 0xA11200U) {
+        z80Reset_ = (value & 0x01U) == 0U;
+        return;
+    }
+
+    // Control SRAM (0xA130F1)
+    if (addr == 0xA130F1U) {
+        sramEnabled_ = (value & 0x01U) != 0U;
+        sramWritable_ = (value & 0x02U) == 0U;
+        return;
+    }
+
+    // RAM principal del 68000 (64 KB espejados)
+    if (addr >= 0xE00000U) {
+        workRam_[addr & 0xFFFFU] = value;
+        return;
+    }
+}
+
+void MemoryBus::write16(uint32_t address, uint16_t value) {
+    const uint32_t addr = address & 0x00FFFFFEU;
+
+    // Registro TMSS ("SEGA")
+    if (addr == 0xA14000U) {
+        tmssRegister_ = (tmssRegister_ & 0x0000FFFFU) | (static_cast<uint32_t>(value) << 16);
+        return;
+    }
+    if (addr == 0xA14002U) {
+        tmssRegister_ = (tmssRegister_ & 0xFFFF0000U) | static_cast<uint32_t>(value);
+        return;
+    }
+
+    // Control de bus / reset Z80 escrito como 16 bits
+    if (addr == 0xA11100U) {
+        z80BusRequested_ = (value & 0x0100U) != 0U;
+        return;
+    }
+    if (addr == 0xA11200U) {
+        z80Reset_ = (value & 0x0100U) == 0U;
+        return;
+    }
+
+    // Puertos del VDP
+    if (addr >= 0xC00000U && addr <= 0xC0001FU && vdp_ != nullptr) {
+        const uint32_t port = addr & 0x1EU;
+        if (port == 0x00U || port == 0x02U) {
+            vdp_->writeData16(value);
+            return;
+        }
+        if (port == 0x04U || port == 0x06U) {
+            vdp_->writeControl16(value, *this);
+            return;
+        }
+        return;
+    }
+
+    write8(addr, static_cast<uint8_t>(value >> 8));
+    write8(addr + 1U, static_cast<uint8_t>(value & 0xFFU));
+}
+
+void MemoryBus::write32(uint32_t address, uint32_t value) {
+    const uint32_t addr = address & 0x00FFFFFEU;
+    write16(addr, static_cast<uint16_t>(value >> 16));
+    write16(addr + 2U, static_cast<uint16_t>(value & 0xFFFFU));
+}
+
+} // namespace soleil

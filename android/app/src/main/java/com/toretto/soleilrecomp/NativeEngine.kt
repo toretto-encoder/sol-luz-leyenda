@@ -13,6 +13,18 @@ class NativeEngine {
 
     private var nativeHandle: Long = nativeCreate()
 
+    // Devuelve null si la ROM se cargo bien, o el mensaje de error si fallo.
+    fun loadRom(romBytes: ByteArray): String? {
+        if (nativeHandle == 0L) {
+            return "Motor inactivo."
+        }
+        val error = nativeLoadRom(nativeHandle, romBytes)
+        return if (error.isEmpty()) null else error
+    }
+
+    fun isRomLoaded(): Boolean =
+        if (nativeHandle != 0L) nativeIsRomLoaded(nativeHandle) else false
+
     fun setAspectMode(mode: AspectMode) {
         if (nativeHandle != 0L) {
             nativeSetAspectRatio(nativeHandle, mode.id)
@@ -46,6 +58,8 @@ class NativeEngine {
 
     private external fun nativeCreate(): Long
     private external fun nativeDestroy(handle: Long)
+    private external fun nativeLoadRom(handle: Long, romBytes: ByteArray): String
+    private external fun nativeIsRomLoaded(handle: Long): Boolean
     private external fun nativeSetAspectRatio(handle: Long, mode: Int)
     private external fun nativeGetFrameWidth(handle: Long): Int
     private external fun nativeGetFrameHeight(handle: Long): Int

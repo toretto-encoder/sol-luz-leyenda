@@ -9,7 +9,26 @@ Engine::Engine()
     : aspectMode_(AspectRatioMode::Ratio4_3),
       frameConfig_(getFrameConfig(AspectRatioMode::Ratio4_3)),
       frameCounter_(0) {
+    bus_.attachRom(&rom_);
+    bus_.attachVdp(&vdp_);
     resizeBuffer();
+}
+
+bool Engine::loadRom(const uint8_t* data, size_t size, std::string& errorOut) {
+    if (!rom_.loadFromBytes(data, size, errorOut)) {
+        return false;
+    }
+    bus_.reset();
+    vdp_.loadRomStatusScene(rom_);
+    return true;
+}
+
+bool Engine::isRomLoaded() const {
+    return rom_.isLoaded();
+}
+
+std::string Engine::getRomSummary() const {
+    return rom_.summaryLine();
 }
 
 void Engine::setAspectRatio(AspectRatioMode mode) {
@@ -30,14 +49,23 @@ FrameConfig Engine::getCurrentFrameConfig() const {
 }
 
 std::string Engine::getStatusSummary() const {
-    return std::string("Motor C++20 activo | Aspecto: ") + frameConfig_.label +
-           " | Resolucion interna: " + std::to_string(frameConfig_.internalWidth) +
-           "x" + std::to_string(frameConfig_.internalHeight);
+    const std::string resPart = std::string(frameConfig_.label) + " (" +
+                                std::to_string(frameConfig_.internalWidth) + "x" +
+                                std::to_string(frameConfig_.internalHeight) + ")";
+    if (rom_.isLoaded()) {
+        return rom_.summaryLine() + " | " + resPart;
+    }
+    return "Sin ROM cargada | Aspecto: " + resPart + " | Pulsa 'Elegir ROM'";
 }
 
 void Engine::stepAndRender() {
     ++frameCounter_;
-    renderDiagnosticPattern();
+    if (rom_.isLoaded()) {
+        vdp_.tickDemoScroll(frameCounter_);
+        vdp_.renderFrame(framebuffer_.data(), frameConfig_.internalWidth, frameConfig_.internalHeight);
+    } else {
+        renderDiagnosticPattern();
+    }
 }
 
 const uint8_t* Engine::getFramebufferRgba() const {
@@ -76,12 +104,10 @@ void Engine::renderDiagnosticPattern() {
     const int centerX = w / 2;
     const int centerY = h / 2;
 
-    // Area central clasica de Mega Drive (320px) para visualizar la expansion real en 16:9
     const int classicHalfW = 160;
     const int classicLeft = centerX - classicHalfW;
     const int classicRight = centerX + classicHalfW;
 
-    // Relacion de pixel (PAR) para dibujar un circulo perfectamente redondo en pantalla
     const float internalAspect = static_cast<float>(w) / static_cast<float>(h);
     const float pixelAspectX = frameConfig_.displayAspectRatio / internalAspect;
 
@@ -97,30 +123,25 @@ void Engine::renderDiagnosticPattern() {
             uint8_t b = 48;
 
             if (isExtraWidescreen) {
-                // Zona panoramica adicional en 16:9 (muestra espacio extra real, no estirado)
                 r = isTileEdge ? 32 : 16;
                 g = isTileEdge ? 92 : 52;
                 b = isTileEdge ? 104 : 64;
             } else if (isTileEdge) {
-                // Rejilla de tiles de 8x8 estilo VDP de Mega Drive
                 r = 34;
                 g = 46;
                 b = 84;
             }
 
-            // Borde exterior de calibracion
             if (x == 0 || x == w - 1 || y == 0 || y == h - 1) {
                 r = 250;
                 g = 204;
                 b = 21;
             } else if (w > 320 && (x == classicLeft || x == classicRight - 1)) {
-                // Linea guia entre el area clasica 4:3 y los laterales 16:9
                 r = 56;
                 g = 189;
                 b = 248;
             }
 
-            // Barra animada suave para confirmar render continuo a 60 FPS desde C++
             const int barDist = std::abs(x - scanBarX);
             if (barDist < 6 && y > 16 && y < h - 16) {
                 const int boost = (6 - barDist) * 14;
@@ -129,7 +150,6 @@ void Engine::renderDiagnosticPattern() {
                 b = static_cast<uint8_t>(std::min(255, static_cast<int>(b) + boost / 2));
             }
 
-            // Circulo de calibracion: siempre redondo en pantalla si no hay deformacion
             const float dx = static_cast<float>(x - centerX) * pixelAspectX;
             const float dy = static_cast<float>(y - centerY);
             const float dist = std::sqrt(dx * dx + dy * dy);
@@ -143,7 +163,6 @@ void Engine::renderDiagnosticPattern() {
                 b = 60;
             }
 
-            // Cruz central de alineacion
             if ((x == centerX && std::abs(y - centerY) < 12) ||
                 (y == centerY && std::abs(x - centerX) < 12)) {
                 r = 250;
@@ -155,7 +174,6 @@ void Engine::renderDiagnosticPattern() {
         }
     }
 
-    // Franja inferior de colores de prueba (inspirada en paleta 9-bit de Mega Drive)
     const uint8_t swatches[6][3] = {
         {224, 32, 32},
         {224, 160, 32},
