@@ -24,11 +24,12 @@ bool Engine::loadRom(const uint8_t* data, size_t size, std::string& errorOut) {
         return false;
     }
     updateRuntimePatches();
-    const bool palTiming = isRunningPalTiming();
+    // Motor fijo a 60 Hz (NTSC timing); $A10001 sigue reportando PAL en el bus
+    // para superar el chequeo regional inicial de la edicion europea de Soleil.
     bus_.reset(true);
     vdp_.reset();
-    vdp_.setPalMode(palTiming);
-    audio_.reset(palTiming);
+    vdp_.setPalMode(false);
+    audio_.reset(false);
     cpu_.reset();
     z80CycleAccum_ = 0.0;
     frameCounter_ = 0;
@@ -40,11 +41,10 @@ void Engine::resetGame() {
         return;
     }
     updateRuntimePatches();
-    const bool palTiming = isRunningPalTiming();
     bus_.reset(false);
     vdp_.reset();
-    vdp_.setPalMode(palTiming);
-    audio_.reset(palTiming);
+    vdp_.setPalMode(false);
+    audio_.reset(false);
     cpu_.reset();
     z80CycleAccum_ = 0.0;
     frameCounter_ = 0;
@@ -58,27 +58,8 @@ std::string Engine::getRomSummary() const {
     return rom_.summaryLine();
 }
 
-bool Engine::isRunningPalTiming() const {
-    return !force60Hz_ && rom_.isLoaded() && rom_.header().isPal;
-}
-
 float Engine::getTargetFps() const {
-    return isRunningPalTiming() ? 50.0f : 60.0f;
-}
-
-void Engine::setForce60Hz(bool enabled) {
-    if (force60Hz_ == enabled) {
-        return;
-    }
-    force60Hz_ = enabled;
-    const bool palTiming = isRunningPalTiming();
-    vdp_.setPalMode(palTiming);
-    audio_.setClockMode(palTiming);
-    z80CycleAccum_ = 0.0;
-}
-
-bool Engine::isForce60Hz() const {
-    return force60Hz_;
+    return 60.0f;
 }
 
 void Engine::updateRuntimePatches() {
@@ -140,8 +121,7 @@ std::string Engine::getStatusSummary() const {
                                 std::to_string(frameConfig_.internalHeight) +
                                 (rom_.isLoaded() && !vdp_.isH40() ? " H32" : "") + ")";
     if (rom_.isLoaded()) {
-        const std::string hzPart = isRunningPalTiming() ? "50Hz" : "60Hz";
-        return rom_.summaryLine() + " | " + hzPart + " | " + resPart;
+        return rom_.summaryLine() + " | 60Hz | " + resPart;
     }
     return "Sin ROM cargada | Aspecto: " + resPart + " | Pulsa 'Elegir ROM'";
 }
@@ -164,9 +144,8 @@ void Engine::runMegaDriveFrame() {
 
     int w = frameConfig_.internalWidth;
     int h = frameConfig_.internalHeight;
-    const bool palTiming = isRunningPalTiming();
-    const int totalLines = palTiming ? 312 : 262;
-    const double targetFps = palTiming ? 50.0 : 60.0;
+    constexpr int totalLines = 262;
+    constexpr double targetFps = 60.0;
     constexpr int kActiveCycles68k = 380;
     constexpr int kHBlankCycles68k = 108;
     constexpr int kLineCycles68k = kActiveCycles68k + kHBlankCycles68k;

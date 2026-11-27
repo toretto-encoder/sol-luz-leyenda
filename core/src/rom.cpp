@@ -149,12 +149,16 @@ bool RomImage::loadFromBytes(const uint8_t* data, size_t size, std::string& erro
 
     header_ = h;
     loaded_ = true;
+    if (header_.isSoleil) {
+        scanSoleilSpritePatches();
+    }
     errorOut.clear();
     return true;
 }
 
 void RomImage::clear() {
     data_.clear();
+    soleilSpritePatches_.clear();
     header_ = RomHeader{};
     loaded_ = false;
 }
@@ -215,69 +219,151 @@ void RomImage::patchWord16(uint32_t address, uint16_t value) {
     }
 }
 
+void RomImage::scanSoleilSpritePatches() {
+    soleilSpritePatches_.clear();
+    if (!loaded_ || !header_.isSoleil || data_.size() < 0x40000U) {
+        return;
+    }
+
+    const uint32_t scanEnd = static_cast<uint32_t>(std::min<size_t>(data_.size(), 0x40000U));
+    auto addPatch = [this](uint32_t addr, uint16_t origVal, uint16_t extVal) {
+        soleilSpritePatches_.push_back(RuntimeWordPatch{addr, origVal, extVal});
+    };
+
+    for (uint32_t base = 0x200U; base + 36U <= scanEnd; base += 2U) {
+        const uint16_t w0 = read16(base);
+
+        // 1) Patron A — Emisores de piezas de sprite (0x00BA8C, 0x00D4CA, 0x019528):
+        //    cmpi.w #$0060,d2; ble.w; cmpi.w #$0060,d3; ble.w;
+        //    cmpi.w #$01C0,d2; bge.w; cmpi.w #$0160,d3; bge.w
+        if (w0 == 0x0C42U &&
+            read16(base + 2U) == 0x0060U &&
+            read16(base + 4U) == 0x6F00U &&
+            read16(base + 8U) == 0x0C43U &&
+            read16(base + 10U) == 0x0060U &&
+            read16(base + 12U) == 0x6F00U &&
+            read16(base + 16U) == 0x0C42U &&
+            read16(base + 18U) == 0x01C0U &&
+            read16(base + 20U) == 0x6C00U &&
+            read16(base + 24U) == 0x0C43U &&
+            read16(base + 26U) == 0x0160U &&
+            read16(base + 28U) == 0x6C00U) {
+            addPatch(base + 2U,  0x0060U, 0x0024U); // min rawX (-92px, siempre > 0 para evitar mascara X=0)
+            addPatch(base + 10U, 0x0060U, 0x0030U); // min rawY (-80px)
+            addPatch(base + 18U, 0x01C0U, 0x01F8U); // max rawX (+376px, < 512)
+            addPatch(base + 26U, 0x0160U, 0x0190U); // max rawY (+272px, seguro en tabla $FFBC00)
+            continue;
+        }
+
+        // 2) Patron B — Todos los comprobadores de visibilidad por entidad (52 en la ROM):
+        //    addi.w #mX,dX; addi.w #mY,dY; sub.w ($A4F2).w,dX; sub.w ($A4F6).w,dY;
+        //    cmpi.w #limX,dX; bcc(.w/.s); cmpi.w #limY,dY; bcc(.w/.s)
+        const bool isD0D1 = (w0 == 0x0640U &&
+                             read16(base + 4U) == 0x0641U &&
+                             read16(base + 8U) == 0x9078U && read16(base + 10U) == 0xA4F2U &&
+                             read16(base + 12U) == 0x9278U && read16(base + 14U) == 0xA4F6U &&
+                             read16(base + 16U) == 0x0C40U);
+        const bool isD2D3 = (w0 == 0x0642U &&
+                             read16(base + 4U) == 0x0643U &&
+                             read16(base + 8U) == 0x9478U && read16(base + 10U) == 0xA4F2U &&
+                             read16(base + 12U) == 0x9678U && read16(base + 14U) == 0xA4F6U &&
+                             read16(base + 16U) == 0x0C42U);
+        if (isD0D1 || isD2D3) {
+            const uint16_t br1 = read16(base + 20U);
+            if ((br1 & 0xFF00U) == 0x6400U) {
+                const uint32_t off2 = (br1 == 0x6400U) ? 24U : 22U;
+                const uint16_t expectedCmp2 = isD0D1 ? 0x0C41U : 0x0C43U;
+                const uint16_t br2 = read16(base + off2 + 4U);
+                if (read16(base + off2) == expectedCmp2 && (br2 & 0xFF00U) == 0x6400U) {
+                    const uint16_t mX = read16(base + 2U);
+                    const uint16_t mY = read16(base + 6U);
+                    const uint16_t limX = read16(base + 18U);
+                    const uint16_t limY = read16(base + off2 + 2U);
+                    if (mX <= 0x0080U && mY <= 0x0080U &&
+                        limX >= 0x0140U && limX <= 0x0240U &&
+                        limY >= 0x00E0U && limY <= 0x01E0U) {
+                        // +64px a cada lado en X (cubre 16:9 +/-53px con holgura)
+                        // +48px arriba y abajo en Y (cubre 1:1 +/-37px con holgura)
+                        addPatch(base + 2U,        mX,   static_cast<uint16_t>(mX + 0x0040U));
+                        addPatch(base + 6U,        mY,   static_cast<uint16_t>(mY + 0x0030U));
+                        addPatch(base + 18U,       limX, static_cast<uint16_t>(limX + 0x0080U));
+                        addPatch(base + off2 + 2U, limY, static_cast<uint16_t>(limY + 0x0060U));
+                        continue;
+                    }
+                }
+            }
+        }
+
+        // 3) Patron C — Comprobadores con d4 de objetos/estatuas/NPCs del pueblo (0x02EE6E, 0x02EF68):
+        //    move.w d2,d4; sub.w ($A4F2).w,d4; addi.w #mX,d4; cmpi.w #limX,d4; bcc.w;
+        //    move.w d3,d4; sub.w ($A4F6).w,d4; addi.w #mY,d4; cmpi.w #limY,d4; bcc.w
+        if (w0 == 0x3802U &&
+            read16(base + 2U) == 0x9878U && read16(base + 4U) == 0xA4F2U &&
+            read16(base + 6U) == 0x0644U &&
+            read16(base + 10U) == 0x0C44U &&
+            read16(base + 14U) == 0x6400U &&
+            read16(base + 18U) == 0x3803U &&
+            read16(base + 20U) == 0x9878U && read16(base + 22U) == 0xA4F6U &&
+            read16(base + 24U) == 0x0644U &&
+            read16(base + 28U) == 0x0C44U &&
+            read16(base + 32U) == 0x6400U) {
+            const uint16_t mX = read16(base + 8U);
+            const uint16_t limX = read16(base + 12U);
+            const uint16_t mY = read16(base + 26U);
+            const uint16_t limY = read16(base + 30U);
+            addPatch(base + 8U,  mX,   static_cast<uint16_t>(mX + 0x0040U));
+            addPatch(base + 12U, limX, static_cast<uint16_t>(limX + 0x0080U));
+            addPatch(base + 26U, mY,   static_cast<uint16_t>(mY + 0x0030U));
+            addPatch(base + 30U, limY, static_cast<uint16_t>(limY + 0x0060U));
+            continue;
+        }
+
+        // 4) Patron D — Subrutina compartida de visibilidad de NPCs/objetos (0x02EF24):
+        //    moveq #0,d0; cmpi.w #-$40,d2; ble.w; cmpi.w #$0180,d2; bge.w;
+        //    cmpi.w #-$40,d3; ble.w; cmpi.w #$0120,d3; bge.w
+        if (w0 == 0x7000U &&
+            read16(base + 2U) == 0x0C42U && read16(base + 4U) == 0xFFC0U &&
+            read16(base + 6U) == 0x6F00U &&
+            read16(base + 10U) == 0x0C42U && read16(base + 12U) == 0x0180U &&
+            read16(base + 14U) == 0x6C00U &&
+            read16(base + 18U) == 0x0C43U && read16(base + 20U) == 0xFFC0U &&
+            read16(base + 22U) == 0x6F00U &&
+            read16(base + 26U) == 0x0C43U && read16(base + 28U) == 0x0120U &&
+            read16(base + 30U) == 0x6C00U) {
+            addPatch(base + 4U,  0xFFC0U, 0xFF80U); // min X: -64 -> -128
+            addPatch(base + 12U, 0x0180U, 0x01C0U); // max X: +384 -> +448
+            addPatch(base + 20U, 0xFFC0U, 0xFF90U); // min Y: -64 -> -112
+            addPatch(base + 28U, 0x0120U, 0x0150U); // max Y: +288 -> +336
+            continue;
+        }
+    }
+}
+
 void RomImage::applySoleilRuntimePatches(bool expandSprites, int hudOffsetY) {
     if (!loaded_ || !header_.isSoleil || data_.size() < 0x40000U) {
         return;
     }
 
-    // 1) Emisores de piezas de sprite (Patron A: cmpi.w #minX,d2; ble; cmpi.w #minY,d3; ble;
-    //    cmpi.w #maxX,d2; bge; cmpi.w #maxY,d3; bge). Evita que sprites como la vaca o NPCs
-    //    se corten o desaparezcan fuera del marco 4:3 (320x224).
-    static constexpr uint32_t kPatternAAddrs[] = {0x00BA8CU, 0x00D4CAU, 0x019528U};
-    for (uint32_t base : kPatternAAddrs) {
-        if (read16(base + 0U) == 0x0C42U &&
-            read16(base + 4U) == 0x6F00U &&
-            read16(base + 8U) == 0x0C43U &&
-            read16(base + 12U) == 0x6F00U &&
-            read16(base + 16U) == 0x0C42U &&
-            read16(base + 20U) == 0x6C00U &&
-            read16(base + 24U) == 0x0C43U &&
-            read16(base + 28U) == 0x6C00U) {
-            patchWord16(base + 2U,  expandSprites ? 0x0028U : 0x0060U); // min rawX (-88px / -32px)
-            patchWord16(base + 10U, expandSprites ? 0x0038U : 0x0060U); // min rawY (-72px / -32px)
-            patchWord16(base + 18U, expandSprites ? 0x01F8U : 0x01C0U); // max rawX (+376px / +320px)
-            patchWord16(base + 26U, expandSprites ? 0x0188U : 0x0160U); // max rawY (+264px / +224px)
-        }
+    // 1) Parches de recorte/visibilidad de sprites y entidades (Patrones A, B, C y D)
+    for (const auto& patch : soleilSpritePatches_) {
+        patchWord16(patch.address, expandSprites ? patch.extendedValue : patch.originalValue);
     }
 
-    // 2) Comprobadores de visibilidad por entidad (Patron B: addi.w #margin,dX/dY;
-    //    sub.w ($A4F2),dX; sub.w ($A4F6),dY; cmpi.w #maxX,dX; bcc; cmpi.w #maxY,dY; bcc)
-    static constexpr uint32_t kPatternBAddrs[] = {
-        0x020F2EU, 0x02178CU, 0x02260AU, 0x02287CU, 0x024142U,
-        0x02620CU, 0x02657AU, 0x02672AU, 0x0267A2U, 0x02B67CU
-    };
-    for (uint32_t base : kPatternBAddrs) {
-        const bool isD0D1 = (read16(base + 0U) == 0x0640U && read16(base + 4U) == 0x0641U &&
-                             read16(base + 8U) == 0x9078U && read16(base + 10U) == 0xA4F2U &&
-                             read16(base + 12U) == 0x9278U && read16(base + 14U) == 0xA4F6U &&
-                             read16(base + 16U) == 0x0C40U && read16(base + 20U) == 0x6400U &&
-                             read16(base + 24U) == 0x0C41U && read16(base + 28U) == 0x6400U);
-        const bool isD2D3 = (read16(base + 0U) == 0x0642U && read16(base + 4U) == 0x0643U &&
-                             read16(base + 8U) == 0x9478U && read16(base + 10U) == 0xA4F2U &&
-                             read16(base + 12U) == 0x9678U && read16(base + 14U) == 0xA4F6U &&
-                             read16(base + 16U) == 0x0C42U && read16(base + 20U) == 0x6400U &&
-                             read16(base + 24U) == 0x0C43U && read16(base + 28U) == 0x6400U);
-        if (isD0D1 || isD2D3) {
-            patchWord16(base + 2U,  expandSprites ? 0x0060U : 0x0040U); // margen X (96px / 64px)
-            patchWord16(base + 6U,  expandSprites ? 0x0060U : 0x0040U); // margen Y (96px / 64px)
-            patchWord16(base + 18U, expandSprites ? 0x0200U : 0x01C0U); // rango X (512px / 448px)
-            patchWord16(base + 26U, expandSprites ? 0x01A0U : 0x0160U); // rango Y (416px / 352px)
-        }
-    }
-
-    // 3) Posicion vertical del HUD (manzana, corazones, oro y barra secundaria):
-    //    En 8:7 (-19px) y 1:1 (-37px) lo sube hasta el borde superior de la pantalla.
+    // 2) Posicion vertical del HUD (manzana azul, corazones, oro y barras secundarias):
+    //    En 8:7 (-19px) y 1:1 (-37px) lo sube alineado hasta el borde superior de la pantalla.
     const int shiftY = std::clamp(hudOffsetY, 0, 48);
     struct HudYEntry {
         uint32_t immAddr;
         uint16_t origY;
     };
     static constexpr HudYEntry kHudYEntries[] = {
-        {0x006F6EU, 0x0088U}, // Icono de manzana
+        {0x006F6CU, 0x0088U}, // Icono de manzana azul (move.w #$0088,d3 en 0x006F6A)
         {0x006F84U, 0x0090U}, // Contador x0 + fila de corazones + MAX
         {0x007028U, 0x0088U}, // Icono de moneda + digitos de oro
         {0x007058U, 0x00A8U}, // Icono de barra secundaria / jefe
-        {0x00707AU, 0x00B0U}  // Contador y barra secundaria / jefe
+        {0x00707CU, 0x00B0U}, // Contador y barra secundaria / jefe (move.w #$00B0,d3 en 0x00707A)
+        {0x0070C8U, 0x00A8U}, // Barra secundaria alternativa
+        {0x007130U, 0x0090U}  // Indicador HUD derecho
     };
     for (const auto& entry : kHudYEntries) {
         if (read16(entry.immAddr - 2U) == 0x363CU && read16(entry.immAddr - 6U) == 0x343CU) {

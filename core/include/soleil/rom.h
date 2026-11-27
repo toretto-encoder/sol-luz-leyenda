@@ -58,6 +58,13 @@ public:
     std::string summaryLine() const;
 
 private:
+    struct RuntimeWordPatch {
+        uint32_t address{0};
+        uint16_t originalValue{0};
+        uint16_t extendedValue{0};
+    };
+
+    void scanSoleilSpritePatches();
     void patchWord16(uint32_t address, uint16_t value);
     static bool isSmdFormat(const uint8_t* data, size_t size);
     static std::vector<uint8_t> decodeSmd(const uint8_t* data, size_t size);
@@ -66,6 +73,7 @@ private:
     static uint32_t readBe32(const std::vector<uint8_t>& buf, size_t offset);
 
     std::vector<uint8_t> data_;
+    std::vector<RuntimeWordPatch> soleilSpritePatches_;
     RomHeader header_{};
     bool loaded_{false};
 };

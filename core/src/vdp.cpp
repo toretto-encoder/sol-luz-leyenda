@@ -103,6 +103,93 @@ uint16_t Vdp::sampleSoleilMapTile(int worldX,
     return readWramWord(static_cast<uint16_t>(tileAddr));
 }
 
+int Vdp::verifySoleilCandidate(int candCamX,
+                               int candCamY,
+                               int mapWidthPx,
+                               int mapHeightPx,
+                               int rowStrideBytes,
+                               uint16_t metatileMask,
+                               uint16_t planeBase,
+                               int actualHScroll,
+                               int actualVScroll) const {
+    // 12 muestras repartidas en 3 filas (superior, centro, inferior) x 4 columnas:
+    // resiste cuadros de dialogo arriba o abajo sin perder deteccion y evita falsos positivos
+    // en menus de pausa, inventario o pantalla de guardar.
+    static constexpr int kSamples[12][2] = {
+        {48, 32},  {120, 32},  {200, 32},  {272, 32},
+        {48, 96},  {120, 96},  {200, 96},  {272, 96},
+        {48, 160}, {120, 160}, {200, 160}, {272, 160}
+    };
+
+    int inBounds = 0;
+    int matches = 0;
+    int nonZeroMatches = 0;
+    for (const auto& s : kSamples) {
+        const int sx = s[0];
+        const int sy = s[1];
+        const int wx = candCamX + sx;
+        const int wy = candCamY + sy;
+        if (wx < 0 || wx >= mapWidthPx || wy < 0 || wy >= mapHeightPx) {
+            continue;
+        }
+        ++inBounds;
+        const int vramWorldX = static_cast<int>(static_cast<uint32_t>(sx - actualHScroll) & 511U);
+        const int vramWorldY = static_cast<int>(static_cast<uint32_t>(sy + actualVScroll) & 255U);
+        const uint16_t vramEntry = readVramWord(static_cast<uint16_t>(
+            planeBase + ((vramWorldY >> 3) * 64 + (vramWorldX >> 3)) * 2));
+        const uint16_t wramEntry = sampleSoleilMapTile(
+            wx, wy, mapWidthPx, mapHeightPx, rowStrideBytes, metatileMask);
+        if (vramEntry == wramEntry) {
+            ++matches;
+            if (vramEntry != 0U) {
+                ++nonZeroMatches;
+            }
+        }
+    }
+
+    const int minRequired = std::max(4, (inBounds + 1) / 2);
+    if (inBounds < 4 || matches < minRequired || nonZeroMatches < 2) {
+        return -1;
+    }
+    return matches;
+}
+
+void Vdp::computeSoleilOobColor(int mapWidthPx,
+                                int mapHeightPx,
+                                int rowStrideBytes,
+                                uint16_t metatileMask,
+                                uint8_t& outColorIdx,
+                                bool& outHighPrio) const {
+    outColorIdx = regs_[7] & 0x3FU;
+    outHighPrio = false;
+
+    // Inspeccionar la esquina exterior (0,0) del mapa en WRAM: en interiores como la casa
+    // inicial, el borde exterior usa un color solido liso (verde oscuro). Si (0,0), (1,0) y (0,1)
+    // comparten un color opaco uniforme, lo usamos fuera de limites en lugar de repetir el
+    // metatile 16x16 entero (lo que repetia la franja amarilla de la pared).
+    const uint16_t entry = sampleSoleilMapTile(0, 0, mapWidthPx, mapHeightPx, rowStrideBytes, metatileMask);
+    const uint8_t pal = static_cast<uint8_t>((entry >> 13) & 0x03U);
+    const bool vFlip = (entry & 0x1000U) != 0U;
+    const bool hFlip = (entry & 0x0800U) != 0U;
+    const uint16_t tileIdx = entry & 0x07FFU;
+
+    auto samplePixel = [&](int fx, int fy) -> uint8_t {
+        const int px = hFlip ? (7 - fx) : fx;
+        const int py = vFlip ? (7 - fy) : fy;
+        const uint8_t packed = vram_[static_cast<uint16_t>(tileIdx * 32U + py * 4U + (px >> 1))];
+        return (px & 1) == 0 ? static_cast<uint8_t>(packed >> 4)
+                             : static_cast<uint8_t>(packed & 0x0FU);
+    };
+
+    const uint8_t c00 = samplePixel(0, 0);
+    const uint8_t c10 = samplePixel(1, 0);
+    const uint8_t c01 = samplePixel(0, 1);
+    if (c00 != 0U && c00 == c10 && c00 == c01) {
+        outColorIdx = static_cast<uint8_t>((pal << 4) | c00);
+        outHighPrio = (entry & 0x8000U) != 0U;
+    }
+}
+
 bool Vdp::tryActivateSoleilMap(int mapWidthPx,
                                int mapHeightPx,
                                int rowStrideBytes,
@@ -110,7 +197,8 @@ bool Vdp::tryActivateSoleilMap(int mapWidthPx,
                                bool targetPlaneB,
                                uint16_t planeBase,
                                int actualHScroll,
-                               int actualVScroll) {
+                               int actualVScroll,
+                               const SoleilMapContext& prevCtx) {
     const uint16_t vramAddr = readWramWord(0xA502U);
     if ((vramAddr & 0xF000U) != planeBase) {
         return false;
@@ -118,7 +206,7 @@ bool Vdp::tryActivateSoleilMap(int mapWidthPx,
 
     const int cameraX = static_cast<int>(static_cast<int16_t>(readWramWord(0xA4F2U)));
     const int cameraY = static_cast<int>(static_cast<int16_t>(readWramWord(0xA4F6U)));
-    if (cameraX < -32 || cameraX > mapWidthPx || cameraY < -32 || cameraY > mapHeightPx) {
+    if (cameraX < -64 || cameraX > mapWidthPx + 32 || cameraY < -64 || cameraY > mapHeightPx + 32) {
         return false;
     }
 
@@ -138,45 +226,66 @@ bool Vdp::tryActivateSoleilMap(int mapWidthPx,
     if (deltaV >= 128) {
         deltaV -= 256;
     }
-    if (std::abs(deltaH) > 48 || std::abs(deltaV) > 48) {
-        return false;
-    }
 
-    const int baseCamX = cameraX + deltaH;
-    const int baseCamY = cameraY + deltaV;
+    int bestScore = -1;
+    int bestCamX = 0;
+    int bestCamY = 0;
 
-    // Verificacion en vivo contra VRAM: 6 puntos repartidos por la pantalla 320x224
-    // para garantizar cero falsos positivos en logos, menus o pantallas especiales.
-    static constexpr int kSamples[6][2] = {
-        {48, 64}, {160, 64}, {272, 64},
-        {48, 160}, {160, 160}, {272, 160}
+    auto considerCandidate = [&](int candX, int candY) {
+        const int score = verifySoleilCandidate(
+            candX, candY, mapWidthPx, mapHeightPx, rowStrideBytes, metatileMask,
+            planeBase, actualHScroll, actualVScroll);
+        if (score > bestScore) {
+            bestScore = score;
+            bestCamX = candX;
+            bestCamY = candY;
+        }
     };
 
-    int matches = 0;
-    int nonZeroMatches = 0;
-    for (const auto& s : kSamples) {
-        const int sx = s[0];
-        const int sy = s[1];
-        const int wx = baseCamX + sx;
-        const int wy = baseCamY + sy;
-        if (wx < 0 || wx >= mapWidthPx || wy < 0 || wy >= mapHeightPx) {
-            continue;
+    // 1) Si el fotograma anterior ya tenia este mismo mapa activo, probar primero la prediccion
+    //    continua via delta de scroll del VDP (inmune a que el 68000 este a mitad de actualizar
+    //    $A4F2/$A4F6 y $A502 en la linea 0 a 60 Hz).
+    if (prevCtx.active &&
+        prevCtx.mapWidthPx == mapWidthPx &&
+        prevCtx.mapHeightPx == mapHeightPx &&
+        prevCtx.rowStrideBytes == rowStrideBytes &&
+        prevCtx.metatileMask == metatileMask &&
+        prevCtx.targetPlaneB == targetPlaneB) {
+        int stepH = (actualH - prevCtx.baseHScroll) & 511;
+        if (stepH >= 256) {
+            stepH -= 512;
         }
-        const int vramWorldX = static_cast<int>(static_cast<uint32_t>(sx - actualHScroll) & 511U);
-        const int vramWorldY = static_cast<int>(static_cast<uint32_t>(sy + actualVScroll) & 255U);
-        const uint16_t vramEntry = readVramWord(static_cast<uint16_t>(
-            planeBase + ((vramWorldY >> 3) * 64 + (vramWorldX >> 3)) * 2));
-        const uint16_t wramEntry = sampleSoleilMapTile(
-            wx, wy, mapWidthPx, mapHeightPx, rowStrideBytes, metatileMask);
-        if (vramEntry == wramEntry) {
-            ++matches;
-            if (vramEntry != 0U) {
-                ++nonZeroMatches;
+        int stepV = (actualV - prevCtx.baseVScroll) & 255;
+        if (stepV >= 128) {
+            stepV -= 256;
+        }
+        if (std::abs(stepH) <= 32 && std::abs(stepV) <= 32) {
+            considerCandidate(prevCtx.baseCamX + stepH, prevCtx.baseCamY + stepV);
+        }
+    }
+
+    // 2) Candidato directo a partir de ($A502, $A4F2, $A4F6)
+    const bool primaryInRange = (std::abs(deltaH) <= 64 && std::abs(deltaV) <= 64);
+    const int primaryCamX = cameraX + deltaH;
+    const int primaryCamY = cameraY + deltaV;
+    if (primaryInRange) {
+        considerCandidate(primaryCamX, primaryCamY);
+    }
+
+    // 3) Si aun no hubo coincidencia, probar desplazamientos de +/-16px (1 metatile)
+    if (bestScore < 0 && primaryInRange) {
+        static constexpr int kOffsets[3] = {0, -16, 16};
+        for (int oy : kOffsets) {
+            for (int ox : kOffsets) {
+                if (ox == 0 && oy == 0) {
+                    continue;
+                }
+                considerCandidate(primaryCamX + ox, primaryCamY + oy);
             }
         }
     }
 
-    if (matches < 4 || nonZeroMatches < 2) {
+    if (bestScore < 0) {
         return false;
     }
 
@@ -186,14 +295,17 @@ bool Vdp::tryActivateSoleilMap(int mapWidthPx,
     mapCtx_.mapHeightPx = mapHeightPx;
     mapCtx_.rowStrideBytes = rowStrideBytes;
     mapCtx_.metatileMask = metatileMask;
-    mapCtx_.baseCamX = baseCamX;
-    mapCtx_.baseCamY = baseCamY;
+    mapCtx_.baseCamX = bestCamX;
+    mapCtx_.baseCamY = bestCamY;
     mapCtx_.baseHScroll = actualH;
     mapCtx_.baseVScroll = actualV;
+    computeSoleilOobColor(mapWidthPx, mapHeightPx, rowStrideBytes, metatileMask,
+                          mapCtx_.oobColorIdx, mapCtx_.oobHighPrio);
     return true;
 }
 
 void Vdp::prepareFrameMapContext() {
+    const SoleilMapContext prevCtx = mapCtx_;
     mapCtx_ = {};
     if (workRam_ == nullptr || (regs_[1] & 0x40U) == 0U || !isH40()) {
         return;
@@ -241,13 +353,13 @@ void Vdp::prepareFrameMapContext() {
         rowStride == (wChunks << 5) &&
         hMinus1 == ((hChunks << 4) - 1)) {
         if (tryActivateSoleilMap(wChunks << 8, hChunks << 8, rowStride, 0x03FFU,
-                                 swapped, planeBase, actualHScroll, actualVScroll)) {
+                                 swapped, planeBase, actualHScroll, actualVScroll, prevCtx)) {
             return;
         }
     }
 
     // 2) Mapa del mundo (32x32 metatiles = 512x512 px)
-    tryActivateSoleilMap(512, 512, 64, 0x3FFFU, swapped, planeBase, actualHScroll, actualVScroll);
+    tryActivateSoleilMap(512, 512, 64, 0x3FFFU, swapped, planeBase, actualHScroll, actualVScroll, prevCtx);
 }
 
 void Vdp::writeVramWord(uint16_t addr, uint16_t value) {
@@ -535,19 +647,37 @@ void Vdp::renderScanline(int mdY, uint8_t* rgbaOut, int outW, int outH) const {
     const bool h40 = isH40();
     const int activeW = h40 ? 320 : 256;
     const int offsetX = (renderW - activeW) / 2;
+    const bool inActiveY = (mdY >= 0 && mdY < 224);
+    const bool isExtended = (renderW > activeW) || (outH > 224);
+    const bool useSoleilExt = isExtended && mapCtx_.active;
+    const bool maskMenusTo43 = isExtended && !mapCtx_.active;
+
+    uint8_t* rowOut = rgbaOut + static_cast<size_t>(dstY) * static_cast<size_t>(outW) * 4U;
+
+    // En menus, inventario, guardar, logos o pantallas estaticas (!mapCtx_.active):
+    // nunca dibujar basura de VRAM fuera del area 4:3; usar letterbox/pillarbox negro limpio.
+    if (maskMenusTo43 && !inActiveY) {
+        for (int dstX = 0; dstX < renderW; ++dstX) {
+            rowOut[dstX * 4 + 0] = 0;
+            rowOut[dstX * 4 + 1] = 0;
+            rowOut[dstX * 4 + 2] = 0;
+            rowOut[dstX * 4 + 3] = 255;
+        }
+        return;
+    }
 
     const uint8_t bgColorIdx = regs_[7] & 0x3FU;
     uint8_t bgR = 0, bgG = 0, bgB = 0;
     decodeMdColor(cram_[bgColorIdx], bgR, bgG, bgB);
 
-    uint8_t* rowOut = rgbaOut + static_cast<size_t>(dstY) * static_cast<size_t>(outW) * 4U;
-
-    // Si el display esta apagado (R1 bit 6 = 0), pintar solo color de fondo en todo el ancho
+    // Si el display esta apagado (R1 bit 6 = 0), pintar solo color de fondo (negro fuera de 4:3 en menus)
     if ((regs_[1] & 0x40U) == 0U) {
         for (int dstX = 0; dstX < renderW; ++dstX) {
-            rowOut[dstX * 4 + 0] = bgR;
-            rowOut[dstX * 4 + 1] = bgG;
-            rowOut[dstX * 4 + 2] = bgB;
+            const int mdX = dstX - offsetX;
+            const bool blackMask = maskMenusTo43 && (mdX < 0 || mdX >= activeW);
+            rowOut[dstX * 4 + 0] = blackMask ? 0 : bgR;
+            rowOut[dstX * 4 + 1] = blackMask ? 0 : bgG;
+            rowOut[dstX * 4 + 2] = blackMask ? 0 : bgB;
             rowOut[dstX * 4 + 3] = 255;
         }
         return;
@@ -576,9 +706,9 @@ void Vdp::renderScanline(int mdY, uint8_t* rgbaOut, int outW, int outH) const {
     const uint32_t planeWMask = static_cast<uint32_t>(planeWPx - 1);
     const uint32_t planeHMask = static_cast<uint32_t>(planeHPx - 1);
 
-    // Solo expandir horizontalmente fuera de [0, activeW) si el plano tiene tiles reales
-    // mas anchos que la pantalla original (evita duplicar logos estaticos H32 de 256px)
-    const bool extendH = (planeWPx > activeW);
+    // Solo expandir horizontalmente fuera de [0, activeW) cuando hay mapa activo de Soleil
+    // (evita basura de columnas 40..63 en menus de pausa/inventario/guardar y logos).
+    const bool extendH = useSoleilExt && (planeWPx > activeW);
 
     const uint16_t planeABase = static_cast<uint16_t>((regs_[2] & 0x38U) << 10);
     const uint16_t planeBBase = static_cast<uint16_t>((regs_[4] & 0x07U) << 13);
@@ -607,16 +737,13 @@ void Vdp::renderScanline(int mdY, uint8_t* rgbaOut, int outW, int outH) const {
     const bool winRight = (regs_[17] & 0x80U) != 0U;
     const int winVPos = static_cast<int>(regs_[18] & 0x1FU) * 8;
     const bool winDown = (regs_[18] & 0x80U) != 0U;
-    const bool inActiveY = (mdY >= 0 && mdY < 224);
     const bool inWinV = inActiveY && (winDown ? (mdY >= winVPos) : (mdY < winVPos));
 
     // Extension directa desde el mapa completo de Soleil en WRAM ($FF2C04 + $FF0000)
-    // para las zonas fuera del area 320x224 original (elimina bordes desactualizados,
-    // repeticiones y la raya superior al caminar hacia abajo en 8:7 y 1:1).
-    const bool isExtended = (renderW > activeW) || (outH > 224);
-    const bool useSoleilExt = isExtended && mapCtx_.active;
+    // para las zonas fuera del area 320x224 original y costuras de streaming de VRAM.
     const bool fixTopScrollSeam = useSoleilExt && (outH > 224) && (mdY >= 0 && mdY < 8);
     const bool checkTopScrollSeam = useSoleilExt && (outH > 224) && (mdY >= 8 && mdY < 16);
+    const bool checkHorizScrollSeam = useSoleilExt && (renderW > activeW);
     int soleilOriginX = 0;
     int soleilWorldY = 0;
     if (useSoleilExt) {
@@ -638,6 +765,71 @@ void Vdp::renderScanline(int mdY, uint8_t* rgbaOut, int outW, int outH) const {
         soleilWorldY = mapCtx_.baseCamY + deltaV + mdY;
     }
 
+    auto isOutsideSoleilMap = [&](int mdX) -> bool {
+        if (!useSoleilExt) {
+            return false;
+        }
+        const int wx = soleilOriginX + mdX;
+        return (wx < 0 || wx >= mapCtx_.mapWidthPx ||
+                soleilWorldY < 0 || soleilWorldY >= mapCtx_.mapHeightPx);
+    };
+
+    // En zonas extendidas fuera de los limites reales del mapa ([0, mapWidthPx) x [0, mapHeightPx)),
+    // rellenar directamente con el color solido de borde/fondo real (ej. verde liso en la casa inicial)
+    // sin repetir el metatile del borde ni envolver planos de VRAM.
+    if (useSoleilExt) {
+        for (int dstX = 0; dstX < renderW; ++dstX) {
+            const int mdX = dstX - offsetX;
+            const bool inActiveArea = (mdX >= 0 && mdX < activeW) && inActiveY;
+            if (!inActiveArea && isOutsideSoleilMap(mdX)) {
+                colBuf[dstX] = mapCtx_.oobColorIdx;
+                prioBuf[dstX] = 0;
+                shBuf[dstX] = (shEnabled && !mapCtx_.oobHighPrio) ? 0 : 1;
+            }
+        }
+    }
+
+    auto patchStreamedSeamIfNeeded = [&](int mdX, uint16_t& entry, int& fineX, int& fineY) {
+        const int wx = soleilOriginX + mdX;
+        if (wx < 0 || wx >= mapCtx_.mapWidthPx ||
+            soleilWorldY < 0 || soleilWorldY >= mapCtx_.mapHeightPx) {
+            return;
+        }
+        bool seamHit = false;
+        if (checkTopScrollSeam) {
+            if (soleilWorldY + 256 < mapCtx_.mapHeightPx &&
+                entry == sampleSoleilMapTile(wx, soleilWorldY + 256, mapCtx_.mapWidthPx,
+                                             mapCtx_.mapHeightPx, mapCtx_.rowStrideBytes,
+                                             mapCtx_.metatileMask)) {
+                seamHit = true;
+            } else if (soleilWorldY - 256 >= 0 &&
+                       entry == sampleSoleilMapTile(wx, soleilWorldY - 256, mapCtx_.mapWidthPx,
+                                                    mapCtx_.mapHeightPx, mapCtx_.rowStrideBytes,
+                                                    mapCtx_.metatileMask)) {
+                seamHit = true;
+            }
+        }
+        if (!seamHit && checkHorizScrollSeam && (mdX < 16 || mdX >= activeW - 16)) {
+            if (wx + 512 < mapCtx_.mapWidthPx &&
+                entry == sampleSoleilMapTile(wx + 512, soleilWorldY, mapCtx_.mapWidthPx,
+                                             mapCtx_.mapHeightPx, mapCtx_.rowStrideBytes,
+                                             mapCtx_.metatileMask)) {
+                seamHit = true;
+            } else if (wx - 512 >= 0 &&
+                       entry == sampleSoleilMapTile(wx - 512, soleilWorldY, mapCtx_.mapWidthPx,
+                                                    mapCtx_.mapHeightPx, mapCtx_.rowStrideBytes,
+                                                    mapCtx_.metatileMask)) {
+                seamHit = true;
+            }
+        }
+        if (seamHit) {
+            entry = sampleSoleilMapTile(wx, soleilWorldY, mapCtx_.mapWidthPx, mapCtx_.mapHeightPx,
+                                        mapCtx_.rowStrideBytes, mapCtx_.metatileMask);
+            fineX = wx & 7;
+            fineY = soleilWorldY & 7;
+        }
+    };
+
     // 1) Plane B
     for (int dstX = 0; dstX < renderW; ++dstX) {
         const int mdX = dstX - offsetX;
@@ -647,6 +839,10 @@ void Vdp::renderScanline(int mdY, uint8_t* rgbaOut, int outW, int outH) const {
         }
 
         const bool inActiveArea = inActiveX && inActiveY;
+        if (!inActiveArea && isOutsideSoleilMap(mdX)) {
+            continue;
+        }
+
         uint16_t entry = 0;
         int fineX = 0;
         int fineY = 0;
@@ -672,18 +868,8 @@ void Vdp::renderScanline(int mdY, uint8_t* rgbaOut, int outW, int outH) const {
             fineX = worldX & 7;
             fineY = worldY & 7;
 
-            if (checkTopScrollSeam && mapCtx_.targetPlaneB) {
-                const int wx = soleilOriginX + mdX;
-                const uint16_t wrappedEntry = sampleSoleilMapTile(
-                    wx, soleilWorldY + 256, mapCtx_.mapWidthPx, mapCtx_.mapHeightPx,
-                    mapCtx_.rowStrideBytes, mapCtx_.metatileMask);
-                if (entry == wrappedEntry) {
-                    entry = sampleSoleilMapTile(
-                        wx, soleilWorldY, mapCtx_.mapWidthPx, mapCtx_.mapHeightPx,
-                        mapCtx_.rowStrideBytes, mapCtx_.metatileMask);
-                    fineX = wx & 7;
-                    fineY = soleilWorldY & 7;
-                }
+            if (useSoleilExt && mapCtx_.targetPlaneB && inActiveArea) {
+                patchStreamedSeamIfNeeded(mdX, entry, fineX, fineY);
             }
         }
 
@@ -718,6 +904,10 @@ void Vdp::renderScanline(int mdY, uint8_t* rgbaOut, int outW, int outH) const {
         }
 
         const bool inActiveArea = inActiveX && inActiveY;
+        if (!inActiveArea && isOutsideSoleilMap(mdX)) {
+            continue;
+        }
+
         const bool inWinH = inActiveArea && (winRight ? (mdX >= winHPos) : (mdX < winHPos));
         const bool useWindow = inActiveArea && (inWinV || inWinH);
 
@@ -751,18 +941,8 @@ void Vdp::renderScanline(int mdY, uint8_t* rgbaOut, int outW, int outH) const {
             fineX = worldX & 7;
             fineY = worldY & 7;
 
-            if (checkTopScrollSeam && !mapCtx_.targetPlaneB) {
-                const int wx = soleilOriginX + mdX;
-                const uint16_t wrappedEntry = sampleSoleilMapTile(
-                    wx, soleilWorldY + 256, mapCtx_.mapWidthPx, mapCtx_.mapHeightPx,
-                    mapCtx_.rowStrideBytes, mapCtx_.metatileMask);
-                if (entry == wrappedEntry) {
-                    entry = sampleSoleilMapTile(
-                        wx, soleilWorldY, mapCtx_.mapWidthPx, mapCtx_.mapHeightPx,
-                        mapCtx_.rowStrideBytes, mapCtx_.metatileMask);
-                    fineX = wx & 7;
-                    fineY = soleilWorldY & 7;
-                }
+            if (useSoleilExt && !mapCtx_.targetPlaneB && inActiveArea) {
+                patchStreamedSeamIfNeeded(mdX, entry, fineX, fineY);
             }
         }
 
@@ -906,6 +1086,15 @@ void Vdp::renderScanline(int mdY, uint8_t* rgbaOut, int outW, int outH) const {
 
     // 4) Escribir RGBA8888 final de la linea completa
     for (int dstX = 0; dstX < renderW; ++dstX) {
+        const int mdX = dstX - offsetX;
+        if (maskMenusTo43 && (mdX < 0 || mdX >= activeW)) {
+            rowOut[dstX * 4 + 0] = 0;
+            rowOut[dstX * 4 + 1] = 0;
+            rowOut[dstX * 4 + 2] = 0;
+            rowOut[dstX * 4 + 3] = 255;
+            continue;
+        }
+
         uint8_t r = 0, g = 0, b = 0;
         decodeMdColor(cram_[colBuf[dstX] & 0x3FU], r, g, b);
 

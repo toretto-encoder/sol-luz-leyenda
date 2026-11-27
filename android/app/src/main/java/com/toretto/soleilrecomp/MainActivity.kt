@@ -39,7 +39,6 @@ class MainActivity : Activity() {
     private lateinit var resetButton: Button
     private lateinit var toggleControlsButton: Button
     private lateinit var muteButton: Button
-    private lateinit var hzButton: Button
     private lateinit var fullscreenButton: Button
     private lateinit var exitFullscreenButton: Button
 
@@ -103,13 +102,6 @@ class MainActivity : Activity() {
             setTypeface(typeface, Typeface.BOLD)
         }
 
-        hzButton = createHeaderButton("60Hz", "#1E293B", "#A78BFA") {
-            engine.setForce60Hz(!engine.isForce60Hz())
-            viewportView.resetTiming()
-            updateHzButton()
-            updateUiState()
-        }
-
         muteButton = createHeaderButton("Audio", "#1E293B", "#34D399") {
             audioOutput.setMuted(!audioOutput.muted)
             updateMuteButton()
@@ -140,7 +132,6 @@ class MainActivity : Activity() {
         }
 
         headerTopRow.addView(titleView, titleParams)
-        headerTopRow.addView(hzButton, headerBtnParams())
         headerTopRow.addView(muteButton, headerBtnParams())
         headerTopRow.addView(toggleControlsButton, headerBtnParams())
         headerTopRow.addView(resetButton, headerBtnParams())
@@ -271,7 +262,6 @@ class MainActivity : Activity() {
         selectAspectMode(AspectMode.RATIO_4_3)
         updateControlsVisibility()
         updateMuteButton()
-        updateHzButton()
     }
 
     override fun onWindowFocusChanged(hasFocus: Boolean) {
@@ -533,7 +523,6 @@ class MainActivity : Activity() {
         resetButton.visibility = if (loaded) View.VISIBLE else View.GONE
         toggleControlsButton.visibility = if (loaded) View.VISIBLE else View.GONE
         muteButton.visibility = if (loaded) View.VISIBLE else View.GONE
-        hzButton.visibility = if (loaded) View.VISIBLE else View.GONE
     }
 
     private fun updateControlsVisibility() {
@@ -546,14 +535,6 @@ class MainActivity : Activity() {
         muteButton.text = if (audioOutput.muted) "Mute" else "Audio"
         muteButton.setTextColor(
             Color.parseColor(if (audioOutput.muted) "#F87171" else "#34D399")
-        )
-    }
-
-    private fun updateHzButton() {
-        val is60 = engine.isForce60Hz()
-        hzButton.text = if (is60) "60Hz" else "50Hz"
-        hzButton.setTextColor(
-            Color.parseColor(if (is60) "#A78BFA" else "#FBBF24")
         )
     }
 

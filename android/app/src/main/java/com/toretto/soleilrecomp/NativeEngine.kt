@@ -44,15 +44,6 @@ class NativeEngine {
     fun getTargetFps(): Float =
         if (nativeHandle != 0L) nativeGetTargetFps(nativeHandle) else 60.0f
 
-    fun setForce60Hz(enabled: Boolean) {
-        if (nativeHandle != 0L) {
-            nativeSetForce60Hz(nativeHandle, enabled)
-        }
-    }
-
-    fun isForce60Hz(): Boolean =
-        if (nativeHandle != 0L) nativeIsForce60Hz(nativeHandle) else true
-
     fun setPad1State(buttonsMask: Int) {
         if (nativeHandle != 0L) {
             nativeSetPad1State(nativeHandle, buttonsMask)
@@ -123,8 +114,6 @@ class NativeEngine {
     private external fun nativeResetGame(handle: Long)
     private external fun nativeIsRomLoaded(handle: Long): Boolean
     private external fun nativeGetTargetFps(handle: Long): Float
-    private external fun nativeSetForce60Hz(handle: Long, enabled: Boolean)
-    private external fun nativeIsForce60Hz(handle: Long): Boolean
     private external fun nativeSetPad1State(handle: Long, buttonsMask: Int)
     private external fun nativeImportSram(handle: Long, sramBytes: ByteArray)
     private external fun nativeExportSram(handle: Long): ByteArray?

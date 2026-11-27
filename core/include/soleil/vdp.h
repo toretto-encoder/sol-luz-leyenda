@@ -56,6 +56,8 @@ private:
         int baseCamY{0};
         int baseHScroll{0};
         int baseVScroll{0};
+        uint8_t oobColorIdx{0};
+        bool oobHighPrio{false};
     };
 
     void executeDma(MemoryBus& bus);
@@ -70,6 +72,21 @@ private:
                                  int mapHeightPx,
                                  int rowStrideBytes,
                                  uint16_t metatileMask) const;
+    int verifySoleilCandidate(int candCamX,
+                              int candCamY,
+                              int mapWidthPx,
+                              int mapHeightPx,
+                              int rowStrideBytes,
+                              uint16_t metatileMask,
+                              uint16_t planeBase,
+                              int actualHScroll,
+                              int actualVScroll) const;
+    void computeSoleilOobColor(int mapWidthPx,
+                               int mapHeightPx,
+                               int rowStrideBytes,
+                               uint16_t metatileMask,
+                               uint8_t& outColorIdx,
+                               bool& outHighPrio) const;
     bool tryActivateSoleilMap(int mapWidthPx,
                               int mapHeightPx,
                               int rowStrideBytes,
@@ -77,7 +94,8 @@ private:
                               bool targetPlaneB,
                               uint16_t planeBase,
                               int actualHScroll,
-                              int actualVScroll);
+                              int actualVScroll,
+                              const SoleilMapContext& prevCtx);
 
     Cpu68k* cpu_{nullptr};
     const uint8_t* workRam_{nullptr};

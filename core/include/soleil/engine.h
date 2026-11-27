@@ -39,9 +39,6 @@ public:
     void setAspectRatio(AspectRatioMode mode);
     AspectRatioMode getAspectRatio() const;
 
-    void setForce60Hz(bool enabled);
-    bool isForce60Hz() const;
-
     FrameConfig getCurrentFrameConfig() const;
     std::string getStatusSummary() const;
 
@@ -53,7 +50,6 @@ public:
     int getFrameHeight() const;
 
 private:
-    bool isRunningPalTiming() const;
     void updateRuntimePatches();
     void resizeBuffer();
     void resizeBufferIfNeeded();
@@ -63,7 +59,6 @@ private:
 
     AspectRatioMode aspectMode_;
     FrameConfig frameConfig_;
-    bool force60Hz_{true};
     double z80CycleAccum_{0.0};
     uint64_t frameCounter_;
     std::vector<uint8_t> framebuffer_;
