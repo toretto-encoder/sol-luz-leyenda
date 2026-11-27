@@ -1,0 +1,20 @@
+cmake_minimum_required(VERSION 3.22.1)
+project(soleil_android LANGUAGES CXX)
+
+add_subdirectory(
+    ${CMAKE_CURRENT_SOURCE_DIR}/../../../../../core
+    ${CMAKE_CURRENT_BINARY_DIR}/soleil_core
+)
+
+add_library(soleil_android SHARED
+    jni_bridge.cpp
+)
+
+target_compile_features(soleil_android PRIVATE cxx_std_20)
+
+target_link_libraries(soleil_android
+    PRIVATE
+        soleil_core
+        jnigraphics
+        log
+)

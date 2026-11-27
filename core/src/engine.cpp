@@ -1,0 +1,182 @@
+#include "soleil/engine.h"
+
+#include <algorithm>
+#include <cmath>
+
+namespace soleil {
+
+Engine::Engine()
+    : aspectMode_(AspectRatioMode::Ratio4_3),
+      frameConfig_(getFrameConfig(AspectRatioMode::Ratio4_3)),
+      frameCounter_(0) {
+    resizeBuffer();
+}
+
+void Engine::setAspectRatio(AspectRatioMode mode) {
+    if (aspectMode_ == mode) {
+        return;
+    }
+    aspectMode_ = mode;
+    frameConfig_ = getFrameConfig(mode);
+    resizeBuffer();
+}
+
+AspectRatioMode Engine::getAspectRatio() const {
+    return aspectMode_;
+}
+
+FrameConfig Engine::getCurrentFrameConfig() const {
+    return frameConfig_;
+}
+
+std::string Engine::getStatusSummary() const {
+    return std::string("Motor C++20 activo | Aspecto: ") + frameConfig_.label +
+           " | Resolucion interna: " + std::to_string(frameConfig_.internalWidth) +
+           "x" + std::to_string(frameConfig_.internalHeight);
+}
+
+void Engine::stepAndRender() {
+    ++frameCounter_;
+    renderDiagnosticPattern();
+}
+
+const uint8_t* Engine::getFramebufferRgba() const {
+    return framebuffer_.data();
+}
+
+int Engine::getFrameWidth() const {
+    return frameConfig_.internalWidth;
+}
+
+int Engine::getFrameHeight() const {
+    return frameConfig_.internalHeight;
+}
+
+void Engine::resizeBuffer() {
+    const size_t byteCount = static_cast<size_t>(frameConfig_.internalWidth) *
+                             static_cast<size_t>(frameConfig_.internalHeight) * 4U;
+    framebuffer_.assign(byteCount, 0);
+}
+
+void Engine::putPixel(int x, int y, uint8_t r, uint8_t g, uint8_t b, uint8_t a) {
+    if (x < 0 || x >= frameConfig_.internalWidth || y < 0 || y >= frameConfig_.internalHeight) {
+        return;
+    }
+    const size_t idx = (static_cast<size_t>(y) * static_cast<size_t>(frameConfig_.internalWidth) +
+                        static_cast<size_t>(x)) * 4U;
+    framebuffer_[idx + 0] = r;
+    framebuffer_[idx + 1] = g;
+    framebuffer_[idx + 2] = b;
+    framebuffer_[idx + 3] = a;
+}
+
+void Engine::renderDiagnosticPattern() {
+    const int w = frameConfig_.internalWidth;
+    const int h = frameConfig_.internalHeight;
+    const int centerX = w / 2;
+    const int centerY = h / 2;
+
+    // Area central clasica de Mega Drive (320px) para visualizar la expansion real en 16:9
+    const int classicHalfW = 160;
+    const int classicLeft = centerX - classicHalfW;
+    const int classicRight = centerX + classicHalfW;
+
+    // Relacion de pixel (PAR) para dibujar un circulo perfectamente redondo en pantalla
+    const float internalAspect = static_cast<float>(w) / static_cast<float>(h);
+    const float pixelAspectX = frameConfig_.displayAspectRatio / internalAspect;
+
+    const int scanBarX = static_cast<int>((frameCounter_ * 2ULL) % static_cast<uint64_t>(w));
+
+    for (int y = 0; y < h; ++y) {
+        for (int x = 0; x < w; ++x) {
+            const bool isTileEdge = (x % 8 == 0) || (y % 8 == 0);
+            const bool isExtraWidescreen = (w > 320) && (x < classicLeft || x >= classicRight);
+
+            uint8_t r = 18;
+            uint8_t g = 24;
+            uint8_t b = 48;
+
+            if (isExtraWidescreen) {
+                // Zona panoramica adicional en 16:9 (muestra espacio extra real, no estirado)
+                r = isTileEdge ? 32 : 16;
+                g = isTileEdge ? 92 : 52;
+                b = isTileEdge ? 104 : 64;
+            } else if (isTileEdge) {
+                // Rejilla de tiles de 8x8 estilo VDP de Mega Drive
+                r = 34;
+                g = 46;
+                b = 84;
+            }
+
+            // Borde exterior de calibracion
+            if (x == 0 || x == w - 1 || y == 0 || y == h - 1) {
+                r = 250;
+                g = 204;
+                b = 21;
+            } else if (w > 320 && (x == classicLeft || x == classicRight - 1)) {
+                // Linea guia entre el area clasica 4:3 y los laterales 16:9
+                r = 56;
+                g = 189;
+                b = 248;
+            }
+
+            // Barra animada suave para confirmar render continuo a 60 FPS desde C++
+            const int barDist = std::abs(x - scanBarX);
+            if (barDist < 6 && y > 16 && y < h - 16) {
+                const int boost = (6 - barDist) * 14;
+                r = static_cast<uint8_t>(std::min(255, static_cast<int>(r) + boost));
+                g = static_cast<uint8_t>(std::min(255, static_cast<int>(g) + boost));
+                b = static_cast<uint8_t>(std::min(255, static_cast<int>(b) + boost / 2));
+            }
+
+            // Circulo de calibracion: siempre redondo en pantalla si no hay deformacion
+            const float dx = static_cast<float>(x - centerX) * pixelAspectX;
+            const float dy = static_cast<float>(y - centerY);
+            const float dist = std::sqrt(dx * dx + dy * dy);
+            if (dist >= 54.0f && dist <= 57.0f) {
+                r = 255;
+                g = 255;
+                b = 255;
+            } else if (dist >= 24.0f && dist <= 26.5f) {
+                r = 251;
+                g = 146;
+                b = 60;
+            }
+
+            // Cruz central de alineacion
+            if ((x == centerX && std::abs(y - centerY) < 12) ||
+                (y == centerY && std::abs(x - centerX) < 12)) {
+                r = 250;
+                g = 204;
+                b = 21;
+            }
+
+            putPixel(x, y, r, g, b, 255);
+        }
+    }
+
+    // Franja inferior de colores de prueba (inspirada en paleta 9-bit de Mega Drive)
+    const uint8_t swatches[6][3] = {
+        {224, 32, 32},
+        {224, 160, 32},
+        {32, 192, 64},
+        {32, 192, 224},
+        {64, 96, 224},
+        {192, 64, 224}
+    };
+    const int barY0 = h - 18;
+    const int barY1 = h - 8;
+    const int swatchW = 14;
+    const int totalW = swatchW * 6;
+    const int startX = (w - totalW) / 2;
+
+    for (int i = 0; i < 6; ++i) {
+        for (int y = barY0; y < barY1; ++y) {
+            for (int x = startX + i * swatchW; x < startX + (i + 1) * swatchW - 2; ++x) {
+                putPixel(x, y, swatches[i][0], swatches[i][1], swatches[i][2], 255);
+            }
+        }
+    }
+}
+
+} // namespace soleil
