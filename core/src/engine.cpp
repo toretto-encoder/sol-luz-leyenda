@@ -15,6 +15,7 @@ Engine::Engine()
     audio_.attachBus(&bus_);
     vdp_.attachCpu(&cpu_);
     vdp_.attachWorkRam(bus_.workRam().data());
+    vdp_.attachRom(&rom_);
     cpu_.attachBus(&bus_);
     resizeBuffer();
 }

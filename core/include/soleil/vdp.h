@@ -7,6 +7,7 @@ namespace soleil {
 
 class Cpu68k;
 class MemoryBus;
+class RomImage;
 
 // Procesador de video VDP de Sega Mega Drive:
 // - 64 KB VRAM, 64 colores CRAM (9-bit), 40 entradas VSRAM, 24 registros.
@@ -19,6 +20,7 @@ public:
 
     void attachCpu(Cpu68k* cpu);
     void attachWorkRam(const uint8_t* workRam);
+    void attachRom(const RomImage* rom);
     void reset();
 
     void setPalMode(bool isPal);
@@ -48,6 +50,7 @@ private:
     struct SoleilMapContext {
         bool active{false};
         bool targetPlaneB{false};
+        bool isWorldMap{false};
         int mapWidthPx{0};
         int mapHeightPx{0};
         int rowStrideBytes{0};
@@ -72,6 +75,7 @@ private:
                                  int mapHeightPx,
                                  int rowStrideBytes,
                                  uint16_t metatileMask) const;
+    uint16_t sampleSoleilWorldMapPlaneB(int worldX, int worldY) const;
     int verifySoleilCandidate(int candCamX,
                               int candCamY,
                               int mapWidthPx,
@@ -92,6 +96,7 @@ private:
                               int rowStrideBytes,
                               uint16_t metatileMask,
                               bool targetPlaneB,
+                              bool isWorldMap,
                               uint16_t planeBase,
                               int actualHScroll,
                               int actualVScroll,
@@ -99,7 +104,9 @@ private:
 
     Cpu68k* cpu_{nullptr};
     const uint8_t* workRam_{nullptr};
+    const RomImage* rom_{nullptr};
     SoleilMapContext mapCtx_{};
+    bool titleScreenActive_{false};
 
     std::array<uint8_t, 65536> vram_{};
     std::array<uint16_t, 64> cram_{};
