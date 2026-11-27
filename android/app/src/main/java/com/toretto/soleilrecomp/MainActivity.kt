@@ -94,7 +94,7 @@ class MainActivity : Activity() {
         }
 
         val titleView = TextView(this).apply {
-            text = "Soleil Recomp"
+            text = "Soleil Recomp 4G"
             maxLines = 1
             ellipsize = TextUtils.TruncateAt.END
             setTextColor(Color.parseColor("#F8FAFC"))
@@ -302,8 +302,19 @@ class MainActivity : Activity() {
     }
 
     override fun dispatchKeyEvent(event: KeyEvent): Boolean {
+        val fromGamepad = (event.source and InputDevice.SOURCE_GAMEPAD) == InputDevice.SOURCE_GAMEPAD ||
+            (event.source and InputDevice.SOURCE_JOYSTICK) == InputDevice.SOURCE_JOYSTICK
+        if (event.action == KeyEvent.ACTION_DOWN && fromGamepad &&
+            event.keyCode != KeyEvent.KEYCODE_BACK &&
+            event.keyCode != KeyEvent.KEYCODE_VOLUME_UP &&
+            event.keyCode != KeyEvent.KEYCODE_VOLUME_DOWN
+        ) {
+            hideTouchControlsOnPhysicalInput()
+        }
+
         if (event.keyCode == KeyEvent.KEYCODE_BUTTON_SELECT) {
             if (event.action == KeyEvent.ACTION_DOWN && event.repeatCount == 0) {
+                hideTouchControlsOnPhysicalInput()
                 setFullscreen(!isFullscreen)
             }
             return true
@@ -311,6 +322,7 @@ class MainActivity : Activity() {
         val bit = mapKeyCodeToPadBit(event.keyCode)
         if (bit != 0) {
             if (event.action == KeyEvent.ACTION_DOWN) {
+                hideTouchControlsOnPhysicalInput()
                 keyPadMask = keyPadMask or bit
                 syncPadState()
                 return true
@@ -338,11 +350,22 @@ class MainActivity : Activity() {
             if (y < -0.5f || hatY < -0.5f) mask = mask or PadBits.UP
             if (y > 0.5f || hatY > 0.5f) mask = mask or PadBits.DOWN
 
+            if (mask != 0) {
+                hideTouchControlsOnPhysicalInput()
+            }
             axisPadMask = mask
             syncPadState()
             return true
         }
         return super.dispatchGenericMotionEvent(event)
+    }
+
+    private fun hideTouchControlsOnPhysicalInput() {
+        if (showTouchControls) {
+            showTouchControls = false
+            touchPadMask = 0
+            updateControlsVisibility()
+        }
     }
 
     private fun mapKeyCodeToPadBit(keyCode: Int): Int = when (keyCode) {

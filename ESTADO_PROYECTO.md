@@ -1,6 +1,6 @@
 # Estado del Proyecto — Soleil Recomp (Android)
 
-> Última actualización: **Fase 4F** lista y subida a GitHub para compilación de APK (`soleil-recomp-fase4f-debug.apk`) y pruebas en Android.
+> Última actualización: **Fase 4G** lista y subida a GitHub para compilación de APK (`soleil-recomp-fase4g-debug.apk`) y pruebas en Android.
 
 ## 1. ROM local analizada (NO está en GitHub)
 - Archivo local: `rom_local/Soleil (Spain).md` (siempre bloqueada en `.gitignore`).
@@ -26,14 +26,19 @@
 - **Fase 4E (commit `9db42ee`, probada en Android):**
   - Eliminación total del parpadeo a negro en todas las relaciones de aspecto (OK).
   - Menú de guardar / inventario limpio con bordes negros sin restos de mapa (OK).
-- **Fase 4F (pendiente de prueba en Android):**
-  1. **Mapa exterior / general limpio sin franjas amarillas ni caminos clonados (`vdp.cpp`, `vdp.h`):**
-     - Corregido el orden de detección en `prepareFrameMapContext()`: al salir del pueblo de Soleil, `$A508/$A50A/$A518/$A51C` conservaban las dimensiones `2×2` (`512×512`) y capturaban el mapa general como mapa normal (`isWorldMap = false`), haciendo que Plane B envolviera la VRAM de 256 px (clonando los caminos amarillos arriba y mostrando las filas fuera de pantalla `$FF7408 = 0x0000` como franja/rectángulo amarillo).
-     - Ahora el mapa general se detecta primero verificando en vivo **tanto Plane A (`$FF2C04`) como Plane B (`verifySoleilWorldMapPlaneB` contra `$FF6C08 + $FFC800 + ROM $111400`)**, y toda la capa Plane B del mapa general se renderiza directamente desde `sampleSoleilWorldMapPlaneB()`.
-  2. **Pantalla de título sin clonados ni rayas verticales (`vdp.cpp`, `vdp.h`):**
-     - Eliminado el espejado horizontal y estirado vertical (`titleScreenActive_` / `titleSampleX` / `titleSampleY`) que reflejaba el texto de copyright en `16:9` y estiraba la última línea de `COMPUTER DESIGNED BY NEXTECH` en `8:7` y `1:1`. Ahora usa márgenes negros puros que se funden de forma natural con el fondo negro del título en todos los formatos.
-  3. **Nombre y versión de la APK actualizados a Fase 4F (`.github/workflows/android-apk.yml`, `android/app/build.gradle.kts`):**
-     - Artefacto y archivo renombrados a `soleil-recomp-fase4f-debug.apk` (`versionCode = 9`, `versionName = "0.5.6-fase4f"`).
+- **Fase 4F (commit `0a84a5c`, probada en Android):**
+  - Mapa exterior / general perfecto sin parpadeos, sin franjas amarillas y sin caminos clonados (OK).
+  - Pantalla de título sin letras reflejadas ni rayas blancas verticales (OK).
+  - Nombre y versión de APK sincronizados con la fase (OK).
+- **Fase 4G (pendiente de prueba en Android):**
+  1. **Destello de inicio, logo SEGA y fundidos a pantalla completa (`vdp.cpp`, `vdp.h`):**
+     - `detectUniformBorderColor()` muestrea 6 puntos de borde del área activa (`H32` y `H40`); cuando comparten un color uniforme (destello gris/blanco del título, logo SEGA, fundidos), extiende ese color exacto a toda la pantalla en `16:9`, `8:7` y `1:1` sin clonar ni estirar texto.
+  2. **Menú de pausa / inventario / guardar adaptado a pantalla completa con tiles reales (`vdp.cpp`, `vdp.h`):**
+     - `detectPauseMenuWall()` detecta automáticamente las filas separadoras de ladrillos del menú en la capa `Window` y `renderPauseWallPixel()` rellena los márgenes exteriores (`16:9`, `8:7` y `1:1`) con un muro de ladrillos a soga usando los propios tiles del juego (sombreado suave ~78%), manteniendo el menú `320×224` intacto y sin deformar.
+  3. **Ocultado automático de controles táctiles al usar mando físico (`MainActivity.kt`):**
+     - Al pulsar cualquier botón o mover el stick/cruceta de un mando físico o teclado, los controles táctiles se ocultan automáticamente (y pueden volver a mostrarse en cualquier momento con el botón `Mandos`).
+  4. **Cabecera y APK etiquetadas con Fase 4G (`MainActivity.kt`, `android-apk.yml`, `build.gradle.kts`):**
+     - Título visible `Soleil Recomp 4G` en la barra superior y artefacto `soleil-recomp-fase4g-debug.apk` (`versionCode = 10`, `versionName = "0.5.7-fase4g"`).
 
 ## 3. Notas técnicas
 - En este PC Windows no hay Java/C++/CMake locales; toda la compilación de APK ocurre en **GitHub Actions** (`ubuntu-latest`).

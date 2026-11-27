@@ -32,6 +32,9 @@ void Vdp::reset() {
     vsram_.fill(0);
     regs_.fill(0);
     mapCtx_ = {};
+    pauseWallActive_ = false;
+    pauseWallTiles_.fill(0);
+    borderRgb_ = {0, 0, 0};
 
     regs_[15] = 0x02; // Auto-incremento por defecto
 
@@ -423,20 +426,237 @@ bool Vdp::tryActivateSoleilMap(int mapWidthPx,
     return true;
 }
 
+void Vdp::sampleActiveLayerRgb(int mdX, int mdY, uint8_t& outR, uint8_t& outG, uint8_t& outB) const {
+    const bool h40 = isH40();
+    const int activeW = h40 ? 320 : 256;
+    const int sx = std::clamp(mdX, 0, activeW - 1);
+    const int sy = std::clamp(mdY, 0, 223);
+
+    const bool shEnabled = (regs_[12] & 0x08U) != 0U;
+    uint8_t colorIdx = regs_[7] & 0x3FU;
+    uint8_t prio = 0;
+    uint8_t sh = shEnabled ? 0 : 1;
+
+    const int planeWTiles = ((regs_[16] & 0x03U) == 0x03U) ? 128 : (((regs_[16] & 0x03U) == 0x01U) ? 64 : 32);
+    const int planeHTiles = (((regs_[16] >> 4) & 0x03U) == 0x03U) ? 128 : ((((regs_[16] >> 4) & 0x03U) == 0x01U) ? 64 : 32);
+    const uint32_t planeWMask = static_cast<uint32_t>(planeWTiles * 8 - 1);
+    const uint32_t planeHMask = static_cast<uint32_t>(planeHTiles * 8 - 1);
+
+    const uint16_t planeABase = static_cast<uint16_t>((regs_[2] & 0x38U) << 10);
+    const uint16_t planeBBase = static_cast<uint16_t>((regs_[4] & 0x07U) << 13);
+    const uint16_t windowBase = h40 ? static_cast<uint16_t>((regs_[3] & 0x3CU) << 10)
+                                    : static_cast<uint16_t>((regs_[3] & 0x3EU) << 10);
+    const int windowWTiles = h40 ? 64 : 32;
+
+    const uint16_t hScrollBase = static_cast<uint16_t>((regs_[13] & 0x3FU) << 10);
+    uint16_t hScrollOff = 0;
+    switch (regs_[11] & 0x03U) {
+        case 0x00: hScrollOff = 0; break;
+        case 0x01: hScrollOff = static_cast<uint16_t>((sy & 7) * 4); break;
+        case 0x02: hScrollOff = static_cast<uint16_t>((sy & ~7) * 4); break;
+        case 0x03: hScrollOff = static_cast<uint16_t>(sy * 4); break;
+        default: break;
+    }
+    const int hScrollA = static_cast<int>(readVramWord(static_cast<uint16_t>(hScrollBase + hScrollOff)) & 0x03FFU);
+    const int hScrollB = static_cast<int>(readVramWord(static_cast<uint16_t>(hScrollBase + hScrollOff + 2U)) & 0x03FFU);
+    const bool vScrollPer2Cell = (regs_[11] & 0x04U) != 0U;
+    const int maxColPair = (activeW >> 4) - 1;
+    const int colPair = std::clamp(sx >> 4, 0, maxColPair);
+
+    auto sampleEntry = [&](uint16_t entry, int fineX, int fineY, uint8_t lowPrio, uint8_t highPrioVal) {
+        const bool highPrio = (entry & 0x8000U) != 0U;
+        if (shEnabled && highPrio) {
+            sh = 1;
+        }
+        const uint8_t pal = static_cast<uint8_t>((entry >> 13) & 0x03U);
+        const bool vFlip = (entry & 0x1000U) != 0U;
+        const bool hFlip = (entry & 0x0800U) != 0U;
+        const uint16_t tileIdx = entry & 0x07FFU;
+        const int py = vFlip ? (7 - fineY) : fineY;
+        const int px = hFlip ? (7 - fineX) : fineX;
+        const uint8_t packed = vram_[static_cast<uint16_t>(tileIdx * 32U + py * 4U + (px >> 1))];
+        const uint8_t cIdx = (px & 1) == 0 ? static_cast<uint8_t>(packed >> 4)
+                                           : static_cast<uint8_t>(packed & 0x0FU);
+        if (cIdx != 0U) {
+            const uint8_t newPrio = highPrio ? highPrioVal : lowPrio;
+            if (newPrio >= prio) {
+                colorIdx = static_cast<uint8_t>((pal << 4) | cIdx);
+                prio = newPrio;
+            }
+        }
+    };
+
+    // Plane B
+    const int vScrollB = vScrollPer2Cell
+                             ? static_cast<int>(vsram_[(colPair * 2 + 1) % 40] & 0x03FFU)
+                             : static_cast<int>(vsram_[1] & 0x03FFU);
+    const int worldXB = static_cast<int>(static_cast<uint32_t>(sx - hScrollB) & planeWMask);
+    const int worldYB = static_cast<int>(static_cast<uint32_t>(sy + vScrollB) & planeHMask);
+    const uint16_t entryB = readVramWord(static_cast<uint16_t>(
+        planeBBase + ((worldYB >> 3) * planeWTiles + (worldXB >> 3)) * 2));
+    sampleEntry(entryB, worldXB & 7, worldYB & 7, 1, 4);
+
+    // Plane A / Window
+    const int winHPos = static_cast<int>(regs_[17] & 0x1FU) * 16;
+    const bool winRight = (regs_[17] & 0x80U) != 0U;
+    const int winVPos = static_cast<int>(regs_[18] & 0x1FU) * 8;
+    const bool winDown = (regs_[18] & 0x80U) != 0U;
+    const bool inWinV = winDown ? (sy >= winVPos) : (sy < winVPos);
+    const bool inWinH = winRight ? (sx >= winHPos) : (sx < winHPos);
+    if (inWinV || inWinH) {
+        const uint16_t entryW = readVramWord(static_cast<uint16_t>(
+            windowBase + ((sy >> 3) * windowWTiles + (sx >> 3)) * 2));
+        sampleEntry(entryW, sx & 7, sy & 7, 2, 5);
+    } else {
+        const int vScrollA = vScrollPer2Cell
+                                 ? static_cast<int>(vsram_[(colPair * 2) % 40] & 0x03FFU)
+                                 : static_cast<int>(vsram_[0] & 0x03FFU);
+        const int worldXA = static_cast<int>(static_cast<uint32_t>(sx - hScrollA) & planeWMask);
+        const int worldYA = static_cast<int>(static_cast<uint32_t>(sy + vScrollA) & planeHMask);
+        const uint16_t entryA = readVramWord(static_cast<uint16_t>(
+            planeABase + ((worldYA >> 3) * planeWTiles + (worldXA >> 3)) * 2));
+        sampleEntry(entryA, worldXA & 7, worldYA & 7, 2, 5);
+    }
+
+    decodeMdColor(cram_[colorIdx & 0x3FU], outR, outG, outB);
+    if (shEnabled) {
+        if (sh == 0) {
+            outR >>= 1;
+            outG >>= 1;
+            outB >>= 1;
+        } else if (sh == 2) {
+            outR = static_cast<uint8_t>(128 + (outR >> 1));
+            outG = static_cast<uint8_t>(128 + (outG >> 1));
+            outB = static_cast<uint8_t>(128 + (outB >> 1));
+        }
+    }
+}
+
+void Vdp::detectUniformBorderColor() {
+    borderRgb_ = {0, 0, 0};
+    const int activeW = isH40() ? 320 : 256;
+    const int pts[6][2] = {
+        {0, 0}, {activeW - 1, 0},
+        {0, 112}, {activeW - 1, 112},
+        {0, 223}, {activeW - 1, 223}
+    };
+    uint8_t r0 = 0, g0 = 0, b0 = 0;
+    sampleActiveLayerRgb(pts[0][0], pts[0][1], r0, g0, b0);
+    for (int i = 1; i < 6; ++i) {
+        uint8_t r = 0, g = 0, b = 0;
+        sampleActiveLayerRgb(pts[i][0], pts[i][1], r, g, b);
+        if (r != r0 || g != g0 || b != b0) {
+            return;
+        }
+    }
+    borderRgb_ = {r0, g0, b0};
+}
+
+void Vdp::detectPauseMenuWall(uint16_t windowBase, int windowWTiles) {
+    // Detectar el menu de pausa/inventario/guardar de Soleil en Window:
+    // busca 2 filas separadoras de ladrillos (separadas 4 tiles en vertical)
+    // identicas en columnas 5..12 con periodo horizontal de 4 tiles y textura real.
+    for (int r = 5; r <= 14; ++r) {
+        bool match = true;
+        std::array<uint16_t, 4> pattern{};
+        for (int i = 0; i < 4; ++i) {
+            const uint16_t e0 = readVramWord(static_cast<uint16_t>(windowBase + (r * windowWTiles + (5 + i)) * 2));
+            const uint16_t e1 = readVramWord(static_cast<uint16_t>(windowBase + (r * windowWTiles + (9 + i)) * 2));
+            const uint16_t e2 = readVramWord(static_cast<uint16_t>(windowBase + ((r + 4) * windowWTiles + (5 + i)) * 2));
+            const uint16_t e3 = readVramWord(static_cast<uint16_t>(windowBase + ((r + 4) * windowWTiles + (9 + i)) * 2));
+            if (e0 != e1 || e0 != e2 || e0 != e3) {
+                match = false;
+                break;
+            }
+            pattern[static_cast<size_t>(i)] = e0;
+        }
+        if (!match) {
+            continue;
+        }
+
+        // Comprobar que los 4 tiles del patron tienen textura real (>= 2 colores en cada tile)
+        // para elegir siempre la fila de ladrillos tallados y nunca una fila de huecos vacios.
+        bool allTextured = true;
+        for (int i = 0; i < 4; ++i) {
+            const uint16_t tileIdx = pattern[static_cast<size_t>(i)] & 0x07FFU;
+            bool tileTextured = false;
+            uint8_t firstColor = 0xFFU;
+            for (int py = 0; py < 8 && !tileTextured; ++py) {
+                for (int px = 0; px < 8; px += 2) {
+                    const uint8_t packed = vram_[static_cast<uint16_t>(tileIdx * 32U + py * 4U + (px >> 1))];
+                    const uint8_t c0 = static_cast<uint8_t>(packed >> 4);
+                    const uint8_t c1 = static_cast<uint8_t>(packed & 0x0FU);
+                    if (firstColor == 0xFFU) {
+                        firstColor = c0;
+                    }
+                    if (c0 != firstColor || c1 != firstColor) {
+                        tileTextured = true;
+                        break;
+                    }
+                }
+            }
+            if (!tileTextured) {
+                allTextured = false;
+                break;
+            }
+        }
+        if (allTextured) {
+            pauseWallActive_ = true;
+            pauseWallTiles_ = pattern;
+            return;
+        }
+    }
+}
+
+void Vdp::renderPauseWallPixel(int mdX, int mdY, uint8_t& outR, uint8_t& outG, uint8_t& outB) const {
+    const int tileX = (mdX >= 0) ? (mdX >> 3) : -((-mdX + 7) >> 3);
+    const int tileY = (mdY >= 0) ? (mdY >> 3) : -((-mdY + 7) >> 3);
+    const int fineX = mdX - tileX * 8;
+    const int fineY = mdY - tileY * 8;
+
+    // Aparejo a soga (ladrillos alternados cada fila) usando los propios tiles del menu
+    const int patIdx = (tileX + ((tileY & 1) * 2)) & 3;
+    const uint16_t entry = pauseWallTiles_[static_cast<size_t>(patIdx)];
+    const uint8_t pal = static_cast<uint8_t>((entry >> 13) & 0x03U);
+    const bool vFlip = (entry & 0x1000U) != 0U;
+    const bool hFlip = (entry & 0x0800U) != 0U;
+    const uint16_t tileIdx = entry & 0x07FFU;
+
+    const int py = vFlip ? (7 - fineY) : fineY;
+    const int px = hFlip ? (7 - fineX) : fineX;
+    const uint8_t packed = vram_[static_cast<uint16_t>(tileIdx * 32U + py * 4U + (px >> 1))];
+    const uint8_t cIdx = (px & 1) == 0 ? static_cast<uint8_t>(packed >> 4)
+                                       : static_cast<uint8_t>(packed & 0x0FU);
+
+    const uint8_t fullColor = (cIdx != 0U) ? static_cast<uint8_t>((pal << 4) | cIdx)
+                                           : static_cast<uint8_t>(regs_[7] & 0x3FU);
+    decodeMdColor(cram_[fullColor & 0x3FU], outR, outG, outB);
+
+    // Sombreado sutil (~78%) para que el marco de madera/hiedra del menu destaque en primer plano
+    outR = static_cast<uint8_t>((static_cast<int>(outR) * 200) >> 8);
+    outG = static_cast<uint8_t>((static_cast<int>(outG) * 200) >> 8);
+    outB = static_cast<uint8_t>((static_cast<int>(outB) * 200) >> 8);
+}
+
 void Vdp::prepareFrameMapContext() {
     const SoleilMapContext prevCtx = mapCtx_;
     mapCtx_ = {};
+    pauseWallActive_ = false;
+    borderRgb_ = {0, 0, 0};
     if (workRam_ == nullptr || (regs_[1] & 0x40U) == 0U) {
         return;
     }
 
     if (!isH40()) {
+        // Pantallas H32 (titulo, destello inicial, logo SEGA): si los bordes son de un color
+        // uniforme (ej. destello blanco/gris o fondo negro), extender ese color a toda la pantalla.
+        detectUniformBorderColor();
         return;
     }
 
     // Si la capa Window cubre toda la pantalla 320x224 (como en el menu de inventario/guardar,
     // donde Soleil fija R18 = 0x1F sin borrar el mapa anterior de Plane A VRAM/WRAM),
-    // desactivar la extension de mapa para mostrar bordes negros limpios.
+    // desactivar la extension de mapa y, si es el menu de pausa, rellenar con muro de ladrillos.
     const int winHPos = static_cast<int>(regs_[17] & 0x1FU) * 16;
     const bool winRight = (regs_[17] & 0x80U) != 0U;
     const int winVPos = static_cast<int>(regs_[18] & 0x1FU) * 8;
@@ -445,16 +665,23 @@ void Vdp::prepareFrameMapContext() {
         (!winDown && winVPos >= 224) || (winDown && winVPos == 0) ||
         (!winRight && winHPos >= 320) || (winRight && winHPos == 0);
     if (fullScreenWindow) {
+        const uint16_t windowBase = static_cast<uint16_t>((regs_[3] & 0x3CU) << 10);
+        detectPauseMenuWall(windowBase, 64);
+        if (!pauseWallActive_) {
+            detectUniformBorderColor();
+        }
         return;
     }
 
     if ((regs_[11] & 0x04U) != 0U) {
+        detectUniformBorderColor();
         return; // Solo en scroll vertical de pantalla completa
     }
 
     const int planeWTiles = ((regs_[16] & 0x03U) == 0x03U) ? 128 : (((regs_[16] & 0x03U) == 0x01U) ? 64 : 32);
     const int planeHTiles = (((regs_[16] >> 4) & 0x03U) == 0x03U) ? 128 : ((((regs_[16] >> 4) & 0x03U) == 0x01U) ? 64 : 32);
     if (planeWTiles != 64 || planeHTiles != 32) {
+        detectUniformBorderColor();
         return;
     }
 
@@ -513,6 +740,8 @@ void Vdp::prepareFrameMapContext() {
             return;
         }
     }
+
+    detectUniformBorderColor();
 }
 
 void Vdp::writeVramWord(uint16_t addr, uint16_t value) {
@@ -808,13 +1037,25 @@ void Vdp::renderScanline(int mdY, uint8_t* rgbaOut, int outW, int outH) const {
     uint8_t* rowOut = rgbaOut + static_cast<size_t>(dstY) * static_cast<size_t>(outW) * 4U;
 
     // En menus, inventario, guardar, logos o pantallas estaticas (!mapCtx_.active):
-    // nunca dibujar basura de VRAM fuera del area 4:3; usar letterbox/pillarbox negro limpio.
+    // nunca dibujar basura de VRAM fuera del area 4:3; usar muro de ladrillos en el menu
+    // de pausa o el color de fondo uniforme (ej. destello de titulo o negro limpio).
     if (maskMenusTo43 && !inActiveY) {
-        for (int dstX = 0; dstX < renderW; ++dstX) {
-            rowOut[dstX * 4 + 0] = 0;
-            rowOut[dstX * 4 + 1] = 0;
-            rowOut[dstX * 4 + 2] = 0;
-            rowOut[dstX * 4 + 3] = 255;
+        if (pauseWallActive_) {
+            for (int dstX = 0; dstX < renderW; ++dstX) {
+                uint8_t r = 0, g = 0, b = 0;
+                renderPauseWallPixel(dstX - offsetX, mdY, r, g, b);
+                rowOut[dstX * 4 + 0] = r;
+                rowOut[dstX * 4 + 1] = g;
+                rowOut[dstX * 4 + 2] = b;
+                rowOut[dstX * 4 + 3] = 255;
+            }
+        } else {
+            for (int dstX = 0; dstX < renderW; ++dstX) {
+                rowOut[dstX * 4 + 0] = borderRgb_[0];
+                rowOut[dstX * 4 + 1] = borderRgb_[1];
+                rowOut[dstX * 4 + 2] = borderRgb_[2];
+                rowOut[dstX * 4 + 3] = 255;
+            }
         }
         return;
     }
@@ -823,14 +1064,12 @@ void Vdp::renderScanline(int mdY, uint8_t* rgbaOut, int outW, int outH) const {
     uint8_t bgR = 0, bgG = 0, bgB = 0;
     decodeMdColor(cram_[bgColorIdx], bgR, bgG, bgB);
 
-    // Si el display esta apagado (R1 bit 6 = 0), pintar solo color de fondo (negro fuera de 4:3 en menus)
+    // Si el display esta apagado (R1 bit 6 = 0), pintar el color de fondo uniforme
     if ((regs_[1] & 0x40U) == 0U) {
         for (int dstX = 0; dstX < renderW; ++dstX) {
-            const int mdX = dstX - offsetX;
-            const bool blackMask = maskMenusTo43 && (mdX < 0 || mdX >= activeW);
-            rowOut[dstX * 4 + 0] = blackMask ? 0 : bgR;
-            rowOut[dstX * 4 + 1] = blackMask ? 0 : bgG;
-            rowOut[dstX * 4 + 2] = blackMask ? 0 : bgB;
+            rowOut[dstX * 4 + 0] = bgR;
+            rowOut[dstX * 4 + 1] = bgG;
+            rowOut[dstX * 4 + 2] = bgB;
             rowOut[dstX * 4 + 3] = 255;
         }
         return;
@@ -1249,10 +1488,19 @@ void Vdp::renderScanline(int mdY, uint8_t* rgbaOut, int outW, int outH) const {
     for (int dstX = 0; dstX < renderW; ++dstX) {
         const int mdX = dstX - offsetX;
         if (maskMenusTo43 && (mdX < 0 || mdX >= activeW)) {
-            rowOut[dstX * 4 + 0] = 0;
-            rowOut[dstX * 4 + 1] = 0;
-            rowOut[dstX * 4 + 2] = 0;
-            rowOut[dstX * 4 + 3] = 255;
+            if (pauseWallActive_) {
+                uint8_t r = 0, g = 0, b = 0;
+                renderPauseWallPixel(mdX, mdY, r, g, b);
+                rowOut[dstX * 4 + 0] = r;
+                rowOut[dstX * 4 + 1] = g;
+                rowOut[dstX * 4 + 2] = b;
+                rowOut[dstX * 4 + 3] = 255;
+            } else {
+                rowOut[dstX * 4 + 0] = borderRgb_[0];
+                rowOut[dstX * 4 + 1] = borderRgb_[1];
+                rowOut[dstX * 4 + 2] = borderRgb_[2];
+                rowOut[dstX * 4 + 3] = 255;
+            }
             continue;
         }
 

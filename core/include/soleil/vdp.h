@@ -106,11 +106,18 @@ private:
                               int actualHScroll,
                               int actualVScroll,
                               const SoleilMapContext& prevCtx);
+    void sampleActiveLayerRgb(int mdX, int mdY, uint8_t& outR, uint8_t& outG, uint8_t& outB) const;
+    void detectUniformBorderColor();
+    void detectPauseMenuWall(uint16_t windowBase, int windowWTiles);
+    void renderPauseWallPixel(int mdX, int mdY, uint8_t& outR, uint8_t& outG, uint8_t& outB) const;
 
     Cpu68k* cpu_{nullptr};
     const uint8_t* workRam_{nullptr};
     const RomImage* rom_{nullptr};
     SoleilMapContext mapCtx_{};
+    bool pauseWallActive_{false};
+    std::array<uint16_t, 4> pauseWallTiles_{};
+    std::array<uint8_t, 3> borderRgb_{0, 0, 0};
 
     std::array<uint8_t, 65536> vram_{};
     std::array<uint16_t, 64> cram_{};
