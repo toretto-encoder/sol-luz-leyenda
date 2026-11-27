@@ -17,3 +17,4 @@
 ## Reglas estrictas
 - **NUNCA** subir la ROM ni archivos con copyright a GitHub. Mantener siempre la carpeta `rom_local/` y las extensiones `.md`, `.bin`, `.gen` y `.smd` en `.gitignore`.
 - Avanzar por fases pequeñas y verificables. No romper lo que ya funciona.
+- Cuando la conversación se vuelva larga o pesada en consumo de tokens, actualizar un resumen limpio del estado del proyecto en `ESTADO_PROYECTO.md` y avisar al usuario para compactar o abrir un chat nuevo sin perder contexto.

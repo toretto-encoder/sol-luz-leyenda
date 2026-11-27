@@ -6,6 +6,7 @@ import android.graphics.Color
 import android.graphics.Typeface
 import android.graphics.drawable.GradientDrawable
 import android.net.Uri
+import android.os.Build
 import android.os.Bundle
 import android.text.TextUtils
 import android.util.TypedValue
@@ -14,6 +15,9 @@ import android.view.InputDevice
 import android.view.KeyEvent
 import android.view.MotionEvent
 import android.view.View
+import android.view.WindowInsets
+import android.view.WindowInsetsController
+import android.view.WindowManager
 import android.widget.Button
 import android.widget.FrameLayout
 import android.widget.LinearLayout
@@ -25,6 +29,9 @@ class MainActivity : Activity() {
 
     private lateinit var engine: NativeEngine
     private lateinit var audioOutput: AudioOutput
+    private lateinit var rootLayout: LinearLayout
+    private lateinit var headerLayout: LinearLayout
+    private lateinit var controlsBar: LinearLayout
     private lateinit var viewportView: ViewportView
     private lateinit var touchControlsView: TouchControlsView
     private lateinit var statusText: TextView
@@ -32,11 +39,15 @@ class MainActivity : Activity() {
     private lateinit var resetButton: Button
     private lateinit var toggleControlsButton: Button
     private lateinit var muteButton: Button
+    private lateinit var fullscreenButton: Button
+    private lateinit var exitFullscreenButton: Button
 
     private val aspectButtons = mutableMapOf<AspectMode, Button>()
     private var activeMode: AspectMode = AspectMode.RATIO_4_3
     private var showTouchControls = true
+    private var isFullscreen = false
     private var frameTickCounter = 0
+    private var lastReportedFrameW = -1
 
     private var touchPadMask = 0
     private var keyPadMask = 0
@@ -48,6 +59,11 @@ class MainActivity : Activity() {
         engine = NativeEngine()
         audioOutput = AudioOutput(44100)
         viewportView = ViewportView(this, engine, audioOutput) {
+            val currentW = engine.getFrameWidth()
+            if (currentW != lastReportedFrameW) {
+                lastReportedFrameW = currentW
+                statusText.text = engine.getStatusSummary()
+            }
             frameTickCounter++
             if (frameTickCounter >= 100) {
                 frameTickCounter = 0
@@ -59,14 +75,14 @@ class MainActivity : Activity() {
             syncPadState()
         }
 
-        val root = LinearLayout(this).apply {
+        rootLayout = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             setBackgroundColor(Color.parseColor("#090D16"))
             fitsSystemWindows = true
         }
 
         // Cabecera compacta en 2 filas para no ocupar espacio extra en movil vertical
-        val header = LinearLayout(this).apply {
+        headerLayout = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             setPadding(dp(10), dp(6), dp(10), dp(6))
             setBackgroundColor(Color.parseColor("#111827"))
@@ -129,8 +145,29 @@ class MainActivity : Activity() {
             setPadding(0, dp(3), 0, 0)
         }
 
-        header.addView(headerTopRow)
-        header.addView(statusText)
+        headerLayout.addView(headerTopRow)
+        headerLayout.addView(statusText)
+
+        exitFullscreenButton = Button(this).apply {
+            text = "Menú"
+            isAllCaps = false
+            minWidth = 0
+            minimumWidth = 0
+            minHeight = 0
+            minimumHeight = 0
+            setTextSize(TypedValue.COMPLEX_UNIT_SP, 11f)
+            setTypeface(typeface, Typeface.BOLD)
+            setPadding(dp(10), dp(4), dp(10), dp(4))
+            setTextColor(Color.parseColor("#E2E8F0"))
+            alpha = 0.65f
+            background = GradientDrawable().apply {
+                cornerRadius = dp(12).toFloat()
+                setColor(Color.parseColor("#CC111827"))
+                setStroke(dp(1), Color.parseColor("#6694A3B8"))
+            }
+            visibility = View.GONE
+            setOnClickListener { setFullscreen(false) }
+        }
 
         val gameContainer = FrameLayout(this)
         gameContainer.addView(
@@ -147,6 +184,17 @@ class MainActivity : Activity() {
                 FrameLayout.LayoutParams.MATCH_PARENT
             )
         )
+        gameContainer.addView(
+            exitFullscreenButton,
+            FrameLayout.LayoutParams(
+                FrameLayout.LayoutParams.WRAP_CONTENT,
+                dp(28),
+                Gravity.TOP or Gravity.END
+            ).apply {
+                topMargin = dp(10)
+                marginEnd = dp(10)
+            }
+        )
 
         val viewportParams = LinearLayout.LayoutParams(
             LinearLayout.LayoutParams.MATCH_PARENT,
@@ -154,7 +202,7 @@ class MainActivity : Activity() {
             1f
         )
 
-        val controlsBar = LinearLayout(this).apply {
+        controlsBar = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER
             setPadding(dp(10), dp(6), dp(10), dp(8))
@@ -165,6 +213,8 @@ class MainActivity : Activity() {
             val button = Button(this).apply {
                 text = mode.label
                 isAllCaps = false
+                minWidth = 0
+                minimumWidth = 0
                 setTextSize(TypedValue.COMPLEX_UNIT_SP, 13f)
                 setTypeface(typeface, Typeface.BOLD)
                 setOnClickListener { selectAspectMode(mode) }
@@ -174,21 +224,60 @@ class MainActivity : Activity() {
                 dp(36),
                 1f
             ).apply {
-                setMargins(dp(4), 0, dp(4), 0)
+                setMargins(dp(3), 0, dp(3), 0)
             }
             aspectButtons[mode] = button
             controlsBar.addView(button, btnParams)
         }
 
-        root.addView(header)
-        root.addView(gameContainer, viewportParams)
-        root.addView(controlsBar)
+        fullscreenButton = Button(this).apply {
+            text = "Full"
+            isAllCaps = false
+            minWidth = 0
+            minimumWidth = 0
+            setTextSize(TypedValue.COMPLEX_UNIT_SP, 13f)
+            setTypeface(typeface, Typeface.BOLD)
+            setTextColor(Color.parseColor("#0F172A"))
+            background = GradientDrawable().apply {
+                cornerRadius = dp(9).toFloat()
+                setColor(Color.parseColor("#38BDF8"))
+            }
+            setOnClickListener { setFullscreen(true) }
+        }
+        val fullBtnParams = LinearLayout.LayoutParams(
+            0,
+            dp(36),
+            1f
+        ).apply {
+            setMargins(dp(3), 0, dp(3), 0)
+        }
+        controlsBar.addView(fullscreenButton, fullBtnParams)
 
-        setContentView(root)
+        rootLayout.addView(headerLayout)
+        rootLayout.addView(gameContainer, viewportParams)
+        rootLayout.addView(controlsBar)
+
+        setContentView(rootLayout)
         tryLoadSavedRom()
         selectAspectMode(AspectMode.RATIO_4_3)
         updateControlsVisibility()
         updateMuteButton()
+    }
+
+    override fun onWindowFocusChanged(hasFocus: Boolean) {
+        super.onWindowFocusChanged(hasFocus)
+        if (hasFocus && isFullscreen) {
+            applySystemBarsVisibility(true)
+        }
+    }
+
+    @Suppress("DEPRECATION")
+    override fun onBackPressed() {
+        if (isFullscreen) {
+            setFullscreen(false)
+            return
+        }
+        super.onBackPressed()
     }
 
     override fun onResume() {
@@ -213,6 +302,12 @@ class MainActivity : Activity() {
     }
 
     override fun dispatchKeyEvent(event: KeyEvent): Boolean {
+        if (event.keyCode == KeyEvent.KEYCODE_BUTTON_SELECT) {
+            if (event.action == KeyEvent.ACTION_DOWN && event.repeatCount == 0) {
+                setFullscreen(!isFullscreen)
+            }
+            return true
+        }
         val bit = mapKeyCodeToPadBit(event.keyCode)
         if (bit != 0) {
             if (event.action == KeyEvent.ACTION_DOWN) {
@@ -364,9 +459,61 @@ class MainActivity : Activity() {
     private fun selectAspectMode(mode: AspectMode) {
         activeMode = mode
         engine.setAspectMode(mode)
+        lastReportedFrameW = engine.getFrameWidth()
         updateUiState()
         updateButtonStyles()
         viewportView.invalidate()
+    }
+
+    private fun setFullscreen(enabled: Boolean) {
+        isFullscreen = enabled
+        headerLayout.visibility = if (enabled) View.GONE else View.VISIBLE
+        controlsBar.visibility = if (enabled) View.GONE else View.VISIBLE
+        exitFullscreenButton.visibility = if (enabled) View.VISIBLE else View.GONE
+
+        rootLayout.fitsSystemWindows = !enabled
+        if (enabled) {
+            rootLayout.setPadding(0, 0, 0, 0)
+        }
+        applySystemBarsVisibility(enabled)
+        rootLayout.requestApplyInsets()
+        viewportView.invalidate()
+    }
+
+    @Suppress("DEPRECATION")
+    private fun applySystemBarsVisibility(hideBars: Boolean) {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
+            window.attributes = window.attributes.apply {
+                layoutInDisplayCutoutMode = if (hideBars) {
+                    WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_SHORT_EDGES
+                } else {
+                    WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_DEFAULT
+                }
+            }
+        }
+
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+            window.setDecorFitsSystemWindows(!hideBars)
+            val controller = window.insetsController
+            if (hideBars) {
+                controller?.hide(WindowInsets.Type.statusBars() or WindowInsets.Type.navigationBars())
+                controller?.systemBarsBehavior =
+                    WindowInsetsController.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
+            } else {
+                controller?.show(WindowInsets.Type.statusBars() or WindowInsets.Type.navigationBars())
+            }
+        } else {
+            window.decorView.systemUiVisibility = if (hideBars) {
+                (View.SYSTEM_UI_FLAG_IMMERSIVE_STICKY
+                    or View.SYSTEM_UI_FLAG_FULLSCREEN
+                    or View.SYSTEM_UI_FLAG_HIDE_NAVIGATION
+                    or View.SYSTEM_UI_FLAG_LAYOUT_STABLE
+                    or View.SYSTEM_UI_FLAG_LAYOUT_FULLSCREEN
+                    or View.SYSTEM_UI_FLAG_LAYOUT_HIDE_NAVIGATION)
+            } else {
+                View.SYSTEM_UI_FLAG_VISIBLE
+            }
+        }
     }
 
     private fun updateUiState() {

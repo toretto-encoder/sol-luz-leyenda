@@ -23,7 +23,7 @@ struct ViewportRect {
     int height;
 };
 
-FrameConfig getFrameConfig(AspectRatioMode mode);
+FrameConfig getFrameConfig(AspectRatioMode mode, bool h40 = true);
 ViewportRect fitViewport(int surfaceWidth, int surfaceHeight, float displayAspectRatio);
 
 } // namespace soleil

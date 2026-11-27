@@ -89,7 +89,8 @@ void Engine::setAspectRatio(AspectRatioMode mode) {
         return;
     }
     aspectMode_ = mode;
-    frameConfig_ = getFrameConfig(mode);
+    const bool h40 = rom_.isLoaded() ? vdp_.isH40() : true;
+    frameConfig_ = getFrameConfig(mode, h40);
     resizeBuffer();
 }
 
@@ -104,7 +105,8 @@ FrameConfig Engine::getCurrentFrameConfig() const {
 std::string Engine::getStatusSummary() const {
     const std::string resPart = std::string(frameConfig_.label) + " (" +
                                 std::to_string(frameConfig_.internalWidth) + "x" +
-                                std::to_string(frameConfig_.internalHeight) + ")";
+                                std::to_string(frameConfig_.internalHeight) +
+                                (rom_.isLoaded() && !vdp_.isH40() ? " H32" : "") + ")";
     if (rom_.isLoaded()) {
         return rom_.summaryLine() + " | " + resPart;
     }
@@ -116,13 +118,19 @@ void Engine::stepAndRender() {
     if (rom_.isLoaded()) {
         runMegaDriveFrame();
     } else {
+        frameConfig_ = getFrameConfig(aspectMode_, true);
+        resizeBufferIfNeeded();
         renderDiagnosticPattern();
     }
 }
 
 void Engine::runMegaDriveFrame() {
-    const int w = frameConfig_.internalWidth;
-    const int h = frameConfig_.internalHeight;
+    bool h40 = vdp_.isH40();
+    frameConfig_ = getFrameConfig(aspectMode_, h40);
+    resizeBufferIfNeeded();
+
+    int w = frameConfig_.internalWidth;
+    int h = frameConfig_.internalHeight;
     const int totalLines = rom_.header().isPal ? 312 : 262;
     constexpr int kActiveCycles68k = 380;
     constexpr int kHBlankCycles68k = 108;
@@ -132,14 +140,39 @@ void Engine::runMegaDriveFrame() {
 
     vdp_.onFrameStart(framebuffer_.data(), w, h);
 
-    // Lineas activas visibles (0..223)
+    // Lineas activas visibles (0..223) + extension vertical real para 8:7 y 1:1
     for (int line = 0; line < 224; ++line) {
         vdp_.setScanline(line);
         vdp_.setVBlank(false);
         vdp_.setHBlank(false);
 
         cpu_.execute(kActiveCycles68k);
+
+        if (line == 0) {
+            const bool currentH40 = vdp_.isH40();
+            if (currentH40 != h40) {
+                h40 = currentH40;
+                frameConfig_ = getFrameConfig(aspectMode_, h40);
+                resizeBufferIfNeeded();
+                w = frameConfig_.internalWidth;
+                h = frameConfig_.internalHeight;
+                vdp_.clearFramebuffer(framebuffer_.data(), w, h);
+            }
+            const int topExtra = (h - 224) / 2;
+            for (int mdY = -topExtra; mdY < 0; ++mdY) {
+                vdp_.renderScanline(mdY, framebuffer_.data(), w, h);
+            }
+        }
+
         vdp_.renderScanline(line, framebuffer_.data(), w, h);
+
+        if (line == 223) {
+            const int topExtra = (h - 224) / 2;
+            const int bottomEnd = h - topExtra;
+            for (int mdY = 224; mdY < bottomEnd; ++mdY) {
+                vdp_.renderScanline(mdY, framebuffer_.data(), w, h);
+            }
+        }
 
         vdp_.setHBlank(true);
         vdp_.onActiveScanlineEnd(line);
@@ -179,6 +212,14 @@ void Engine::resizeBuffer() {
     const size_t byteCount = static_cast<size_t>(frameConfig_.internalWidth) *
                              static_cast<size_t>(frameConfig_.internalHeight) * 4U;
     framebuffer_.assign(byteCount, 0);
+}
+
+void Engine::resizeBufferIfNeeded() {
+    const size_t byteCount = static_cast<size_t>(frameConfig_.internalWidth) *
+                             static_cast<size_t>(frameConfig_.internalHeight) * 4U;
+    if (framebuffer_.size() != byteCount) {
+        framebuffer_.assign(byteCount, 0);
+    }
 }
 
 void Engine::putPixel(int x, int y, uint8_t r, uint8_t g, uint8_t b, uint8_t a) {

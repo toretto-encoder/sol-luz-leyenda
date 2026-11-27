@@ -24,7 +24,9 @@ public:
     void setVBlank(bool active);
     void setHBlank(bool active);
     void setScanline(int line);
+    bool isH40() const;
 
+    void clearFramebuffer(uint8_t* rgbaOut, int outW, int outH) const;
     void onFrameStart(uint8_t* rgbaOut, int outW, int outH);
     void onActiveScanlineEnd(int scanline);
     void onVBlankStart();

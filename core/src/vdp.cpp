@@ -53,6 +53,10 @@ void Vdp::setScanline(int line) {
     currentScanline_ = line;
 }
 
+bool Vdp::isH40() const {
+    return (regs_[12] & 0x01U) != 0U;
+}
+
 uint16_t Vdp::readVramWord(uint16_t addr) const {
     const uint16_t aligned = static_cast<uint16_t>(addr & 0xFFFEU);
     return static_cast<uint16_t>((static_cast<uint16_t>(vram_[aligned]) << 8) |
@@ -73,8 +77,7 @@ void Vdp::advanceAddress() {
     addressReg_ = static_cast<uint16_t>(addressReg_ + regs_[15]);
 }
 
-void Vdp::onFrameStart(uint8_t* rgbaOut, int outW, int outH) {
-    hIntCounter_ = regs_[10];
+void Vdp::clearFramebuffer(uint8_t* rgbaOut, int outW, int outH) const {
     if (rgbaOut != nullptr && outW > 0 && outH > 0) {
         std::memset(rgbaOut, 0, static_cast<size_t>(outW) * static_cast<size_t>(outH) * 4U);
         // Asegurar canal alfa opaco en todo el framebuffer
@@ -83,6 +86,11 @@ void Vdp::onFrameStart(uint8_t* rgbaOut, int outW, int outH) {
             rgbaOut[i * 4U + 3U] = 255;
         }
     }
+}
+
+void Vdp::onFrameStart(uint8_t* rgbaOut, int outW, int outH) {
+    hIntCounter_ = regs_[10];
+    clearFramebuffer(rgbaOut, outW, outH);
 }
 
 void Vdp::onActiveScanlineEnd(int scanline) {
@@ -324,7 +332,7 @@ void Vdp::decodeMdColor(uint16_t mdColor, uint8_t& r, uint8_t& g, uint8_t& b) {
 }
 
 void Vdp::renderScanline(int mdY, uint8_t* rgbaOut, int outW, int outH) const {
-    if (rgbaOut == nullptr || mdY < 0 || mdY >= 224 || outW <= 0 || outH <= 0) {
+    if (rgbaOut == nullptr || outW <= 0 || outH <= 0) {
         return;
     }
 
@@ -334,9 +342,12 @@ void Vdp::renderScanline(int mdY, uint8_t* rgbaOut, int outW, int outH) const {
         return;
     }
 
-    const bool h40 = (regs_[12] & 0x01U) != 0U;
+    constexpr int kMaxOutW = 512;
+    const int renderW = std::min(outW, kMaxOutW);
+
+    const bool h40 = isH40();
     const int activeW = h40 ? 320 : 256;
-    const int offsetX = (outW - activeW) / 2;
+    const int offsetX = (renderW - activeW) / 2;
 
     const uint8_t bgColorIdx = regs_[7] & 0x3FU;
     uint8_t bgR = 0, bgG = 0, bgB = 0;
@@ -344,33 +355,30 @@ void Vdp::renderScanline(int mdY, uint8_t* rgbaOut, int outW, int outH) const {
 
     uint8_t* rowOut = rgbaOut + static_cast<size_t>(dstY) * static_cast<size_t>(outW) * 4U;
 
-    // Si el display esta apagado (R1 bit 6 = 0), pintar solo color de fondo
+    // Si el display esta apagado (R1 bit 6 = 0), pintar solo color de fondo en todo el ancho
     if ((regs_[1] & 0x40U) == 0U) {
-        for (int x = 0; x < activeW; ++x) {
-            const int dstX = offsetX + x;
-            if (dstX >= 0 && dstX < outW) {
-                rowOut[dstX * 4 + 0] = bgR;
-                rowOut[dstX * 4 + 1] = bgG;
-                rowOut[dstX * 4 + 2] = bgB;
-                rowOut[dstX * 4 + 3] = 255;
-            }
+        for (int dstX = 0; dstX < renderW; ++dstX) {
+            rowOut[dstX * 4 + 0] = bgR;
+            rowOut[dstX * 4 + 1] = bgG;
+            rowOut[dstX * 4 + 2] = bgB;
+            rowOut[dstX * 4 + 3] = 255;
         }
         return;
     }
 
-    // Buffers de linea para prioridades exactas del VDP:
+    // Buffers de linea para prioridades exactas del VDP a lo largo de todo renderW:
     // prio: 0=backdrop, 1=B_low, 2=A_low, 3=Spr_low, 4=B_high, 5=A_high, 6=Spr_high
-    uint8_t colBuf[320];
-    uint8_t prioBuf[320];
-    uint8_t shBuf[320]; // 0 = sombra, 1 = normal, 2 = brillo (para Shadow/Highlight)
-    bool sprOpaque[320];
+    uint8_t colBuf[kMaxOutW];
+    uint8_t prioBuf[kMaxOutW];
+    uint8_t shBuf[kMaxOutW]; // 0 = sombra, 1 = normal, 2 = brillo (para Shadow/Highlight)
+    bool sprOpaque[kMaxOutW];
 
     const bool shEnabled = (regs_[12] & 0x08U) != 0U;
-    for (int x = 0; x < activeW; ++x) {
-        colBuf[x] = bgColorIdx;
-        prioBuf[x] = 0;
-        shBuf[x] = shEnabled ? 0 : 1;
-        sprOpaque[x] = false;
+    for (int dstX = 0; dstX < renderW; ++dstX) {
+        colBuf[dstX] = bgColorIdx;
+        prioBuf[dstX] = 0;
+        shBuf[dstX] = shEnabled ? 0 : 1;
+        sprOpaque[dstX] = false;
     }
 
     // Dimensiones de los planos (R16)
@@ -378,6 +386,12 @@ void Vdp::renderScanline(int mdY, uint8_t* rgbaOut, int outW, int outH) const {
     const int planeHTiles = (((regs_[16] >> 4) & 0x03U) == 0x03U) ? 128 : ((((regs_[16] >> 4) & 0x03U) == 0x01U) ? 64 : 32);
     const int planeWPx = planeWTiles * 8;
     const int planeHPx = planeHTiles * 8;
+    const uint32_t planeWMask = static_cast<uint32_t>(planeWPx - 1);
+    const uint32_t planeHMask = static_cast<uint32_t>(planeHPx - 1);
+
+    // Solo expandir horizontalmente fuera de [0, activeW) si el plano tiene tiles reales
+    // mas anchos que la pantalla original (evita duplicar logos estaticos H32 de 256px)
+    const bool extendH = (planeWPx > activeW);
 
     const uint16_t planeABase = static_cast<uint16_t>((regs_[2] & 0x38U) << 10);
     const uint16_t planeBBase = static_cast<uint16_t>((regs_[4] & 0x07U) << 13);
@@ -385,35 +399,43 @@ void Vdp::renderScanline(int mdY, uint8_t* rgbaOut, int outW, int outH) const {
                                     : static_cast<uint16_t>((regs_[3] & 0x3EU) << 10);
     const int windowWTiles = h40 ? 64 : 32;
 
-    // HScroll para esta scanline (R11 bits 1..0)
+    // HScroll para esta scanline (R11 bits 1..0), acotado a [0, 223] en lineas extendidas
     const uint16_t hScrollBase = static_cast<uint16_t>((regs_[13] & 0x3FU) << 10);
+    const int hScrollY = std::clamp(mdY, 0, 223);
     uint16_t hScrollOff = 0;
     switch (regs_[11] & 0x03U) {
         case 0x00: hScrollOff = 0; break;
-        case 0x01: hScrollOff = static_cast<uint16_t>((mdY & 7) * 4); break;
-        case 0x02: hScrollOff = static_cast<uint16_t>((mdY & ~7) * 4); break;
-        case 0x03: hScrollOff = static_cast<uint16_t>(mdY * 4); break;
+        case 0x01: hScrollOff = static_cast<uint16_t>((hScrollY & 7) * 4); break;
+        case 0x02: hScrollOff = static_cast<uint16_t>((hScrollY & ~7) * 4); break;
+        case 0x03: hScrollOff = static_cast<uint16_t>(hScrollY * 4); break;
         default: break;
     }
     const int hScrollA = static_cast<int>(readVramWord(static_cast<uint16_t>(hScrollBase + hScrollOff)) & 0x03FFU);
     const int hScrollB = static_cast<int>(readVramWord(static_cast<uint16_t>(hScrollBase + hScrollOff + 2U)) & 0x03FFU);
     const bool vScrollPer2Cell = (regs_[11] & 0x04U) != 0U;
+    const int maxColPair = (activeW >> 4) - 1;
 
-    // Configuracion de la capa Window (R17 / R18)
+    // Configuracion de la capa Window (R17 / R18), restringida al area activa 4:3
     const int winHPos = static_cast<int>(regs_[17] & 0x1FU) * 16;
     const bool winRight = (regs_[17] & 0x80U) != 0U;
     const int winVPos = static_cast<int>(regs_[18] & 0x1FU) * 8;
     const bool winDown = (regs_[18] & 0x80U) != 0U;
-    const bool inWinV = winDown ? (mdY >= winVPos) : (mdY < winVPos);
+    const bool inActiveY = (mdY >= 0 && mdY < 224);
+    const bool inWinV = inActiveY && (winDown ? (mdY >= winVPos) : (mdY < winVPos));
 
     // 1) Plane B
-    for (int x = 0; x < activeW; ++x) {
-        const int colPair = x >> 4;
+    for (int dstX = 0; dstX < renderW; ++dstX) {
+        const int mdX = dstX - offsetX;
+        if (!extendH && (mdX < 0 || mdX >= activeW)) {
+            continue;
+        }
+
+        const int colPair = std::clamp(mdX >> 4, 0, maxColPair);
         const int vScrollB = vScrollPer2Cell
                                  ? static_cast<int>(vsram_[(colPair * 2 + 1) % 40] & 0x03FFU)
                                  : static_cast<int>(vsram_[1] & 0x03FFU);
-        const int worldX = (x - hScrollB) & (planeWPx - 1);
-        const int worldY = (mdY + vScrollB) & (planeHPx - 1);
+        const int worldX = static_cast<int>(static_cast<uint32_t>(mdX - hScrollB) & planeWMask);
+        const int worldY = static_cast<int>(static_cast<uint32_t>(mdY + vScrollB) & planeHMask);
 
         const uint16_t entryAddr = static_cast<uint16_t>(
             planeBBase + ((worldY >> 3) * planeWTiles + (worldX >> 3)) * 2);
@@ -421,7 +443,7 @@ void Vdp::renderScanline(int mdY, uint8_t* rgbaOut, int outW, int outH) const {
 
         const bool highPrio = (entry & 0x8000U) != 0U;
         if (shEnabled && highPrio) {
-            shBuf[x] = 1;
+            shBuf[dstX] = 1;
         }
 
         const uint8_t pal = static_cast<uint8_t>((entry >> 13) & 0x03U);
@@ -436,15 +458,22 @@ void Vdp::renderScanline(int mdY, uint8_t* rgbaOut, int outW, int outH) const {
                                                : static_cast<uint8_t>(packed & 0x0FU);
 
         if (colorIdx != 0) {
-            colBuf[x] = static_cast<uint8_t>((pal << 4) | colorIdx);
-            prioBuf[x] = highPrio ? 4 : 1;
+            colBuf[dstX] = static_cast<uint8_t>((pal << 4) | colorIdx);
+            prioBuf[dstX] = highPrio ? 4 : 1;
         }
     }
 
     // 2) Plane A / Window
-    for (int x = 0; x < activeW; ++x) {
-        const bool inWinH = winRight ? (x >= winHPos) : (x < winHPos);
-        const bool useWindow = inWinV || inWinH;
+    for (int dstX = 0; dstX < renderW; ++dstX) {
+        const int mdX = dstX - offsetX;
+        const bool inActiveX = (mdX >= 0 && mdX < activeW);
+        if (!extendH && !inActiveX) {
+            continue;
+        }
+
+        const bool inActiveArea = inActiveX && inActiveY;
+        const bool inWinH = inActiveArea && (winRight ? (mdX >= winHPos) : (mdX < winHPos));
+        const bool useWindow = inActiveArea && (inWinV || inWinH);
 
         uint16_t entry = 0;
         int fineX = 0;
@@ -452,17 +481,17 @@ void Vdp::renderScanline(int mdY, uint8_t* rgbaOut, int outW, int outH) const {
 
         if (useWindow) {
             const uint16_t entryAddr = static_cast<uint16_t>(
-                windowBase + ((mdY >> 3) * windowWTiles + (x >> 3)) * 2);
+                windowBase + ((mdY >> 3) * windowWTiles + (mdX >> 3)) * 2);
             entry = readVramWord(entryAddr);
-            fineX = x & 7;
+            fineX = mdX & 7;
             fineY = mdY & 7;
         } else {
-            const int colPair = x >> 4;
+            const int colPair = std::clamp(mdX >> 4, 0, maxColPair);
             const int vScrollA = vScrollPer2Cell
                                      ? static_cast<int>(vsram_[(colPair * 2) % 40] & 0x03FFU)
                                      : static_cast<int>(vsram_[0] & 0x03FFU);
-            const int worldX = (x - hScrollA) & (planeWPx - 1);
-            const int worldY = (mdY + vScrollA) & (planeHPx - 1);
+            const int worldX = static_cast<int>(static_cast<uint32_t>(mdX - hScrollA) & planeWMask);
+            const int worldY = static_cast<int>(static_cast<uint32_t>(mdY + vScrollA) & planeHMask);
             const uint16_t entryAddr = static_cast<uint16_t>(
                 planeABase + ((worldY >> 3) * planeWTiles + (worldX >> 3)) * 2);
             entry = readVramWord(entryAddr);
@@ -472,7 +501,7 @@ void Vdp::renderScanline(int mdY, uint8_t* rgbaOut, int outW, int outH) const {
 
         const bool highPrio = (entry & 0x8000U) != 0U;
         if (shEnabled && highPrio) {
-            shBuf[x] = 1;
+            shBuf[dstX] = 1;
         }
 
         const uint8_t pal = static_cast<uint8_t>((entry >> 13) & 0x03U);
@@ -488,19 +517,20 @@ void Vdp::renderScanline(int mdY, uint8_t* rgbaOut, int outW, int outH) const {
 
         if (colorIdx != 0) {
             const uint8_t newPrio = highPrio ? 5 : 2;
-            if (newPrio >= prioBuf[x]) {
-                colBuf[x] = static_cast<uint8_t>((pal << 4) | colorIdx);
-                prioBuf[x] = newPrio;
+            if (newPrio >= prioBuf[dstX]) {
+                colBuf[dstX] = static_cast<uint8_t>((pal << 4) | colorIdx);
+                prioBuf[dstX] = newPrio;
             }
         }
     }
 
-    // 3) Sprites de esta scanline (con limites reales y mascara X = 0)
+    // 3) Sprites de esta scanline (manteniendo mascara oficial X = 0 y ampliando limites en modos extendidos)
     const uint16_t satBase = h40 ? static_cast<uint16_t>((regs_[5] & 0x7EU) << 9)
                                  : static_cast<uint16_t>((regs_[5] & 0x7FU) << 9);
     const int maxSpritesTotal = h40 ? 80 : 64;
-    const int maxSpritesPerLine = h40 ? 20 : 16;
-    const int maxSpriteDots = activeW;
+    const bool isExtended = (renderW > activeW) || (outH > 224);
+    const int maxSpritesPerLine = isExtended ? maxSpritesTotal : (h40 ? 20 : 16);
+    const int maxSpriteDots = isExtended ? (maxSpritesTotal * 32) : activeW;
 
     int spritesOnLine = 0;
     int spriteDots = 0;
@@ -552,8 +582,12 @@ void Vdp::renderScanline(int mdY, uint8_t* rgbaOut, int outW, int outH) const {
                     }
                     ++spriteDots;
 
-                    const int x = sprX + sx;
-                    if (x < 0 || x >= activeW || sprOpaque[x]) {
+                    const int mdX = sprX + sx;
+                    const int dstX = offsetX + mdX;
+                    if (dstX < 0 || dstX >= renderW || sprOpaque[dstX]) {
+                        continue;
+                    }
+                    if (!extendH && (mdX < 0 || mdX >= activeW)) {
                         continue;
                     }
 
@@ -569,29 +603,29 @@ void Vdp::renderScanline(int mdY, uint8_t* rgbaOut, int outW, int outH) const {
                         continue;
                     }
 
-                    sprOpaque[x] = true;
+                    sprOpaque[dstX] = true;
                     const uint8_t fullColor = static_cast<uint8_t>((pal << 4) | colorIdx);
 
                     // Operadores Shadow/Highlight en paleta 3 colores 14 y 15
                     if (shEnabled && fullColor == 0x3EU) {
-                        if (shBuf[x] < 2) {
-                            ++shBuf[x];
+                        if (shBuf[dstX] < 2) {
+                            ++shBuf[dstX];
                         }
                         continue;
                     }
                     if (shEnabled && fullColor == 0x3FU) {
-                        if (shBuf[x] > 0) {
-                            --shBuf[x];
+                        if (shBuf[dstX] > 0) {
+                            --shBuf[dstX];
                         }
                         continue;
                     }
 
                     const uint8_t newPrio = highPrio ? 6 : 3;
-                    if (newPrio >= prioBuf[x]) {
-                        colBuf[x] = fullColor;
-                        prioBuf[x] = newPrio;
+                    if (newPrio >= prioBuf[dstX]) {
+                        colBuf[dstX] = fullColor;
+                        prioBuf[dstX] = newPrio;
                         if (shEnabled && (highPrio || colorIdx == 0x0EU)) {
-                            shBuf[x] = 1;
+                            shBuf[dstX] = 1;
                         }
                     }
                 }
@@ -604,21 +638,17 @@ void Vdp::renderScanline(int mdY, uint8_t* rgbaOut, int outW, int outH) const {
         spriteIdx = nextLink;
     }
 
-    // 4) Escribir RGBA8888 final de la linea
-    for (int x = 0; x < activeW; ++x) {
-        const int dstX = offsetX + x;
-        if (dstX < 0 || dstX >= outW) {
-            continue;
-        }
+    // 4) Escribir RGBA8888 final de la linea completa
+    for (int dstX = 0; dstX < renderW; ++dstX) {
         uint8_t r = 0, g = 0, b = 0;
-        decodeMdColor(cram_[colBuf[x] & 0x3FU], r, g, b);
+        decodeMdColor(cram_[colBuf[dstX] & 0x3FU], r, g, b);
 
         if (shEnabled) {
-            if (shBuf[x] == 0) {
+            if (shBuf[dstX] == 0) {
                 r >>= 1;
                 g >>= 1;
                 b >>= 1;
-            } else if (shBuf[x] == 2) {
+            } else if (shBuf[dstX] == 2) {
                 r = static_cast<uint8_t>(128 + (r >> 1));
                 g = static_cast<uint8_t>(128 + (g >> 1));
                 b = static_cast<uint8_t>(128 + (b >> 1));

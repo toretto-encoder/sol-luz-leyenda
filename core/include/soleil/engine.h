@@ -51,6 +51,7 @@ public:
 
 private:
     void resizeBuffer();
+    void resizeBufferIfNeeded();
     void putPixel(int x, int y, uint8_t r, uint8_t g, uint8_t b, uint8_t a = 255);
     void renderDiagnosticPattern();
     void runMegaDriveFrame();

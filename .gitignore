@@ -23,6 +23,7 @@ recomp_local/
 # Excepciones explícitas: únicamente documentación Markdown del proyecto
 !README.md
 !INSTRUCCIONES.md
+!ESTADO_PROYECTO.md
 
 # ==============================================================================
 # Archivos temporales y compilación (Android / Gradle / C++ / NDK)
