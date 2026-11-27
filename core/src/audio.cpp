@@ -95,11 +95,16 @@ void AudioSubsystem::resetZ80Cpu() {
     impl_->cpu.port_out = z80PortOutCallback;
 }
 
-void AudioSubsystem::reset(bool isPal) {
+void AudioSubsystem::setClockMode(bool isPal) {
     isPal_ = isPal;
     masterClockHz_ = isPal ? 7600489.0 : 7670454.0;
     z80ClockHz_ = isPal ? 3546894.0 : 3579545.0;
     ymNativeRateHz_ = static_cast<double>(impl_->ym2612.sample_rate(static_cast<uint32_t>(masterClockHz_)));
+    psg_.setClockHz(z80ClockHz_);
+}
+
+void AudioSubsystem::reset(bool isPal) {
+    setClockMode(isPal);
 
     z80Ram_.fill(0);
     z80BusRequested_ = false;

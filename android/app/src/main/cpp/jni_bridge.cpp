@@ -100,6 +100,25 @@ Java_com_toretto_soleilrecomp_NativeEngine_nativeGetTargetFps(JNIEnv*, jobject, 
 }
 
 JNIEXPORT void JNICALL
+Java_com_toretto_soleilrecomp_NativeEngine_nativeSetForce60Hz(
+    JNIEnv*,
+    jobject,
+    jlong handle,
+    jboolean enabled
+) {
+    auto* engine = fromHandle(handle);
+    if (engine != nullptr) {
+        engine->setForce60Hz(enabled == JNI_TRUE);
+    }
+}
+
+JNIEXPORT jboolean JNICALL
+Java_com_toretto_soleilrecomp_NativeEngine_nativeIsForce60Hz(JNIEnv*, jobject, jlong handle) {
+    auto* engine = fromHandle(handle);
+    return (engine != nullptr && engine->isForce60Hz()) ? JNI_TRUE : JNI_FALSE;
+}
+
+JNIEXPORT void JNICALL
 Java_com_toretto_soleilrecomp_NativeEngine_nativeSetPad1State(
     JNIEnv*,
     jobject,

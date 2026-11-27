@@ -17,8 +17,8 @@ class AudioOutput(sampleRateHz: Int = 44100) {
             AudioFormat.ENCODING_PCM_16BIT
         ).coerceAtLeast(4096)
 
-        // ~80 ms de buffer estereo 16-bit para evitar cortes sin anadir latencia molesta
-        val bufferSize = maxOf(minBuf * 2, 882 * 4 * 4)
+        // ~100 ms de buffer estereo 16-bit estable para evitar microcortes en Android
+        val bufferSize = maxOf(minBuf * 2, 735 * 4 * 6)
 
         val attrs = AudioAttributes.Builder()
             .setUsage(AudioAttributes.USAGE_GAME)
@@ -36,14 +36,16 @@ class AudioOutput(sampleRateHz: Int = 44100) {
             .setAudioFormat(format)
             .setBufferSizeInBytes(bufferSize)
             .setTransferMode(AudioTrack.MODE_STREAM)
-            .setPerformanceMode(AudioTrack.PERFORMANCE_MODE_LOW_LATENCY)
             .build()
     }
+
+    private val primeSilence = ShortArray(735 * 2)
 
     fun start() {
         track?.let { t ->
             if (t.state == AudioTrack.STATE_INITIALIZED && t.playState != AudioTrack.PLAYSTATE_PLAYING) {
                 t.play()
+                t.write(primeSilence, 0, primeSilence.size, AudioTrack.WRITE_NON_BLOCKING)
             }
         }
     }

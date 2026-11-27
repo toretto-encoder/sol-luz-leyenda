@@ -26,6 +26,8 @@ public:
 
     void attachBus(MemoryBus* bus);
     void reset(bool isPal);
+    void setClockMode(bool isPal);
+    double z80ClockHz() const { return z80ClockHz_; }
 
     // Accesos desde el bus del 68000 (0xA00000-0xA0FFFF, 0xA11100, 0xA11200, 0xC00011)
     uint8_t readZ80Space8(uint32_t offset) const;

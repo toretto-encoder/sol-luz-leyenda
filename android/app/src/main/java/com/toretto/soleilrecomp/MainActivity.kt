@@ -39,6 +39,7 @@ class MainActivity : Activity() {
     private lateinit var resetButton: Button
     private lateinit var toggleControlsButton: Button
     private lateinit var muteButton: Button
+    private lateinit var hzButton: Button
     private lateinit var fullscreenButton: Button
     private lateinit var exitFullscreenButton: Button
 
@@ -102,6 +103,13 @@ class MainActivity : Activity() {
             setTypeface(typeface, Typeface.BOLD)
         }
 
+        hzButton = createHeaderButton("60Hz", "#1E293B", "#A78BFA") {
+            engine.setForce60Hz(!engine.isForce60Hz())
+            viewportView.resetTiming()
+            updateHzButton()
+            updateUiState()
+        }
+
         muteButton = createHeaderButton("Audio", "#1E293B", "#34D399") {
             audioOutput.setMuted(!audioOutput.muted)
             updateMuteButton()
@@ -128,10 +136,11 @@ class MainActivity : Activity() {
             LinearLayout.LayoutParams.WRAP_CONTENT,
             1f
         ).apply {
-            marginEnd = dp(6)
+            marginEnd = dp(4)
         }
 
         headerTopRow.addView(titleView, titleParams)
+        headerTopRow.addView(hzButton, headerBtnParams())
         headerTopRow.addView(muteButton, headerBtnParams())
         headerTopRow.addView(toggleControlsButton, headerBtnParams())
         headerTopRow.addView(resetButton, headerBtnParams())
@@ -262,6 +271,7 @@ class MainActivity : Activity() {
         selectAspectMode(AspectMode.RATIO_4_3)
         updateControlsVisibility()
         updateMuteButton()
+        updateHzButton()
     }
 
     override fun onWindowFocusChanged(hasFocus: Boolean) {
@@ -523,6 +533,7 @@ class MainActivity : Activity() {
         resetButton.visibility = if (loaded) View.VISIBLE else View.GONE
         toggleControlsButton.visibility = if (loaded) View.VISIBLE else View.GONE
         muteButton.visibility = if (loaded) View.VISIBLE else View.GONE
+        hzButton.visibility = if (loaded) View.VISIBLE else View.GONE
     }
 
     private fun updateControlsVisibility() {
@@ -535,6 +546,14 @@ class MainActivity : Activity() {
         muteButton.text = if (audioOutput.muted) "Mute" else "Audio"
         muteButton.setTextColor(
             Color.parseColor(if (audioOutput.muted) "#F87171" else "#34D399")
+        )
+    }
+
+    private fun updateHzButton() {
+        val is60 = engine.isForce60Hz()
+        hzButton.text = if (is60) "60Hz" else "50Hz"
+        hzButton.setTextColor(
+            Color.parseColor(if (is60) "#A78BFA" else "#FBBF24")
         )
     }
 
@@ -561,9 +580,9 @@ class MainActivity : Activity() {
             isAllCaps = false
             minWidth = 0
             minimumWidth = 0
-            setTextSize(TypedValue.COMPLEX_UNIT_SP, 11.5f)
+            setTextSize(TypedValue.COMPLEX_UNIT_SP, 11f)
             setTypeface(typeface, Typeface.BOLD)
-            setPadding(dp(9), 0, dp(9), 0)
+            setPadding(dp(7), 0, dp(7), 0)
             setTextColor(Color.parseColor(fgHex))
             background = GradientDrawable().apply {
                 cornerRadius = dp(8).toFloat()
@@ -578,7 +597,7 @@ class MainActivity : Activity() {
             LinearLayout.LayoutParams.WRAP_CONTENT,
             dp(32)
         ).apply {
-            marginStart = dp(5)
+            marginStart = dp(4)
         }
     }
 

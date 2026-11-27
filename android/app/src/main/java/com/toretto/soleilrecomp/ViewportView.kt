@@ -69,17 +69,26 @@ class ViewportView(
         } else {
             val dt = ((frameTimeNanos - lastFrameNanos) / 1_000_000_000.0).coerceIn(0.0, 0.1)
             lastFrameNanos = frameTimeNanos
-            accumulatorSeconds += dt
 
-            var steps = 0
-            while (accumulatorSeconds >= stepSeconds && steps < 2) {
+            // Sincronizacion exacta 1:1 en pantallas de 60 Hz cuando el juego corre a 60 Hz
+            // (evita saltos y tirones por pequenas variaciones de VSync como 16.5ms vs 16.67ms)
+            if (targetFps >= 59.0 && dt in 0.0135..0.0195) {
                 stepOneFrame()
-                accumulatorSeconds -= stepSeconds
-                hasRenderedOnce = true
-                steps++
-            }
-            if (steps == 2 && accumulatorSeconds > stepSeconds) {
                 accumulatorSeconds = 0.0
+                hasRenderedOnce = true
+            } else {
+                accumulatorSeconds += dt
+
+                var steps = 0
+                while (accumulatorSeconds + 0.001 >= stepSeconds && steps < 2) {
+                    stepOneFrame()
+                    accumulatorSeconds = (accumulatorSeconds - stepSeconds).coerceAtLeast(0.0)
+                    hasRenderedOnce = true
+                    steps++
+                }
+                if (steps == 2 && accumulatorSeconds > stepSeconds) {
+                    accumulatorSeconds = 0.0
+                }
             }
         }
 

@@ -50,9 +50,15 @@ public:
     uint16_t read16(uint32_t address) const;
     uint32_t read32(uint32_t address) const;
 
+    // Parches en memoria (nunca modifican el archivo en disco) para modos extendidos de Soleil:
+    // - Amplia los limites de recorte de sprites (evita popping en 16:9, 8:7 y 1:1)
+    // - Ancla el HUD arriba del todo en 8:7 y 1:1
+    void applySoleilRuntimePatches(bool expandSprites, int hudOffsetY);
+
     std::string summaryLine() const;
 
 private:
+    void patchWord16(uint32_t address, uint16_t value);
     static bool isSmdFormat(const uint8_t* data, size_t size);
     static std::vector<uint8_t> decodeSmd(const uint8_t* data, size_t size);
     static std::string readAsciiTrimmed(const std::vector<uint8_t>& buf, size_t offset, size_t len);

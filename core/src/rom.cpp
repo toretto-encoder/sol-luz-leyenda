@@ -193,6 +193,99 @@ uint32_t RomImage::read32(uint32_t address) const {
     return (hi << 16) | lo;
 }
 
+void RomImage::patchWord16(uint32_t address, uint16_t value) {
+    const uint32_t aligned = address & ~1U;
+    if (!loaded_ || static_cast<size_t>(aligned + 1U) >= data_.size()) {
+        return;
+    }
+    const uint16_t oldVal = readBe16(data_, aligned);
+    if (oldVal == value) {
+        return;
+    }
+    data_[aligned] = static_cast<uint8_t>(value >> 8);
+    data_[aligned + 1U] = static_cast<uint8_t>(value & 0xFFU);
+
+    // Mantener valido el checksum en memoria ($018E) para que la autocomprobacion
+    // de arranque de Soleil nunca falle tras reiniciar.
+    if (aligned >= 0x200U && data_.size() > 0x18FU) {
+        const uint16_t oldSum = readBe16(data_, 0x18EU);
+        const uint16_t newSum = static_cast<uint16_t>((oldSum + value - oldVal) & 0xFFFFU);
+        data_[0x18EU] = static_cast<uint8_t>(newSum >> 8);
+        data_[0x18FU] = static_cast<uint8_t>(newSum & 0xFFU);
+    }
+}
+
+void RomImage::applySoleilRuntimePatches(bool expandSprites, int hudOffsetY) {
+    if (!loaded_ || !header_.isSoleil || data_.size() < 0x40000U) {
+        return;
+    }
+
+    // 1) Emisores de piezas de sprite (Patron A: cmpi.w #minX,d2; ble; cmpi.w #minY,d3; ble;
+    //    cmpi.w #maxX,d2; bge; cmpi.w #maxY,d3; bge). Evita que sprites como la vaca o NPCs
+    //    se corten o desaparezcan fuera del marco 4:3 (320x224).
+    static constexpr uint32_t kPatternAAddrs[] = {0x00BA8CU, 0x00D4CAU, 0x019528U};
+    for (uint32_t base : kPatternAAddrs) {
+        if (read16(base + 0U) == 0x0C42U &&
+            read16(base + 4U) == 0x6F00U &&
+            read16(base + 8U) == 0x0C43U &&
+            read16(base + 12U) == 0x6F00U &&
+            read16(base + 16U) == 0x0C42U &&
+            read16(base + 20U) == 0x6C00U &&
+            read16(base + 24U) == 0x0C43U &&
+            read16(base + 28U) == 0x6C00U) {
+            patchWord16(base + 2U,  expandSprites ? 0x0028U : 0x0060U); // min rawX (-88px / -32px)
+            patchWord16(base + 10U, expandSprites ? 0x0038U : 0x0060U); // min rawY (-72px / -32px)
+            patchWord16(base + 18U, expandSprites ? 0x01F8U : 0x01C0U); // max rawX (+376px / +320px)
+            patchWord16(base + 26U, expandSprites ? 0x0188U : 0x0160U); // max rawY (+264px / +224px)
+        }
+    }
+
+    // 2) Comprobadores de visibilidad por entidad (Patron B: addi.w #margin,dX/dY;
+    //    sub.w ($A4F2),dX; sub.w ($A4F6),dY; cmpi.w #maxX,dX; bcc; cmpi.w #maxY,dY; bcc)
+    static constexpr uint32_t kPatternBAddrs[] = {
+        0x020F2EU, 0x02178CU, 0x02260AU, 0x02287CU, 0x024142U,
+        0x02620CU, 0x02657AU, 0x02672AU, 0x0267A2U, 0x02B67CU
+    };
+    for (uint32_t base : kPatternBAddrs) {
+        const bool isD0D1 = (read16(base + 0U) == 0x0640U && read16(base + 4U) == 0x0641U &&
+                             read16(base + 8U) == 0x9078U && read16(base + 10U) == 0xA4F2U &&
+                             read16(base + 12U) == 0x9278U && read16(base + 14U) == 0xA4F6U &&
+                             read16(base + 16U) == 0x0C40U && read16(base + 20U) == 0x6400U &&
+                             read16(base + 24U) == 0x0C41U && read16(base + 28U) == 0x6400U);
+        const bool isD2D3 = (read16(base + 0U) == 0x0642U && read16(base + 4U) == 0x0643U &&
+                             read16(base + 8U) == 0x9478U && read16(base + 10U) == 0xA4F2U &&
+                             read16(base + 12U) == 0x9678U && read16(base + 14U) == 0xA4F6U &&
+                             read16(base + 16U) == 0x0C42U && read16(base + 20U) == 0x6400U &&
+                             read16(base + 24U) == 0x0C43U && read16(base + 28U) == 0x6400U);
+        if (isD0D1 || isD2D3) {
+            patchWord16(base + 2U,  expandSprites ? 0x0060U : 0x0040U); // margen X (96px / 64px)
+            patchWord16(base + 6U,  expandSprites ? 0x0060U : 0x0040U); // margen Y (96px / 64px)
+            patchWord16(base + 18U, expandSprites ? 0x0200U : 0x01C0U); // rango X (512px / 448px)
+            patchWord16(base + 26U, expandSprites ? 0x01A0U : 0x0160U); // rango Y (416px / 352px)
+        }
+    }
+
+    // 3) Posicion vertical del HUD (manzana, corazones, oro y barra secundaria):
+    //    En 8:7 (-19px) y 1:1 (-37px) lo sube hasta el borde superior de la pantalla.
+    const int shiftY = std::clamp(hudOffsetY, 0, 48);
+    struct HudYEntry {
+        uint32_t immAddr;
+        uint16_t origY;
+    };
+    static constexpr HudYEntry kHudYEntries[] = {
+        {0x006F6EU, 0x0088U}, // Icono de manzana
+        {0x006F84U, 0x0090U}, // Contador x0 + fila de corazones + MAX
+        {0x007028U, 0x0088U}, // Icono de moneda + digitos de oro
+        {0x007058U, 0x00A8U}, // Icono de barra secundaria / jefe
+        {0x00707AU, 0x00B0U}  // Contador y barra secundaria / jefe
+    };
+    for (const auto& entry : kHudYEntries) {
+        if (read16(entry.immAddr - 2U) == 0x363CU && read16(entry.immAddr - 6U) == 0x343CU) {
+            patchWord16(entry.immAddr, static_cast<uint16_t>(entry.origY - shiftY));
+        }
+    }
+}
+
 std::string RomImage::summaryLine() const {
     if (!loaded_) {
         return "Sin ROM cargada";

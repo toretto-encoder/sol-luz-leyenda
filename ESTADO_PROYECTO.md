@@ -1,6 +1,6 @@
 # Estado del Proyecto — Soleil Recomp (Android)
 
-> Última actualización: tras implementar la **Fase 4B** (pendiente de verificación en Android).
+> Última actualización: tras implementar la **Fase 4C** (pendiente de verificación en Android).
 
 ## 1. ROM local analizada (NO está en GitHub)
 - Archivo local: `rom_local/Soleil (Spain).md` (siempre bloqueada en `.gitignore`).
@@ -47,12 +47,16 @@
 2. **Modo Pantalla Completa (`Full`):** botón `Full` en la barra inferior, atajo `Select`, botón `Menú` flotante y salida con `Atrás`. Verificado funcionando correctamente.
 3. **Renderizado extendido base del VDP (`16:9`, `8:7` y `1:1`):** confirmó el comportamiento esperado de *scroll streaming* del juego (bordes laterales desactualizados en `16:9` y repetición vertical del plano de 256px en `8:7` y `1:1`).
 
-### Fase 4B — Renderizado directo desde el mapa completo en WRAM de *Soleil* (pendiente de prueba en Android)
-- Ingeniería inversa del motor de mapas de *Soleil* en 68000:
-  - Tabla de metatiles `16×16` en WRAM `$00FF0000` (4 palabras VDP por metatile).
-  - Mapa completo de la estancia en WRAM `$00FF2C04` con dimensiones en `$FFA508`/`$FFA50A`, paso de fila en `$FFA518` y cámara en `$FFA4F2`/`$FFA4F6` (más soporte para el mapa del mundo `512×512` y capas intercambiadas `$FFA4DC`).
-- `Vdp::prepareFrameMapContext()` valida el mapa activo contra 6 puntos reales de VRAM en cada fotograma (cero falsos positivos en logos, menús o diálogos) y compensa automáticamente sacudidas/desfase de scroll.
-- `Vdp::renderScanline()` mantiene intacto el área central `320×224` desde VRAM y lee directamente del mapa completo en WRAM para toda la zona expandida en `16:9` (`426×224`), `8:7` (`320×262`) y `1:1` (`320×298`), pintando negro limpio al llegar a los límites reales de la sala o pueblo.
+### Fase 4B — Verificada en Android (OK)
+- Renderizado directo desde el mapa completo en WRAM de *Soleil* (`$00FF2C04` + `$00FF0000`) con validación en vivo contra 6 puntos de VRAM. Eliminó los cortes laterales en `16:9` y las repeticiones verticales en `8:7` y `1:1`.
+- Firma Debug fija (`android/app/debug-test.keystore`) con alias `androiddebugkey` para actualizar futuras APK sin desinstalar.
+
+### Fase 4C — Pulido visual total, HUD arriba, sin popping y 60 Hz suaves (pendiente de prueba en Android)
+1. **Sin popping de sprites en `16:9`, `8:7` y `1:1`:** parche en memoria (nunca toca la ROM en disco, manteniendo el checksum `$018E` válido) de los 3 recortadores de piezas (`$00BA8C`, `$00D4CA`, `$019528`) y los 10 comprobadores de visibilidad por entidad.
+2. **Interiores y bordes continuos:** `Vdp::sampleSoleilMapTile` repite limpiamente el metatile de borde al salir del límite del mapa (el fondo verde de las casas rellena ahora toda la pantalla en `16:9`, `8:7` y `1:1`).
+3. **Eliminada la raya horizontal superior al bajar en `8:7` y `1:1`:** `Vdp::renderScanline` corrige las líneas superiores `0..15` donde *Soleil* sobrescribe la fila de VRAM un fotograma antes del V-Int.
+4. **HUD anclado arriba del todo en `8:7` y `1:1`:** desplazamiento dinámico en memoria de las 5 coordenadas Y del HUD (`$006F6E`, `$006F84`, `$007028`, `$007058`, `$00707A`) según `offsetY` (`-19px` en `8:7`, `-37px` en `1:1`).
+5. **Modo 60 Hz suave (con botón `60Hz`/`50Hz`) + audio sin deriva:** ciclos Z80 fraccionarios exactos a `44100 Hz`, buffer `AudioTrack` estable de ~100 ms y sincronización VSync 1:1 en `ViewportView.kt`.
 
 ## 4. Notas técnicas para el asistente en un chat nuevo
 - En este PC Windows no hay Java/C++/CMake locales; toda la compilación de APK ocurre en **GitHub Actions** (`ubuntu-latest`).

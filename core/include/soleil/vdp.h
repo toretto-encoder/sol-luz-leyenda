@@ -64,7 +64,12 @@ private:
     void writeVramWord(uint16_t addr, uint16_t value);
     void writeCramColor(uint8_t index, uint16_t mdColor9Bit);
     uint16_t readWramWord(uint16_t addr) const;
-    uint16_t sampleSoleilMapTile(int worldX, int worldY, int rowStrideBytes, uint16_t metatileMask) const;
+    uint16_t sampleSoleilMapTile(int worldX,
+                                 int worldY,
+                                 int mapWidthPx,
+                                 int mapHeightPx,
+                                 int rowStrideBytes,
+                                 uint16_t metatileMask) const;
     bool tryActivateSoleilMap(int mapWidthPx,
                               int mapHeightPx,
                               int rowStrideBytes,

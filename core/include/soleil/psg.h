@@ -12,6 +12,7 @@ public:
     Psg();
 
     void reset(double clockHz);
+    void setClockHz(double clockHz) { clockHz_ = clockHz; }
     void write(uint8_t value);
 
     // Avanza el reloj del PSG el tiempo equivalente a 1 muestra de salida (p. ej. 44100 Hz)

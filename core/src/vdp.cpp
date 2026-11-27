@@ -80,10 +80,14 @@ uint16_t Vdp::readWramWord(uint16_t addr) const {
 
 uint16_t Vdp::sampleSoleilMapTile(int worldX,
                                   int worldY,
+                                  int mapWidthPx,
+                                  int mapHeightPx,
                                   int rowStrideBytes,
                                   uint16_t metatileMask) const {
-    const int tx = worldX >> 4;
-    const int ty = worldY >> 4;
+    const int maxTx = std::max(0, (mapWidthPx >> 4) - 1);
+    const int maxTy = std::max(0, (mapHeightPx >> 4) - 1);
+    const int tx = std::clamp(worldX >> 4, 0, maxTx);
+    const int ty = std::clamp(worldY >> 4, 0, maxTy);
     const uint32_t mapOffset = 0x2C04U + static_cast<uint32_t>(ty * rowStrideBytes + tx * 2);
     if (mapOffset + 1U >= 0x6C04U) {
         return 0;
@@ -162,7 +166,8 @@ bool Vdp::tryActivateSoleilMap(int mapWidthPx,
         const int vramWorldY = static_cast<int>(static_cast<uint32_t>(sy + actualVScroll) & 255U);
         const uint16_t vramEntry = readVramWord(static_cast<uint16_t>(
             planeBase + ((vramWorldY >> 3) * 64 + (vramWorldX >> 3)) * 2));
-        const uint16_t wramEntry = sampleSoleilMapTile(wx, wy, rowStrideBytes, metatileMask);
+        const uint16_t wramEntry = sampleSoleilMapTile(
+            wx, wy, mapWidthPx, mapHeightPx, rowStrideBytes, metatileMask);
         if (vramEntry == wramEntry) {
             ++matches;
             if (vramEntry != 0U) {
@@ -554,7 +559,6 @@ void Vdp::renderScanline(int mdY, uint8_t* rgbaOut, int outW, int outH) const {
     uint8_t prioBuf[kMaxOutW];
     uint8_t shBuf[kMaxOutW]; // 0 = sombra, 1 = normal, 2 = brillo (para Shadow/Highlight)
     bool sprOpaque[kMaxOutW];
-    bool outOfMap[kMaxOutW];
 
     const bool shEnabled = (regs_[12] & 0x08U) != 0U;
     for (int dstX = 0; dstX < renderW; ++dstX) {
@@ -562,7 +566,6 @@ void Vdp::renderScanline(int mdY, uint8_t* rgbaOut, int outW, int outH) const {
         prioBuf[dstX] = 0;
         shBuf[dstX] = shEnabled ? 0 : 1;
         sprOpaque[dstX] = false;
-        outOfMap[dstX] = false;
     }
 
     // Dimensiones de los planos (R16)
@@ -608,9 +611,12 @@ void Vdp::renderScanline(int mdY, uint8_t* rgbaOut, int outW, int outH) const {
     const bool inWinV = inActiveY && (winDown ? (mdY >= winVPos) : (mdY < winVPos));
 
     // Extension directa desde el mapa completo de Soleil en WRAM ($FF2C04 + $FF0000)
-    // para las zonas fuera del area 320x224 original (elimina bordes desactualizados y repeticiones).
+    // para las zonas fuera del area 320x224 original (elimina bordes desactualizados,
+    // repeticiones y la raya superior al caminar hacia abajo en 8:7 y 1:1).
     const bool isExtended = (renderW > activeW) || (outH > 224);
     const bool useSoleilExt = isExtended && mapCtx_.active;
+    const bool fixTopScrollSeam = useSoleilExt && (outH > 224) && (mdY >= 0 && mdY < 8);
+    const bool checkTopScrollSeam = useSoleilExt && (outH > 224) && (mdY >= 8 && mdY < 16);
     int soleilOriginX = 0;
     int soleilWorldY = 0;
     if (useSoleilExt) {
@@ -630,25 +636,10 @@ void Vdp::renderScanline(int mdY, uint8_t* rgbaOut, int outW, int outH) const {
         }
         soleilOriginX = mapCtx_.baseCamX + deltaH;
         soleilWorldY = mapCtx_.baseCamY + deltaV + mdY;
-
-        for (int dstX = 0; dstX < renderW; ++dstX) {
-            const int mdX = dstX - offsetX;
-            const bool inActiveArea = (mdX >= 0 && mdX < activeW && inActiveY);
-            if (!inActiveArea) {
-                const int wx = soleilOriginX + mdX;
-                if (wx < 0 || wx >= mapCtx_.mapWidthPx ||
-                    soleilWorldY < 0 || soleilWorldY >= mapCtx_.mapHeightPx) {
-                    outOfMap[dstX] = true;
-                }
-            }
-        }
     }
 
     // 1) Plane B
     for (int dstX = 0; dstX < renderW; ++dstX) {
-        if (outOfMap[dstX]) {
-            continue;
-        }
         const int mdX = dstX - offsetX;
         const bool inActiveX = (mdX >= 0 && mdX < activeW);
         if (!extendH && !inActiveX) {
@@ -660,9 +651,11 @@ void Vdp::renderScanline(int mdY, uint8_t* rgbaOut, int outW, int outH) const {
         int fineX = 0;
         int fineY = 0;
 
-        if (useSoleilExt && mapCtx_.targetPlaneB && !inActiveArea) {
+        if (useSoleilExt && mapCtx_.targetPlaneB && (!inActiveArea || fixTopScrollSeam)) {
             const int wx = soleilOriginX + mdX;
-            entry = sampleSoleilMapTile(wx, soleilWorldY, mapCtx_.rowStrideBytes, mapCtx_.metatileMask);
+            entry = sampleSoleilMapTile(
+                wx, soleilWorldY, mapCtx_.mapWidthPx, mapCtx_.mapHeightPx,
+                mapCtx_.rowStrideBytes, mapCtx_.metatileMask);
             fineX = wx & 7;
             fineY = soleilWorldY & 7;
         } else {
@@ -678,6 +671,20 @@ void Vdp::renderScanline(int mdY, uint8_t* rgbaOut, int outW, int outH) const {
             entry = readVramWord(entryAddr);
             fineX = worldX & 7;
             fineY = worldY & 7;
+
+            if (checkTopScrollSeam && mapCtx_.targetPlaneB) {
+                const int wx = soleilOriginX + mdX;
+                const uint16_t wrappedEntry = sampleSoleilMapTile(
+                    wx, soleilWorldY + 256, mapCtx_.mapWidthPx, mapCtx_.mapHeightPx,
+                    mapCtx_.rowStrideBytes, mapCtx_.metatileMask);
+                if (entry == wrappedEntry) {
+                    entry = sampleSoleilMapTile(
+                        wx, soleilWorldY, mapCtx_.mapWidthPx, mapCtx_.mapHeightPx,
+                        mapCtx_.rowStrideBytes, mapCtx_.metatileMask);
+                    fineX = wx & 7;
+                    fineY = soleilWorldY & 7;
+                }
+            }
         }
 
         const bool highPrio = (entry & 0x8000U) != 0U;
@@ -704,9 +711,6 @@ void Vdp::renderScanline(int mdY, uint8_t* rgbaOut, int outW, int outH) const {
 
     // 2) Plane A / Window
     for (int dstX = 0; dstX < renderW; ++dstX) {
-        if (outOfMap[dstX]) {
-            continue;
-        }
         const int mdX = dstX - offsetX;
         const bool inActiveX = (mdX >= 0 && mdX < activeW);
         if (!extendH && !inActiveX) {
@@ -727,9 +731,11 @@ void Vdp::renderScanline(int mdY, uint8_t* rgbaOut, int outW, int outH) const {
             entry = readVramWord(entryAddr);
             fineX = mdX & 7;
             fineY = mdY & 7;
-        } else if (useSoleilExt && !mapCtx_.targetPlaneB && !inActiveArea) {
+        } else if (useSoleilExt && !mapCtx_.targetPlaneB && (!inActiveArea || fixTopScrollSeam)) {
             const int wx = soleilOriginX + mdX;
-            entry = sampleSoleilMapTile(wx, soleilWorldY, mapCtx_.rowStrideBytes, mapCtx_.metatileMask);
+            entry = sampleSoleilMapTile(
+                wx, soleilWorldY, mapCtx_.mapWidthPx, mapCtx_.mapHeightPx,
+                mapCtx_.rowStrideBytes, mapCtx_.metatileMask);
             fineX = wx & 7;
             fineY = soleilWorldY & 7;
         } else {
@@ -744,6 +750,20 @@ void Vdp::renderScanline(int mdY, uint8_t* rgbaOut, int outW, int outH) const {
             entry = readVramWord(entryAddr);
             fineX = worldX & 7;
             fineY = worldY & 7;
+
+            if (checkTopScrollSeam && !mapCtx_.targetPlaneB) {
+                const int wx = soleilOriginX + mdX;
+                const uint16_t wrappedEntry = sampleSoleilMapTile(
+                    wx, soleilWorldY + 256, mapCtx_.mapWidthPx, mapCtx_.mapHeightPx,
+                    mapCtx_.rowStrideBytes, mapCtx_.metatileMask);
+                if (entry == wrappedEntry) {
+                    entry = sampleSoleilMapTile(
+                        wx, soleilWorldY, mapCtx_.mapWidthPx, mapCtx_.mapHeightPx,
+                        mapCtx_.rowStrideBytes, mapCtx_.metatileMask);
+                    fineX = wx & 7;
+                    fineY = soleilWorldY & 7;
+                }
+            }
         }
 
         const bool highPrio = (entry & 0x8000U) != 0U;
@@ -830,7 +850,7 @@ void Vdp::renderScanline(int mdY, uint8_t* rgbaOut, int outW, int outH) const {
 
                     const int mdX = sprX + sx;
                     const int dstX = offsetX + mdX;
-                    if (dstX < 0 || dstX >= renderW || sprOpaque[dstX] || outOfMap[dstX]) {
+                    if (dstX < 0 || dstX >= renderW || sprOpaque[dstX]) {
                         continue;
                     }
                     if (!extendH && (mdX < 0 || mdX >= activeW)) {
@@ -886,13 +906,6 @@ void Vdp::renderScanline(int mdY, uint8_t* rgbaOut, int outW, int outH) const {
 
     // 4) Escribir RGBA8888 final de la linea completa
     for (int dstX = 0; dstX < renderW; ++dstX) {
-        if (outOfMap[dstX]) {
-            rowOut[dstX * 4 + 0] = 0;
-            rowOut[dstX * 4 + 1] = 0;
-            rowOut[dstX * 4 + 2] = 0;
-            rowOut[dstX * 4 + 3] = 255;
-            continue;
-        }
         uint8_t r = 0, g = 0, b = 0;
         decodeMdColor(cram_[colBuf[dstX] & 0x3FU], r, g, b);
 
