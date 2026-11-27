@@ -48,6 +48,10 @@ void MemoryBus::setPad1State(uint8_t buttonsMask) {
     pad1Buttons_ = buttonsMask;
 }
 
+const std::array<uint8_t, 65536>& MemoryBus::workRam() const {
+    return workRam_;
+}
+
 const std::array<uint8_t, 8192>& MemoryBus::sram() const {
     return sram_;
 }

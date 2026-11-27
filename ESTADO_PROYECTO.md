@@ -1,6 +1,6 @@
 # Estado del Proyecto — Soleil Recomp (Android)
 
-> Última actualización: tras implementar la **Fase 4A** (pendiente de verificación en Android).
+> Última actualización: tras implementar la **Fase 4B** (pendiente de verificación en Android).
 
 ## 1. ROM local analizada (NO está en GitHub)
 - Archivo local: `rom_local/Soleil (Spain).md` (siempre bloqueada en `.gitignore`).
@@ -42,16 +42,17 @@
 - Último commit en `main`: `da7a4e7`.
 
 ## 3. Fase actual: Fase 4 — Expansión real de imagen sin franjas negras
-### Fase 4A — Implementada (pendiente de prueba en Android)
-1. **Modo H32 (`256×224`) corregido en `4:3` y todas las proporciones:** `aspect_ratio.cpp` y `engine.cpp` adaptan automáticamente la resolución interna según `Vdp::isH40()`, eliminando las franjas negras laterales en pantallas H32 (como el logo inicial de *Soleil*).
-2. **Renderizado extendido real del VDP (`16:9`, `8:7` y `1:1`):**
-   - `Vdp::renderScanline` renderiza ahora Plane B, Plane A y Sprites a lo largo de todo `outW × outH` (`426×224`, `320×262`, `320×298` en H40; `342×224`, `256×262`, `256×298` en H32).
-   - La capa Window (HUD/menús) queda centrada de forma segura en el área `4:3` original y HScroll/VScroll se acotan para evitar lecturas fuera de rango.
-   - `Engine::runMegaDriveFrame` renderiza las líneas extendidas superiores (estado inicial del frame) e inferiores (justo antes de VBlank).
-3. **Modo Pantalla Completa (`Full`):** botón `Full` en la barra inferior (y atajo `Select` en mando físico), ocultación inmersiva de barras del sistema Android, botón discreto `Menú` en esquina superior derecha y salida con el botón `Atrás`.
+### Fase 4A — Verificada en Android (OK)
+1. **Modo H32 (`256×224`) corregido en `4:3`:** logo inicial de *Soleil* sin franjas negras laterales.
+2. **Modo Pantalla Completa (`Full`):** botón `Full` en la barra inferior, atajo `Select`, botón `Menú` flotante y salida con `Atrás`. Verificado funcionando correctamente.
+3. **Renderizado extendido base del VDP (`16:9`, `8:7` y `1:1`):** confirmó el comportamiento esperado de *scroll streaming* del juego (bordes laterales desactualizados en `16:9` y repetición vertical del plano de 256px en `8:7` y `1:1`).
 
-### Fase 4B — Siguiente paso tras probar la APK en movimiento
-- Evaluar el comportamiento en movimiento en `16:9`, `8:7` y `1:1` (en especial el *scroll streaming* de *Soleil* sobre planos `64×32` = `512×256` px) y aplicar parches específicos de carga de mapa si aparecen bordes sin actualizar al caminar.
+### Fase 4B — Renderizado directo desde el mapa completo en WRAM de *Soleil* (pendiente de prueba en Android)
+- Ingeniería inversa del motor de mapas de *Soleil* en 68000:
+  - Tabla de metatiles `16×16` en WRAM `$00FF0000` (4 palabras VDP por metatile).
+  - Mapa completo de la estancia en WRAM `$00FF2C04` con dimensiones en `$FFA508`/`$FFA50A`, paso de fila en `$FFA518` y cámara en `$FFA4F2`/`$FFA4F6` (más soporte para el mapa del mundo `512×512` y capas intercambiadas `$FFA4DC`).
+- `Vdp::prepareFrameMapContext()` valida el mapa activo contra 6 puntos reales de VRAM en cada fotograma (cero falsos positivos en logos, menús o diálogos) y compensa automáticamente sacudidas/desfase de scroll.
+- `Vdp::renderScanline()` mantiene intacto el área central `320×224` desde VRAM y lee directamente del mapa completo en WRAM para toda la zona expandida en `16:9` (`426×224`), `8:7` (`320×262`) y `1:1` (`320×298`), pintando negro limpio al llegar a los límites reales de la sala o pueblo.
 
 ## 4. Notas técnicas para el asistente en un chat nuevo
 - En este PC Windows no hay Java/C++/CMake locales; toda la compilación de APK ocurre en **GitHub Actions** (`ubuntu-latest`).

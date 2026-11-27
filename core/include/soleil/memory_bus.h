@@ -41,6 +41,9 @@ public:
     // Estado del mando 1 (bits activos a 1: 0=Up, 1=Down, 2=Left, 3=Right, 4=B, 5=C, 6=A, 7=Start)
     void setPad1State(uint8_t buttonsMask);
 
+    // Acceso de solo lectura a la RAM principal del 68000 (64 KB) para extension de mapa
+    const std::array<uint8_t, 65536>& workRam() const;
+
     // Persistencia de la SRAM de guardado (8 KB)
     const std::array<uint8_t, 8192>& sram() const;
     void loadSram(const uint8_t* data, size_t size);

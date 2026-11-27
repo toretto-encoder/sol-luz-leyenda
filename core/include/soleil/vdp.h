@@ -18,6 +18,7 @@ public:
     Vdp();
 
     void attachCpu(Cpu68k* cpu);
+    void attachWorkRam(const uint8_t* workRam);
     void reset();
 
     void setPalMode(bool isPal);
@@ -28,6 +29,7 @@ public:
 
     void clearFramebuffer(uint8_t* rgbaOut, int outW, int outH) const;
     void onFrameStart(uint8_t* rgbaOut, int outW, int outH);
+    void prepareFrameMapContext();
     void onActiveScanlineEnd(int scanline);
     void onVBlankStart();
 
@@ -43,13 +45,38 @@ public:
     static void decodeMdColor(uint16_t mdColor, uint8_t& r, uint8_t& g, uint8_t& b);
 
 private:
+    struct SoleilMapContext {
+        bool active{false};
+        bool targetPlaneB{false};
+        int mapWidthPx{0};
+        int mapHeightPx{0};
+        int rowStrideBytes{0};
+        uint16_t metatileMask{0x03FFU};
+        int baseCamX{0};
+        int baseCamY{0};
+        int baseHScroll{0};
+        int baseVScroll{0};
+    };
+
     void executeDma(MemoryBus& bus);
     void advanceAddress();
     uint16_t readVramWord(uint16_t addr) const;
     void writeVramWord(uint16_t addr, uint16_t value);
     void writeCramColor(uint8_t index, uint16_t mdColor9Bit);
+    uint16_t readWramWord(uint16_t addr) const;
+    uint16_t sampleSoleilMapTile(int worldX, int worldY, int rowStrideBytes, uint16_t metatileMask) const;
+    bool tryActivateSoleilMap(int mapWidthPx,
+                              int mapHeightPx,
+                              int rowStrideBytes,
+                              uint16_t metatileMask,
+                              bool targetPlaneB,
+                              uint16_t planeBase,
+                              int actualHScroll,
+                              int actualVScroll);
 
     Cpu68k* cpu_{nullptr};
+    const uint8_t* workRam_{nullptr};
+    SoleilMapContext mapCtx_{};
 
     std::array<uint8_t, 65536> vram_{};
     std::array<uint16_t, 64> cram_{};

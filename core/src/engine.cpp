@@ -14,6 +14,7 @@ Engine::Engine()
     bus_.attachAudio(&audio_);
     audio_.attachBus(&bus_);
     vdp_.attachCpu(&cpu_);
+    vdp_.attachWorkRam(bus_.workRam().data());
     cpu_.attachBus(&bus_);
     resizeBuffer();
 }
@@ -158,6 +159,7 @@ void Engine::runMegaDriveFrame() {
                 h = frameConfig_.internalHeight;
                 vdp_.clearFramebuffer(framebuffer_.data(), w, h);
             }
+            vdp_.prepareFrameMapContext();
             const int topExtra = (h - 224) / 2;
             for (int mdY = -topExtra; mdY < 0; ++mdY) {
                 vdp_.renderScanline(mdY, framebuffer_.data(), w, h);
