@@ -1,6 +1,7 @@
 #include "soleil/aspect_ratio.h"
 #include "soleil/engine.h"
 
+#include <algorithm>
 #include <android/bitmap.h>
 #include <cstdint>
 #include <cstring>
@@ -182,15 +183,18 @@ Java_com_toretto_soleilrecomp_NativeEngine_nativeDrainAudioPcm(
     if (capacity <= 0) {
         return 0;
     }
-    jshort* dst = env->GetShortArrayElements(outBuffer, nullptr);
-    if (dst == nullptr) {
-        return 0;
+    constexpr size_t kMaxChunk = 4096U;
+    int16_t temp[kMaxChunk];
+    const size_t want = std::min(static_cast<size_t>(capacity), kMaxChunk);
+    const size_t copied = engine->drainAudioPcm(temp, want);
+    if (copied > 0U) {
+        env->SetShortArrayRegion(
+            outBuffer,
+            0,
+            static_cast<jsize>(copied),
+            reinterpret_cast<const jshort*>(temp)
+        );
     }
-    const size_t copied = engine->drainAudioPcm(
-        reinterpret_cast<int16_t*>(dst),
-        static_cast<size_t>(capacity)
-    );
-    env->ReleaseShortArrayElements(outBuffer, dst, 0);
     return static_cast<jint>(copied);
 }
 

@@ -73,6 +73,7 @@ private:
     static uint32_t readBe32(const std::vector<uint8_t>& buf, size_t offset);
 
     std::vector<uint8_t> data_;
+    size_t sizeMask_{0};
     std::vector<RuntimeWordPatch> soleilSpritePatches_;
     RomHeader header_{};
     bool loaded_{false};

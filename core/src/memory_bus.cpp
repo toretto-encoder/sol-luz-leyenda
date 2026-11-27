@@ -12,8 +12,32 @@ MemoryBus::MemoryBus() {
     reset(false);
 }
 
+void MemoryBus::refreshRomCache() {
+    if (rom_ != nullptr && rom_->isLoaded()) {
+        const RomHeader& h = rom_->header();
+        romData_ = rom_->bytes().data();
+        romSize_ = rom_->bytes().size();
+        romLoaded_ = (romData_ != nullptr && romSize_ > 0U);
+        romHasSram_ = h.hasSram;
+        romIsPal_ = h.isPal;
+        romIsSoleil_ = h.isSoleil;
+        sramStart_ = h.sramStart;
+        sramEnd_ = h.sramEnd;
+    } else {
+        romData_ = nullptr;
+        romSize_ = 0;
+        romLoaded_ = false;
+        romHasSram_ = false;
+        romIsPal_ = true;
+        romIsSoleil_ = false;
+        sramStart_ = 0;
+        sramEnd_ = 0;
+    }
+}
+
 void MemoryBus::attachRom(const RomImage* rom) {
     rom_ = rom;
+    refreshRomCache();
 }
 
 void MemoryBus::attachVdp(Vdp* vdp) {
@@ -25,6 +49,7 @@ void MemoryBus::attachAudio(AudioSubsystem* audio) {
 }
 
 void MemoryBus::reset(bool clearSram) {
+    refreshRomCache();
     workRam_.fill(0);
     if (clearSram) {
         sram_.fill(0xFF);
@@ -182,21 +207,25 @@ uint8_t MemoryBus::readControllerPort1() const {
 uint8_t MemoryBus::read8(uint32_t address) const {
     const uint32_t addr = address & 0x00FFFFFFU;
 
-    // 0x000000 - 0x3FFFFF: ROM y SRAM de cartucho
+    // 0x000000 - 0x3FFFFF: ROM y SRAM de cartucho (camino rapido principal)
     if (addr < 0x400000U) {
-        if (rom_ != nullptr && rom_->isLoaded()) {
-            const RomHeader& h = rom_->header();
-            if (sramEnabled_ && h.hasSram && addr >= h.sramStart && addr <= h.sramEnd) {
-                const uint32_t offset = (addr - h.sramStart) >> 1;
+        if (romLoaded_) {
+            if (romHasSram_ && sramEnabled_ && addr >= sramStart_ && addr <= sramEnd_) {
+                const uint32_t offset = (addr - sramStart_) >> 1;
                 if (offset < sram_.size()) {
                     return sram_[offset];
                 }
             }
-            if (addr < rom_->bytes().size()) {
-                return rom_->read8(addr);
+            if (addr < romSize_) {
+                return romData_[addr];
             }
         }
         return 0xFF;
+    }
+
+    // 0xE00000 - 0xFFFFFF: RAM principal del 68000 (64 KB espejados)
+    if (addr >= 0xE00000U) {
+        return workRam_[addr & 0xFFFFU];
     }
 
     // 0xA00000 - 0xA0FFFF: Memoria Z80 y YM2612
@@ -208,8 +237,7 @@ uint8_t MemoryBus::read8(uint32_t address) const {
     if (addr >= 0xA10000U && addr <= 0xA1001FU) {
         const uint32_t reg = addr & 0x1EU;
         if (reg == 0x00U) {
-            const bool isPal = (rom_ != nullptr && rom_->isLoaded()) ? rom_->header().isPal : true;
-            return isPal ? 0xE0U : 0xA0U;
+            return romIsPal_ ? 0xE0U : 0xA0U;
         }
         if (reg == 0x02U) {
             return readControllerPort1();
@@ -247,16 +275,31 @@ uint8_t MemoryBus::read8(uint32_t address) const {
                                  : static_cast<uint8_t>(word & 0xFFU);
     }
 
-    // 0xE00000 - 0xFFFFFF: RAM principal del 68000 (64 KB espejados)
-    if (addr >= 0xE00000U) {
-        return workRam_[addr & 0xFFFFU];
-    }
-
     return 0xFF;
 }
 
 uint16_t MemoryBus::read16(uint32_t address) const {
     const uint32_t addr = address & 0x00FFFFFEU;
+
+    // Camino rapido: lecturas de instrucciones y datos desde ROM
+    if (addr < 0x400000U) {
+        if (romLoaded_ &&
+            !(romHasSram_ && sramEnabled_ && addr + 1U >= sramStart_ && addr <= sramEnd_) &&
+            static_cast<size_t>(addr) + 1U < romSize_) {
+            const uint8_t* p = romData_ + addr;
+            return static_cast<uint16_t>((static_cast<uint16_t>(p[0]) << 8) | p[1]);
+        }
+        const uint16_t hi = read8(addr);
+        const uint16_t lo = read8(addr + 1U);
+        return static_cast<uint16_t>((hi << 8) | lo);
+    }
+
+    // Camino rapido: RAM principal del 68000
+    if (addr >= 0xE00000U) {
+        const uint32_t off = addr & 0xFFFEU;
+        return static_cast<uint16_t>((static_cast<uint16_t>(workRam_[off]) << 8) |
+                                     workRam_[off + 1U]);
+    }
 
     // En Mega Drive las lecturas de 16 bits al espacio Z80 duplican el byte leido
     if (addr >= 0xA00000U && addr <= 0xA0FFFFU) {
@@ -285,6 +328,38 @@ uint16_t MemoryBus::read16(uint32_t address) const {
 
 uint32_t MemoryBus::read32(uint32_t address) const {
     const uint32_t addr = address & 0x00FFFFFEU;
+
+    // Camino rapido: lecturas de 32 bits desde ROM
+    if (addr < 0x400000U) {
+        if (romLoaded_ &&
+            !(romHasSram_ && sramEnabled_ && addr + 3U >= sramStart_ && addr <= sramEnd_) &&
+            static_cast<size_t>(addr) + 3U < romSize_) {
+            const uint8_t* p = romData_ + addr;
+            return (static_cast<uint32_t>(p[0]) << 24) |
+                   (static_cast<uint32_t>(p[1]) << 16) |
+                   (static_cast<uint32_t>(p[2]) << 8) |
+                   static_cast<uint32_t>(p[3]);
+        }
+        const uint32_t hi = read16(addr);
+        const uint32_t lo = read16(addr + 2U);
+        return (hi << 16) | lo;
+    }
+
+    // Camino rapido: lecturas de 32 bits desde RAM principal
+    if (addr >= 0xE00000U) {
+        const uint32_t off = addr & 0xFFFEU;
+        if (off <= 0xFFFCU) {
+            const uint8_t* p = workRam_.data() + off;
+            return (static_cast<uint32_t>(p[0]) << 24) |
+                   (static_cast<uint32_t>(p[1]) << 16) |
+                   (static_cast<uint32_t>(p[2]) << 8) |
+                   static_cast<uint32_t>(p[3]);
+        }
+        const uint32_t hi = read16(addr);
+        const uint32_t lo = read16(addr + 2U);
+        return (hi << 16) | lo;
+    }
+
     const uint32_t hi = read16(addr);
     const uint32_t lo = read16(addr + 2U);
     return (hi << 16) | lo;
@@ -293,17 +368,21 @@ uint32_t MemoryBus::read32(uint32_t address) const {
 void MemoryBus::write8(uint32_t address, uint8_t value) {
     const uint32_t addr = address & 0x00FFFFFFU;
 
+    // Camino rapido: RAM principal del 68000 (64 KB espejados)
+    if (addr >= 0xE00000U) {
+        workRam_[addr & 0xFFFFU] = value;
+        return;
+    }
+
     // Escritura a SRAM del cartucho
     if (addr < 0x400000U) {
-        if (rom_ != nullptr && rom_->isLoaded() && sramEnabled_ && sramWritable_) {
-            const RomHeader& h = rom_->header();
-            if (h.hasSram && addr >= h.sramStart && addr <= h.sramEnd) {
-                const uint32_t offset = (addr - h.sramStart) >> 1;
-                if (offset < sram_.size()) {
-                    if (sram_[offset] != value) {
-                        sram_[offset] = value;
-                        sramDirty_ = true;
-                    }
+        if (romLoaded_ && sramEnabled_ && sramWritable_ &&
+            romHasSram_ && addr >= sramStart_ && addr <= sramEnd_) {
+            const uint32_t offset = (addr - sramStart_) >> 1;
+            if (offset < sram_.size()) {
+                if (sram_[offset] != value) {
+                    sram_[offset] = value;
+                    sramDirty_ = true;
                 }
             }
         }
@@ -373,16 +452,50 @@ void MemoryBus::write8(uint32_t address, uint8_t value) {
         }
         return;
     }
-
-    // RAM principal del 68000 (64 KB espejados)
-    if (addr >= 0xE00000U) {
-        workRam_[addr & 0xFFFFU] = value;
-        return;
-    }
 }
 
 void MemoryBus::write16(uint32_t address, uint16_t value) {
     const uint32_t addr = address & 0x00FFFFFEU;
+
+    // Camino rapido: RAM principal del 68000
+    // Incluye recorte suave de la camara objetivo de Soleil ($FFA520 / $FFA522) para 16:9, 8:7 y 1:1.
+    if (addr >= 0xE00000U) {
+        const uint16_t off = static_cast<uint16_t>(addr & 0xFFFEU);
+        if ((off == 0xA520U || off == 0xA522U) &&
+            (soleilCamPadX_ > 0 || soleilCamPadY_ > 0) &&
+            romIsSoleil_ && vdp_ != nullptr && vdp_->isSoleilMapActive()) {
+            if (off == 0xA520U && soleilCamPadX_ > 0) {
+                value = static_cast<uint16_t>(clampSoleilCameraTarget(static_cast<int16_t>(value), false));
+            } else if (off == 0xA522U && soleilCamPadY_ > 0) {
+                value = static_cast<uint16_t>(clampSoleilCameraTarget(static_cast<int16_t>(value), true));
+            }
+        }
+        workRam_[off] = static_cast<uint8_t>(value >> 8);
+        workRam_[off + 1U] = static_cast<uint8_t>(value & 0xFFU);
+        return;
+    }
+
+    // Puertos del VDP y PSG
+    if (addr >= 0xC00000U && addr <= 0xC0001FU) {
+        const uint32_t port = addr & 0x1EU;
+        if (port >= 0x10U) {
+            if (audio_ != nullptr) {
+                audio_->writePsg(static_cast<uint8_t>(value & 0xFFU));
+            }
+            return;
+        }
+        if (vdp_ != nullptr) {
+            if (port == 0x00U || port == 0x02U) {
+                vdp_->writeData16(value);
+                return;
+            }
+            if (port == 0x04U || port == 0x06U) {
+                vdp_->writeControl16(value, *this);
+                return;
+            }
+        }
+        return;
+    }
 
     // En Mega Drive las escrituras de 16 bits al espacio Z80 escriben solo el byte alto
     if (addr >= 0xA00000U && addr <= 0xA0FFFFU) {
@@ -416,48 +529,25 @@ void MemoryBus::write16(uint32_t address, uint16_t value) {
         return;
     }
 
-    // Puertos del VDP y PSG
-    if (addr >= 0xC00000U && addr <= 0xC0001FU) {
-        const uint32_t port = addr & 0x1EU;
-        if (port >= 0x10U) {
-            if (audio_ != nullptr) {
-                audio_->writePsg(static_cast<uint8_t>(value & 0xFFU));
-            }
-            return;
-        }
-        if (vdp_ != nullptr) {
-            if (port == 0x00U || port == 0x02U) {
-                vdp_->writeData16(value);
-                return;
-            }
-            if (port == 0x04U || port == 0x06U) {
-                vdp_->writeControl16(value, *this);
-                return;
-            }
-        }
-        return;
-    }
-
-    // Recorte suave de la camara objetivo de Soleil ($FFA520 / $FFA522) para que en 16:9,
-    // 8:7 y 1:1 la vista extendida se detenga exactamente en el borde del mapa sin mostrar
-    // franjas vacias ni provocar popping de sprites, manteniendo intactos los limites del heroe.
-    if (addr >= 0xE00000U && (soleilCamPadX_ > 0 || soleilCamPadY_ > 0) &&
-        rom_ != nullptr && rom_->isLoaded() && rom_->header().isSoleil &&
-        vdp_ != nullptr && vdp_->isSoleilMapActive()) {
-        const uint16_t wramAddr = static_cast<uint16_t>(addr & 0xFFFFU);
-        if (wramAddr == 0xA520U && soleilCamPadX_ > 0) {
-            value = static_cast<uint16_t>(clampSoleilCameraTarget(static_cast<int16_t>(value), false));
-        } else if (wramAddr == 0xA522U && soleilCamPadY_ > 0) {
-            value = static_cast<uint16_t>(clampSoleilCameraTarget(static_cast<int16_t>(value), true));
-        }
-    }
-
     write8(addr, static_cast<uint8_t>(value >> 8));
     write8(addr + 1U, static_cast<uint8_t>(value & 0xFFU));
 }
 
 void MemoryBus::write32(uint32_t address, uint32_t value) {
     const uint32_t addr = address & 0x00FFFFFEU;
+
+    // Camino rapido: escrituras de 32 bits en RAM principal (excepto ventana de camara $FFA520/$FFA522)
+    if (addr >= 0xE00000U) {
+        const uint32_t off = addr & 0xFFFEU;
+        if (off <= 0xFFFCU && (off < 0xA51EU || off > 0xA522U)) {
+            workRam_[off] = static_cast<uint8_t>(value >> 24);
+            workRam_[off + 1U] = static_cast<uint8_t>((value >> 16) & 0xFFU);
+            workRam_[off + 2U] = static_cast<uint8_t>((value >> 8) & 0xFFU);
+            workRam_[off + 3U] = static_cast<uint8_t>(value & 0xFFU);
+            return;
+        }
+    }
+
     write16(addr, static_cast<uint16_t>(value >> 16));
     write16(addr + 2U, static_cast<uint16_t>(value & 0xFFFFU));
 }

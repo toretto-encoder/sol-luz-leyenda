@@ -55,6 +55,7 @@ private:
         bool active{false};
         bool targetPlaneB{false};
         bool isWorldMap{false};
+        bool planeBDisabled{false};
         int mapWidthPx{0};
         int mapHeightPx{0};
         int rowStrideBytes{0};
@@ -138,6 +139,7 @@ private:
 
     std::array<uint8_t, 65536> vram_{};
     std::array<uint16_t, 64> cram_{};
+    std::array<std::array<uint32_t, 64>, 3> cramRgba_{};
     std::array<uint16_t, 40> vsram_{};
     std::array<uint8_t, 24> regs_{};
 

@@ -55,6 +55,7 @@ public:
     void clearSramDirty();
 
 private:
+    void refreshRomCache();
     uint8_t readControllerPort1() const;
     uint16_t readWramWord(uint16_t addr) const;
     void writeWramWord(uint16_t addr, uint16_t value);
@@ -62,6 +63,15 @@ private:
     static int16_t clampAxisWithPadding(int16_t rawTarget, int minBound, int maxBound, int pad);
 
     const RomImage* rom_{nullptr};
+    const uint8_t* romData_{nullptr};
+    size_t romSize_{0};
+    bool romLoaded_{false};
+    bool romHasSram_{false};
+    bool romIsPal_{true};
+    bool romIsSoleil_{false};
+    uint32_t sramStart_{0};
+    uint32_t sramEnd_{0};
+
     Vdp* vdp_{nullptr};
     AudioSubsystem* audio_{nullptr};
 

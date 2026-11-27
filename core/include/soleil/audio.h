@@ -71,6 +71,9 @@ private:
     double masterClockHz_{7600489.0};
     double z80ClockHz_{3546894.0};
     double ymNativeRateHz_{52781.17};
+    double z80CyclesPerYmSample_{3546894.0 / 52781.17};
+    double resampleRatio_{static_cast<double>(kOutputSampleRate) / 52781.17};
+    double invResampleRatio_{52781.17 / static_cast<double>(kOutputSampleRate)};
     double ymCycleAccum_{0.0};
     double resampleAccum_{0.0};
 

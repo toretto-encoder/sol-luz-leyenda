@@ -12,7 +12,7 @@ public:
     Psg();
 
     void reset(double clockHz);
-    void setClockHz(double clockHz) { clockHz_ = clockHz; }
+    void setClockHz(double clockHz);
     void write(uint8_t value);
 
     // Avanza el reloj del PSG el tiempo equivalente a 1 muestra de salida (p. ej. 44100 Hz)
@@ -23,6 +23,8 @@ private:
     void stepTick();
 
     double clockHz_{3546894.0};
+    double lastOutputRateHz_{44100.0};
+    double ticksPerSample_{(3546894.0 / 16.0) / 44100.0};
     double tickAccum_{0.0};
 
     std::array<uint16_t, 4> toneRegs_{};

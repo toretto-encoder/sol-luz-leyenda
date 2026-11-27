@@ -1,6 +1,6 @@
 # Estado del Proyecto — Soleil Recomp (Android)
 
-> Última actualización: **Fase 4K** lista y subida a GitHub para compilación de APK (`soleil-recomp-fase4k-debug.apk`) y pruebas en Android.
+> Última actualización: **Fase 4L** lista y subida a GitHub para compilación de APK (`soleil-recomp-fase4l-debug.apk`) y pruebas en Android.
 
 ## 1. ROM local analizada (NO está en GitHub)
 - Archivo local: `rom_local/Soleil (Spain).md` (siempre bloqueada en `.gitignore`).
@@ -41,13 +41,22 @@
   - Eliminados los huecos negros en el selector de partida, detectándose que el marco original ocupaba `312×208` descentrado dentro de `320×224`.
 - **Fase 4J (commit `54bfd05`, probada en Android):**
   - Marco del selector de partida expandido y centrado al 100% en `4:3` (`320×224`) y totalmente simétrico en `16:9`, `8:7` y `1:1` (OK).
-- **Fase 4K (pendiente de prueba en Android):**
-  1. **Límites de cámara adaptados a relaciones de aspecto extendidas (`memory_bus.cpp`, `memory_bus.h`, `engine.cpp`, `vdp.cpp`, `vdp.h`):**
-     - En `16:9` (`±53 px` horizontal), `8:7` (`±19 px` vertical) y `1:1` (`±37 px` vertical), la cámara objetivo de Soleil (`$FFA520`, `$FFA522`) se detiene exactamente al llegar el borde extendido al límite real del mapa o sub-sala (`$FFA4FA..$FFA500` en mapas jugables y `512×512` en el mapa general), sin tocar los límites de movimiento del héroe (`$B116..$B122`), el HUD ni el recorte de sprites.
-     - Elimina por completo las franjas verdes lisas que aparecían al acercarse a los bordes izquierdo, derecho, superior o inferior de mapas como el Campo de Entrenamiento Refresa.
-     - Si una sala/mapa es más pequeña que la ventana extendida, la centra simétricamente y usa color liso solo cuando el tile exterior `(0,0)` es uniforme (interiores como la casa inicial), cayendo a negro limpio en mapas exteriores texturizados para que nunca aparezca el verde lima de `regs_[7]`.
-  2. **Cabecera y APK etiquetadas con Fase 4K (`MainActivity.kt`, `android-apk.yml`, `build.gradle.kts`):**
-     - Título visible `Soleil Recomp 4K` y artefacto `soleil-recomp-fase4k-debug.apk` (`versionCode = 14`, `versionName = "0.5.11-fase4k"`).
+- **Fase 4K (commit `6700115`, probada en Android — RG Rotate y Retroid Pocket Classic):**
+  - Límites de cámara adaptados a `16:9`, `8:7` y `1:1` eliminando las franjas verdes en los bordes de los mapas (OK).
+  - Detectados dos detalles a pulir: barras de glitch de Plane B al arrancar por primera vez en la casa inicial y cortes de audio/ralentizaciones en la Retroid Pocket Classic (1240×1080 AMOLED + Android 14).
+- **Fase 4L (pendiente de prueba en Android):**
+  1. **Corrección definitiva del glitch gráfico inicial en la casa (`vdp.h`, `vdp.cpp`):**
+     - En interiores donde Soleil desactiva la capa secundaria Plane B (`WRAM $FFA524 == 0x0001`), el VDP ahora omite el renderizado de Plane B (evitando que restos de VRAM del arranque o de la pantalla de título/selector se pinten como 6 barras horizontales sobre la casa y una franja duplicada en el borde inferior en `1:1`).
+     - Corregido también el hardware de **DMA Fill** en `Vdp::writeData16` / `Vdp::writeControl16` para limpiar todos los bytes solicitados (`length` completo con escritura al byte alto tras avanzar dirección, igual que una Mega Drive real).
+  2. **Optimización integral del motor C++ y JNI (`memory_bus.h/cpp`, `rom.h/cpp`, `vdp.h/cpp`, `audio.h/cpp`, `psg.h/cpp`, `jni_bridge.cpp`, `CMakeLists.txt`):**
+     - Rutas rápidas directas para ROM y Work RAM de 8/16/32 bits en `MemoryBus` eliminando millones de divisiones `% data_.size()` por segundo.
+     - Tabla precalculada de colores CRAM RGBA (`cramRgba_[3][64]`), caché de tiles cada 8 píxeles en los bucles de scanline del VDP y eliminación del borrado redundante del framebuffer por fotograma.
+     - Ratios de audio precalculados en `AudioSubsystem` y `Psg`, drenaje rápido de PCM (`clear()` + `SetShortArrayRegion`) y flag `-O3` en `soleil_android`.
+  3. **Hilo dedicado de emulación y sincronización de audio estable para Retroid Pocket Classic y Android 14 (`ViewportView.kt`, `AudioOutput.kt`, `MainActivity.kt`):**
+     - Emulación sacada del hilo de interfaz (`Choreographer`) a un hilo dedicado de alta prioridad (`SoleilEmuThread`, `THREAD_PRIORITY_URGENT_DISPLAY`) con doble búfer de `Bitmap`, caché del rectángulo de escalado (0 asignaciones por frame) y mandos atómicos sin bloqueos.
+     - `AudioTrack` con colchón inicial de ~50 ms, modo `PERFORMANCE_MODE_LOW_LATENCY` (con fallback seguro) y ajuste suave de ritmo acoplado al nivel real del búfer de audio, eliminando microcortes, tirones y la espiral de doble frame en pantallas de alta resolución como la Retroid Pocket Classic (`1240×1080`).
+  4. **Cabecera y APK etiquetadas con Fase 4L (`MainActivity.kt`, `android-apk.yml`, `build.gradle.kts`):**
+     - Título visible `Soleil Recomp 4L` y artefacto `soleil-recomp-fase4l-debug.apk` (`versionCode = 15`, `versionName = "0.5.12-fase4l"`).
 
 ## 3. Notas técnicas
 - En este PC Windows no hay Java/C++/CMake locales; toda la compilación de APK ocurre en **GitHub Actions** (`ubuntu-latest`).

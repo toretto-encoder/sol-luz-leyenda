@@ -100,6 +100,9 @@ void AudioSubsystem::setClockMode(bool isPal) {
     masterClockHz_ = isPal ? 7600489.0 : 7670454.0;
     z80ClockHz_ = isPal ? 3546894.0 : 3579545.0;
     ymNativeRateHz_ = static_cast<double>(impl_->ym2612.sample_rate(static_cast<uint32_t>(masterClockHz_)));
+    z80CyclesPerYmSample_ = z80ClockHz_ / ymNativeRateHz_;
+    resampleRatio_ = static_cast<double>(kOutputSampleRate) / ymNativeRateHz_;
+    invResampleRatio_ = ymNativeRateHz_ / static_cast<double>(kOutputSampleRate);
     psg_.setClockHz(z80ClockHz_);
 }
 
@@ -251,12 +254,11 @@ void AudioSubsystem::generateYmAndMixSample() {
     currYmR_ = out.data[1];
 
     // Remuestreo lineal desde tasa nativa (~52.78 kHz) a 44100 Hz estereo
-    const double ratio = static_cast<double>(kOutputSampleRate) / ymNativeRateHz_;
-    resampleAccum_ += ratio;
+    resampleAccum_ += resampleRatio_;
 
     while (resampleAccum_ >= 1.0) {
         resampleAccum_ -= 1.0;
-        const double frac = 1.0 - (resampleAccum_ / ratio);
+        const double frac = 1.0 - (resampleAccum_ * invResampleRatio_);
         const double t = std::clamp(frac, 0.0, 1.0);
 
         const int32_t ymL = static_cast<int32_t>(prevYmL_ + (currYmL_ - prevYmL_) * t);
@@ -278,7 +280,7 @@ void AudioSubsystem::generateYmAndMixSample() {
 void AudioSubsystem::stepScanline(int z80Cycles) {
     // Intercalamos ejecucion del Z80 con cada muestra del YM2612 (~67 ciclos Z80/muestra)
     // para que las percusiones y voces DAC PCM suenen limpias y sincronizadas.
-    const double z80CyclesPerYmSample = z80ClockHz_ / ymNativeRateHz_;
+    const double z80CyclesPerYmSample = z80CyclesPerYmSample_;
     int remaining = z80Cycles;
 
     while (remaining > 0) {
@@ -308,7 +310,11 @@ size_t AudioSubsystem::drainPcm(int16_t* outSamples, size_t maxSamples) {
     }
 
     std::memcpy(outSamples, pcmQueue_.data(), copySamples * sizeof(int16_t));
-    pcmQueue_.erase(pcmQueue_.begin(), pcmQueue_.begin() + static_cast<std::ptrdiff_t>(copySamples));
+    if (copySamples >= pcmQueue_.size()) {
+        pcmQueue_.clear();
+    } else {
+        pcmQueue_.erase(pcmQueue_.begin(), pcmQueue_.begin() + static_cast<std::ptrdiff_t>(copySamples));
+    }
     return copySamples;
 }
 

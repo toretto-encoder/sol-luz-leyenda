@@ -18,8 +18,15 @@ Psg::Psg() {
     reset(3546894.0);
 }
 
-void Psg::reset(double clockHz) {
+void Psg::setClockHz(double clockHz) {
     clockHz_ = clockHz;
+    if (lastOutputRateHz_ > 0.0) {
+        ticksPerSample_ = (clockHz_ / 16.0) / lastOutputRateHz_;
+    }
+}
+
+void Psg::reset(double clockHz) {
+    setClockHz(clockHz);
     tickAccum_ = 0.0;
     toneRegs_.fill(0);
     volumeRegs_.fill(15); // Silencio inicial en los 4 canales
@@ -103,9 +110,12 @@ void Psg::stepTick() {
 }
 
 int32_t Psg::generateSample(double outputRateHz) {
-    // El SN76489 divide su reloj de entrada por 16 internamente
-    const double ticksPerSample = (clockHz_ / 16.0) / outputRateHz;
-    tickAccum_ += ticksPerSample;
+    // El SN76489 divide su reloj de entrada por 16 internamente (tasa precalculada)
+    if (outputRateHz != lastOutputRateHz_) {
+        lastOutputRateHz_ = outputRateHz;
+        ticksPerSample_ = (clockHz_ / 16.0) / outputRateHz;
+    }
+    tickAccum_ += ticksPerSample_;
 
     int32_t accum = 0;
     int count = 0;

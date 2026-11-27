@@ -11,6 +11,7 @@ add_library(soleil_android SHARED
 )
 
 target_compile_features(soleil_android PRIVATE cxx_std_20)
+target_compile_options(soleil_android PRIVATE -O3)
 
 target_link_libraries(soleil_android
     PRIVATE

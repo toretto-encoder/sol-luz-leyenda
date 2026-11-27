@@ -148,6 +148,8 @@ bool RomImage::loadFromBytes(const uint8_t* data, size_t size, std::string& erro
                  (upperTitle.find("RAGNA") != std::string::npos);
 
     header_ = h;
+    const size_t sz = data_.size();
+    sizeMask_ = (sz > 0U && (sz & (sz - 1U)) == 0U) ? (sz - 1U) : 0U;
     loaded_ = true;
     if (header_.isSoleil) {
         scanSoleilSpritePatches();
@@ -158,6 +160,7 @@ bool RomImage::loadFromBytes(const uint8_t* data, size_t size, std::string& erro
 
 void RomImage::clear() {
     data_.clear();
+    sizeMask_ = 0;
     soleilSpritePatches_.clear();
     header_ = RomHeader{};
     loaded_ = false;
@@ -179,19 +182,38 @@ uint8_t RomImage::read8(uint32_t address) const {
     if (!loaded_ || data_.empty()) {
         return 0xFF;
     }
-    const size_t offset = static_cast<size_t>(address) % data_.size();
+    const size_t offset = (sizeMask_ != 0U)
+                              ? (static_cast<size_t>(address) & sizeMask_)
+                              : (static_cast<size_t>(address) % data_.size());
     return data_[offset];
 }
 
 uint16_t RomImage::read16(uint32_t address) const {
+    if (!loaded_ || data_.empty()) {
+        return 0xFFFF;
+    }
     const uint32_t aligned = address & ~1U;
+    if (static_cast<size_t>(aligned) + 1U < data_.size()) {
+        const uint8_t* p = data_.data() + aligned;
+        return static_cast<uint16_t>((static_cast<uint16_t>(p[0]) << 8) | p[1]);
+    }
     const uint16_t hi = read8(aligned);
     const uint16_t lo = read8(aligned + 1U);
     return static_cast<uint16_t>((hi << 8) | lo);
 }
 
 uint32_t RomImage::read32(uint32_t address) const {
+    if (!loaded_ || data_.empty()) {
+        return 0xFFFFFFFFU;
+    }
     const uint32_t aligned = address & ~1U;
+    if (static_cast<size_t>(aligned) + 3U < data_.size()) {
+        const uint8_t* p = data_.data() + aligned;
+        return (static_cast<uint32_t>(p[0]) << 24) |
+               (static_cast<uint32_t>(p[1]) << 16) |
+               (static_cast<uint32_t>(p[2]) << 8) |
+               static_cast<uint32_t>(p[3]);
+    }
     const uint32_t hi = read16(aligned);
     const uint32_t lo = read16(aligned + 2U);
     return (hi << 16) | lo;

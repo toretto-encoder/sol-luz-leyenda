@@ -47,7 +47,11 @@ class MainActivity : Activity() {
     private var showTouchControls = true
     private var isFullscreen = false
     private var frameTickCounter = 0
+
+    @Volatile
     private var lastReportedFrameW = -1
+
+    private val sramFileLock = Any()
 
     private var touchPadMask = 0
     private var keyPadMask = 0
@@ -58,11 +62,13 @@ class MainActivity : Activity() {
 
         engine = NativeEngine()
         audioOutput = AudioOutput(44100)
-        viewportView = ViewportView(this, engine, audioOutput) {
-            val currentW = engine.getFrameWidth()
+        viewportView = ViewportView(this, engine, audioOutput) { currentW ->
             if (currentW != lastReportedFrameW) {
                 lastReportedFrameW = currentW
-                statusText.text = engine.getStatusSummary()
+                val summary = viewportView.withEngineLock { engine.getStatusSummary() }
+                runOnUiThread {
+                    statusText.text = summary
+                }
             }
             frameTickCounter++
             if (frameTickCounter >= 100) {
@@ -71,8 +77,9 @@ class MainActivity : Activity() {
             }
         }
         viewportView.setOnTouchListener { _, event ->
+            val loaded = viewportView.withEngineLock { engine.isRomLoaded() }
             if (event.actionMasked == MotionEvent.ACTION_DOWN &&
-                engine.isRomLoaded() &&
+                loaded &&
                 !showTouchControls
             ) {
                 showTouchControls = true
@@ -106,7 +113,7 @@ class MainActivity : Activity() {
         }
 
         val titleView = TextView(this).apply {
-            text = "Soleil Recomp 4K"
+            text = "Soleil Recomp 4L"
             maxLines = 1
             ellipsize = TextUtils.TruncateAt.END
             setTextColor(Color.parseColor("#F8FAFC"))
@@ -126,7 +133,9 @@ class MainActivity : Activity() {
 
         resetButton = createHeaderButton("Reset", "#334155", "#FACC15") {
             saveSramIfDirty()
-            engine.resetGame()
+            viewportView.withEngineLock {
+                engine.resetGame()
+            }
             viewportView.resetTiming()
             Toast.makeText(this, "Consola reiniciada.", Toast.LENGTH_SHORT).show()
         }
@@ -309,7 +318,9 @@ class MainActivity : Activity() {
         viewportView.stopRendering()
         saveSramIfDirty()
         audioOutput.release()
-        engine.destroy()
+        viewportView.withEngineLock {
+            engine.destroy()
+        }
         super.onDestroy()
     }
 
@@ -394,7 +405,7 @@ class MainActivity : Activity() {
     }
 
     private fun syncPadState() {
-        engine.setPad1State(touchPadMask or keyPadMask or axisPadMask)
+        viewportView.setPad1State(touchPadMask or keyPadMask or axisPadMask)
     }
 
     @Deprecated("Se usa startActivityForResult para no depender de AndroidX en Fase 3")
@@ -425,9 +436,11 @@ class MainActivity : Activity() {
             return
         }
         try {
-            val bytes = file.readBytes()
+            val bytes = synchronized(sramFileLock) { file.readBytes() }
             if (bytes.isNotEmpty()) {
-                engine.importSram(bytes)
+                viewportView.withEngineLock {
+                    engine.importSram(bytes)
+                }
             }
         } catch (_: Exception) {
             // Ignorar si no existe o no se pudo leer
@@ -435,13 +448,19 @@ class MainActivity : Activity() {
     }
 
     private fun saveSramIfDirty() {
-        if (!engine.isRomLoaded() || !engine.isSramDirty()) {
-            return
-        }
+        val data = viewportView.withEngineLock {
+            if (!engine.isRomLoaded() || !engine.isSramDirty()) {
+                return@withEngineLock null
+            }
+            engine.exportSram()
+        } ?: return
         try {
-            val data = engine.exportSram() ?: return
-            savedSramFile().writeBytes(data)
-            engine.clearSramDirty()
+            synchronized(sramFileLock) {
+                savedSramFile().writeBytes(data)
+            }
+            viewportView.withEngineLock {
+                engine.clearSramDirty()
+            }
         } catch (_: Exception) {
             // Reintentara en el siguiente ciclo o en onPause
         }
@@ -454,7 +473,7 @@ class MainActivity : Activity() {
         }
         try {
             val bytes = file.readBytes()
-            val error = engine.loadRom(bytes)
+            val error = viewportView.withEngineLock { engine.loadRom(bytes) }
             if (error == null) {
                 loadSavedSramIfPresent()
                 viewportView.resetTiming()
@@ -475,7 +494,7 @@ class MainActivity : Activity() {
                 return
             }
 
-            val error = engine.loadRom(bytes)
+            val error = viewportView.withEngineLock { engine.loadRom(bytes) }
             if (error != null) {
                 Toast.makeText(this, error, Toast.LENGTH_LONG).show()
                 return
@@ -494,8 +513,10 @@ class MainActivity : Activity() {
 
     private fun selectAspectMode(mode: AspectMode) {
         activeMode = mode
-        engine.setAspectMode(mode)
-        lastReportedFrameW = engine.getFrameWidth()
+        lastReportedFrameW = viewportView.withEngineLock {
+            engine.setAspectMode(mode)
+            engine.getFrameWidth()
+        }
         updateUiState()
         updateButtonStyles()
         viewportView.invalidate()
@@ -553,8 +574,10 @@ class MainActivity : Activity() {
     }
 
     private fun updateUiState() {
-        statusText.text = engine.getStatusSummary()
-        val loaded = engine.isRomLoaded()
+        val (summary, loaded) = viewportView.withEngineLock {
+            engine.getStatusSummary() to engine.isRomLoaded()
+        }
+        statusText.text = summary
         loadRomButton.text = if (loaded) "ROM" else "Elegir ROM"
         resetButton.visibility = if (loaded) View.VISIBLE else View.GONE
         toggleControlsButton.visibility = if (loaded) View.VISIBLE else View.GONE
@@ -562,7 +585,7 @@ class MainActivity : Activity() {
     }
 
     private fun updateControlsVisibility() {
-        val visible = engine.isRomLoaded() && showTouchControls
+        val visible = viewportView.withEngineLock { engine.isRomLoaded() } && showTouchControls
         touchControlsView.visibility = if (visible) View.VISIBLE else View.GONE
         toggleControlsButton.text = if (showTouchControls) "Ocultar" else "Mandos"
     }
