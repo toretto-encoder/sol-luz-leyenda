@@ -702,10 +702,12 @@ void Vdp::renderMenuWallPixel(int mdX, int mdY, uint8_t& outR, uint8_t& outG, ui
                                            : static_cast<uint8_t>(regs_[7] & 0x3FU);
     decodeMdColor(cram_[fullColor & 0x3FU], outR, outG, outB);
 
-    // Sombreado sutil (~78%) para que el marco original del menu destaque en primer plano
-    outR = static_cast<uint8_t>((static_cast<int>(outR) * 200) >> 8);
-    outG = static_cast<uint8_t>((static_cast<int>(outG) * 200) >> 8);
-    outB = static_cast<uint8_t>((static_cast<int>(outB) * 200) >> 8);
+    // Sombreado sutil para que el marco original del menu destaque en primer plano:
+    // ~78% en los ladrillos oscuros de pausa y ~62% en la cuadricula granate del selector de partida.
+    const int shade = (menuWallMode_ == MenuWallMode::FileSelectGrid) ? 158 : 200;
+    outR = static_cast<uint8_t>((static_cast<int>(outR) * shade) >> 8);
+    outG = static_cast<uint8_t>((static_cast<int>(outG) * shade) >> 8);
+    outB = static_cast<uint8_t>((static_cast<int>(outB) * shade) >> 8);
 }
 
 void Vdp::prepareFrameMapContext() {
@@ -1592,6 +1594,18 @@ void Vdp::renderScanline(int mdY, uint8_t* rgbaOut, int outW, int outH) const {
                 r = static_cast<uint8_t>(128 + (r >> 1));
                 g = static_cast<uint8_t>(128 + (g >> 1));
                 b = static_cast<uint8_t>(128 + (b >> 1));
+            }
+        }
+
+        // En la pantalla de elegir partida, el marco dorado original deja 1 tile (8px) negro
+        // en los 4 bordes de 320x224; rellenar ese margen negro con los mismos tiles granate
+        // para que el marco dorado se apoye directamente sobre el fondo sin huecos negros.
+        if (maskMenusTo43 && menuWallMode_ == MenuWallMode::FileSelectGrid) {
+            const bool inOuterRing = (mdX < 8 || mdX >= activeW - 8 || mdY < 8 || mdY >= 216);
+            const bool inCornerNotch = ((mdX < 16 || mdX >= activeW - 16) && (mdY < 16 || mdY >= 208));
+            if ((inOuterRing && (prioBuf[dstX] == 0 || (r == 0 && g == 0 && b == 0))) ||
+                (inCornerNotch && prioBuf[dstX] == 0)) {
+                renderMenuWallPixel(mdX, mdY, r, g, b);
             }
         }
 

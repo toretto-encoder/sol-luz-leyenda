@@ -1,6 +1,6 @@
 # Estado del Proyecto — Soleil Recomp (Android)
 
-> Última actualización: **Fase 4H** lista y subida a GitHub para compilación de APK (`soleil-recomp-fase4h-debug.apk`) y pruebas en Android.
+> Última actualización: **Fase 4I** lista y subida a GitHub para compilación de APK (`soleil-recomp-fase4i-debug.apk`) y pruebas en Android.
 
 ## 1. ROM local analizada (NO está en GitHub)
 - Archivo local: `rom_local/Soleil (Spain).md` (siempre bloqueada en `.gitignore`).
@@ -34,13 +34,14 @@
   - Destello de inicio, logo SEGA y fundidos a pantalla completa (OK).
   - Menú de pausa / inventario / guardar con muro de ladrillos a pantalla completa sin deformación (OK).
   - Ocultado automático de controles táctiles al pulsar mando físico (OK).
-- **Fase 4H (pendiente de prueba en Android):**
-  1. **Pantalla de elegir partida / introducir nombre a pantalla completa con tiles reales (`vdp.cpp`, `vdp.h`):**
-     - `detectFileSelectWall()` detecta la cuadrícula granate `2×2` (`16×16` px) de Plane B en la pantalla de selector de partida (y creación de nombre) y extiende sus propios tiles biselados por los márgenes exteriores en `16:9`, `8:7` y `1:1` (con el mismo sombreado sutil ~78% para destacar el marco dorado), manteniendo el menú `320×224` intacto y alineado al píxel.
-  2. **Reaparición automática de controles táctiles al tocar la pantalla (`MainActivity.kt`, `TouchControlsView.kt`):**
-     - Al tocar la pantalla de juego (`viewportView`) mientras los controles táctiles están ocultos, vuelven a aparecer automáticamente (sin interferir con el botón `Menú` ni la barra superior), y se vuelven a ocultar en cuanto se toca de nuevo el mando físico.
-  3. **Cabecera y APK etiquetadas con Fase 4H (`MainActivity.kt`, `android-apk.yml`, `build.gradle.kts`):**
-     - Título visible `Soleil Recomp 4H` y artefacto `soleil-recomp-fase4h-debug.apk` (`versionCode = 11`, `versionName = "0.5.8-fase4h"`).
+- **Fase 4H (commit `ba395b5`, probada en Android):**
+  - Reaparición automática de controles táctiles al tocar la pantalla (OK).
+  - Detección de la cuadrícula granate en el selector de partida (OK, faltaba eliminar el margen negro interior de 8 px).
+- **Fase 4I (pendiente de prueba en Android):**
+  1. **Selector de partida continuo sin bordes negros (`vdp.cpp`):**
+     - Rellena también el anillo negro de 1 tile (`8 px`) que Soleil dejaba alrededor del marco dorado dentro de `320×224` (y las muescas transparentes de las esquinas) con los mismos tiles granate alineados al píxel y con un sombreado más rico (~62%), para que el marco dorado flote directamente sobre el fondo continuo en `16:9`, `8:7` y `1:1` sin cortes negros.
+  2. **Cabecera y APK etiquetadas con Fase 4I (`MainActivity.kt`, `android-apk.yml`, `build.gradle.kts`):**
+     - Título visible `Soleil Recomp 4I` y artefacto `soleil-recomp-fase4i-debug.apk` (`versionCode = 12`, `versionName = "0.5.9-fase4i"`).
 
 ## 3. Notas técnicas
 - En este PC Windows no hay Java/C++/CMake locales; toda la compilación de APK ocurre en **GitHub Actions** (`ubuntu-latest`).
