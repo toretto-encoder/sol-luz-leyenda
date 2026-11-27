@@ -70,7 +70,10 @@ void Engine::updateRuntimePatches() {
     const bool expandSprites = (aspectMode_ != AspectRatioMode::Ratio4_3);
     const FrameConfig cfg = getFrameConfig(aspectMode_, true);
     const int hudOffsetY = (cfg.internalHeight - 224) / 2;
+    const int camPadX = (cfg.internalWidth - 320) / 2;
+    const int camPadY = (cfg.internalHeight - 224) / 2;
     rom_.applySoleilRuntimePatches(expandSprites, hudOffsetY);
+    bus_.setSoleilCameraPadding(camPadX, camPadY);
 }
 
 void Engine::setPad1State(uint8_t buttonsMask) {

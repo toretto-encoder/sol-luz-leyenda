@@ -41,6 +41,10 @@ public:
     // Estado del mando 1 (bits activos a 1: 0=Up, 1=Down, 2=Left, 3=Right, 4=B, 5=C, 6=A, 7=Start)
     void setPad1State(uint8_t buttonsMask);
 
+    // Margen de recorte de camara para relaciones de aspecto extendidas de Soleil
+    // (evita que la camara salga del borde real del mapa en 16:9, 8:7 y 1:1)
+    void setSoleilCameraPadding(int padX, int padY);
+
     // Acceso de solo lectura a la RAM principal del 68000 (64 KB) para extension de mapa
     const std::array<uint8_t, 65536>& workRam() const;
 
@@ -52,10 +56,17 @@ public:
 
 private:
     uint8_t readControllerPort1() const;
+    uint16_t readWramWord(uint16_t addr) const;
+    void writeWramWord(uint16_t addr, uint16_t value);
+    int16_t clampSoleilCameraTarget(int16_t rawTarget, bool isY) const;
+    static int16_t clampAxisWithPadding(int16_t rawTarget, int minBound, int maxBound, int pad);
 
     const RomImage* rom_{nullptr};
     Vdp* vdp_{nullptr};
     AudioSubsystem* audio_{nullptr};
+
+    int soleilCamPadX_{0};
+    int soleilCamPadY_{0};
 
     std::array<uint8_t, 65536> workRam_{};
     std::array<uint8_t, 8192> sram_{};

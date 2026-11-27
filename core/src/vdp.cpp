@@ -74,6 +74,22 @@ bool Vdp::isH40() const {
     return (regs_[12] & 0x01U) != 0U;
 }
 
+bool Vdp::isSoleilMapActive() const {
+    return mapCtx_.active;
+}
+
+bool Vdp::isSoleilWorldMap() const {
+    return mapCtx_.active && mapCtx_.isWorldMap;
+}
+
+int Vdp::soleilMapWidthPx() const {
+    return mapCtx_.mapWidthPx;
+}
+
+int Vdp::soleilMapHeightPx() const {
+    return mapCtx_.mapHeightPx;
+}
+
 uint16_t Vdp::readVramWord(uint16_t addr) const {
     const uint16_t aligned = static_cast<uint16_t>(addr & 0xFFFEU);
     return static_cast<uint16_t>((static_cast<uint16_t>(vram_[aligned]) << 8) |
@@ -284,34 +300,41 @@ void Vdp::computeSoleilOobColor(int mapWidthPx,
                                 int rowStrideBytes,
                                 uint16_t metatileMask,
                                 uint8_t& outColorIdx,
-                                bool& outHighPrio) const {
+                                bool& outHighPrio,
+                                bool& outUseBlack) const {
     outColorIdx = regs_[7] & 0x3FU;
     outHighPrio = false;
+    outUseBlack = true;
 
-    // Inspeccionar la esquina exterior (0,0) del mapa en WRAM: en interiores como la casa
-    // inicial, el borde exterior usa un color solido liso (verde oscuro). Si (0,0), (1,0) y (0,1)
-    // comparten un color opaco uniforme, lo usamos fuera de limites en lugar de repetir el
-    // metatile 16x16 entero (lo que repetia la franja amarilla de la pared).
+    // Inspeccionar el tile exterior (0,0) del mapa en WRAM:
+    // - En interiores como la casa inicial, el borde exterior es un tile 8x8 de color liso
+    //   uniforme (verde oscuro o negro). Si los 64 pixeles comparten un unico color, lo extendemos
+    //   sin costuras fuera de limites.
+    // - En mapas exteriores con vegetacion/rocas texturizadas en (0,0), si alguna sala es mas
+    //   pequena que el area extendida, rellenamos con negro limpio en lugar del verde lima regs_[7].
     const uint16_t entry = sampleSoleilMapTile(0, 0, mapWidthPx, mapHeightPx, rowStrideBytes, metatileMask);
     const uint8_t pal = static_cast<uint8_t>((entry >> 13) & 0x03U);
-    const bool vFlip = (entry & 0x1000U) != 0U;
-    const bool hFlip = (entry & 0x0800U) != 0U;
     const uint16_t tileIdx = entry & 0x07FFU;
 
-    auto samplePixel = [&](int fx, int fy) -> uint8_t {
-        const int px = hFlip ? (7 - fx) : fx;
-        const int py = vFlip ? (7 - fy) : fy;
-        const uint8_t packed = vram_[static_cast<uint16_t>(tileIdx * 32U + py * 4U + (px >> 1))];
-        return (px & 1) == 0 ? static_cast<uint8_t>(packed >> 4)
-                             : static_cast<uint8_t>(packed & 0x0FU);
-    };
+    const uint32_t tileByteBase = static_cast<uint32_t>(tileIdx) * 32U;
+    const uint8_t firstPacked = vram_[static_cast<uint16_t>(tileByteBase)];
+    const uint8_t c0 = static_cast<uint8_t>(firstPacked >> 4);
+    const uint8_t expectedPacked = static_cast<uint8_t>((c0 << 4) | c0);
 
-    const uint8_t c00 = samplePixel(0, 0);
-    const uint8_t c10 = samplePixel(1, 0);
-    const uint8_t c01 = samplePixel(0, 1);
-    if (c00 != 0U && c00 == c10 && c00 == c01) {
-        outColorIdx = static_cast<uint8_t>((pal << 4) | c00);
-        outHighPrio = (entry & 0x8000U) != 0U;
+    bool uniformTile = true;
+    for (uint32_t i = 0; i < 32U; ++i) {
+        if (vram_[static_cast<uint16_t>(tileByteBase + i)] != expectedPacked) {
+            uniformTile = false;
+            break;
+        }
+    }
+
+    if (uniformTile) {
+        outUseBlack = false;
+        if (c0 != 0U) {
+            outColorIdx = static_cast<uint8_t>((pal << 4) | c0);
+            outHighPrio = (entry & 0x8000U) != 0U;
+        }
     }
 }
 
@@ -425,7 +448,7 @@ bool Vdp::tryActivateSoleilMap(int mapWidthPx,
     mapCtx_.baseHScroll = actualH;
     mapCtx_.baseVScroll = actualV;
     computeSoleilOobColor(mapWidthPx, mapHeightPx, rowStrideBytes, metatileMask,
-                          mapCtx_.oobColorIdx, mapCtx_.oobHighPrio);
+                          mapCtx_.oobColorIdx, mapCtx_.oobHighPrio, mapCtx_.oobUseBlack);
     return true;
 }
 
@@ -1690,6 +1713,15 @@ void Vdp::renderScanline(int mdY, uint8_t* rgbaOut, int outW, int outH) const {
                 rowOut[dstX * 4 + 2] = borderRgb_[2];
                 rowOut[dstX * 4 + 3] = 255;
             }
+            continue;
+        }
+
+        if (useSoleilExt && mapCtx_.oobUseBlack && prioBuf[dstX] == 0 &&
+            !((mdX >= 0 && mdX < activeW) && inActiveY) && isOutsideSoleilMap(mdX)) {
+            rowOut[dstX * 4 + 0] = 0;
+            rowOut[dstX * 4 + 1] = 0;
+            rowOut[dstX * 4 + 2] = 0;
+            rowOut[dstX * 4 + 3] = 255;
             continue;
         }
 

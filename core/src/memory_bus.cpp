@@ -3,6 +3,7 @@
 #include "soleil/audio.h"
 
 #include <algorithm>
+#include <cstdlib>
 
 namespace soleil {
 
@@ -46,6 +47,87 @@ void MemoryBus::reset(bool clearSram) {
 
 void MemoryBus::setPad1State(uint8_t buttonsMask) {
     pad1Buttons_ = buttonsMask;
+}
+
+uint16_t MemoryBus::readWramWord(uint16_t addr) const {
+    const uint16_t aligned = static_cast<uint16_t>(addr & 0xFFFEU);
+    return static_cast<uint16_t>((static_cast<uint16_t>(workRam_[aligned]) << 8) |
+                                 workRam_[static_cast<uint16_t>(aligned + 1U)]);
+}
+
+void MemoryBus::writeWramWord(uint16_t addr, uint16_t value) {
+    const uint16_t aligned = static_cast<uint16_t>(addr & 0xFFFEU);
+    workRam_[aligned] = static_cast<uint8_t>(value >> 8);
+    workRam_[static_cast<uint16_t>(aligned + 1U)] = static_cast<uint8_t>(value & 0xFFU);
+}
+
+int16_t MemoryBus::clampAxisWithPadding(int16_t rawTarget, int minBound, int maxBound, int pad) {
+    if (pad <= 0 || maxBound < minBound) {
+        return rawTarget;
+    }
+    int effMin = minBound + pad;
+    int effMax = maxBound - pad;
+    if (effMin > effMax) {
+        // Mapa o sala mas pequena que la ventana extendida: centrarla simetricamente
+        const int mid = (minBound + maxBound) / 2;
+        effMin = mid;
+        effMax = mid;
+    }
+    return static_cast<int16_t>(std::clamp(static_cast<int>(rawTarget), effMin, effMax));
+}
+
+int16_t MemoryBus::clampSoleilCameraTarget(int16_t rawTarget, bool isY) const {
+    if (vdp_ == nullptr || !vdp_->isSoleilMapActive()) {
+        return rawTarget;
+    }
+    const int pad = isY ? soleilCamPadY_ : soleilCamPadX_;
+    if (pad <= 0) {
+        return rawTarget;
+    }
+
+    if (vdp_->isSoleilWorldMap()) {
+        const int maxBound = isY ? 288 : 192; // Mapa general 512x512 -> 512-224 / 512-320
+        int16_t clamped = clampAxisWithPadding(rawTarget, 0, maxBound, pad);
+        const int cur = static_cast<int>(static_cast<int16_t>(readWramWord(isY ? 0xA4F6U : 0xA4F2U)));
+        const int clampedDiff = static_cast<int>(clamped) - cur;
+        // En el mapa general el streamer VRAM (0x002996/0x002AA8) actualiza 1 fila/col por frame:
+        // limitar saltos al cambiar relacion de aspecto en vivo a +/-8px/frame evita costuras.
+        if (std::abs(clampedDiff) > 8) {
+            clamped = static_cast<int16_t>(cur + ((clampedDiff > 0) ? 8 : -8));
+        }
+        return clamped;
+    }
+
+    const int mapMax = isY ? (vdp_->soleilMapHeightPx() - 224) : (vdp_->soleilMapWidthPx() - 320);
+    if (mapMax < 0) {
+        return rawTarget;
+    }
+
+    const int rawMin = static_cast<int>(static_cast<int16_t>(readWramWord(isY ? 0xA4FEU : 0xA4FAU)));
+    const int rawMax = static_cast<int>(static_cast<int16_t>(readWramWord(isY ? 0xA500U : 0xA4FCU)));
+    if (rawMax < rawMin) {
+        return rawTarget;
+    }
+
+    const int minBound = std::clamp(rawMin, 0, mapMax);
+    const int maxBound = std::clamp(rawMax, minBound, mapMax);
+    return clampAxisWithPadding(rawTarget, minBound, maxBound, pad);
+}
+
+void MemoryBus::setSoleilCameraPadding(int padX, int padY) {
+    soleilCamPadX_ = std::max(0, padX);
+    soleilCamPadY_ = std::max(0, padY);
+    if (rom_ != nullptr && rom_->isLoaded() && rom_->header().isSoleil &&
+        vdp_ != nullptr && vdp_->isSoleilMapActive()) {
+        if (soleilCamPadX_ > 0) {
+            const int16_t curTargetX = static_cast<int16_t>(readWramWord(0xA520U));
+            writeWramWord(0xA520U, static_cast<uint16_t>(clampSoleilCameraTarget(curTargetX, false)));
+        }
+        if (soleilCamPadY_ > 0) {
+            const int16_t curTargetY = static_cast<int16_t>(readWramWord(0xA522U));
+            writeWramWord(0xA522U, static_cast<uint16_t>(clampSoleilCameraTarget(curTargetY, true)));
+        }
+    }
 }
 
 const std::array<uint8_t, 65536>& MemoryBus::workRam() const {
@@ -354,6 +436,20 @@ void MemoryBus::write16(uint32_t address, uint16_t value) {
             }
         }
         return;
+    }
+
+    // Recorte suave de la camara objetivo de Soleil ($FFA520 / $FFA522) para que en 16:9,
+    // 8:7 y 1:1 la vista extendida se detenga exactamente en el borde del mapa sin mostrar
+    // franjas vacias ni provocar popping de sprites, manteniendo intactos los limites del heroe.
+    if (addr >= 0xE00000U && (soleilCamPadX_ > 0 || soleilCamPadY_ > 0) &&
+        rom_ != nullptr && rom_->isLoaded() && rom_->header().isSoleil &&
+        vdp_ != nullptr && vdp_->isSoleilMapActive()) {
+        const uint16_t wramAddr = static_cast<uint16_t>(addr & 0xFFFFU);
+        if (wramAddr == 0xA520U && soleilCamPadX_ > 0) {
+            value = static_cast<uint16_t>(clampSoleilCameraTarget(static_cast<int16_t>(value), false));
+        } else if (wramAddr == 0xA522U && soleilCamPadY_ > 0) {
+            value = static_cast<uint16_t>(clampSoleilCameraTarget(static_cast<int16_t>(value), true));
+        }
     }
 
     write8(addr, static_cast<uint8_t>(value >> 8));

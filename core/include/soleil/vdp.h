@@ -28,6 +28,10 @@ public:
     void setHBlank(bool active);
     void setScanline(int line);
     bool isH40() const;
+    bool isSoleilMapActive() const;
+    bool isSoleilWorldMap() const;
+    int soleilMapWidthPx() const;
+    int soleilMapHeightPx() const;
 
     void clearFramebuffer(uint8_t* rgbaOut, int outW, int outH) const;
     void onFrameStart(uint8_t* rgbaOut, int outW, int outH);
@@ -61,6 +65,7 @@ private:
         int baseVScroll{0};
         uint8_t oobColorIdx{0};
         bool oobHighPrio{false};
+        bool oobUseBlack{false};
     };
 
     enum class MenuWallMode : uint8_t {
@@ -101,7 +106,8 @@ private:
                                int rowStrideBytes,
                                uint16_t metatileMask,
                                uint8_t& outColorIdx,
-                               bool& outHighPrio) const;
+                               bool& outHighPrio,
+                               bool& outUseBlack) const;
     bool tryActivateSoleilMap(int mapWidthPx,
                               int mapHeightPx,
                               int rowStrideBytes,

@@ -1,6 +1,6 @@
 # Estado del Proyecto — Soleil Recomp (Android)
 
-> Última actualización: **Fase 4J** lista y subida a GitHub para compilación de APK (`soleil-recomp-fase4j-debug.apk`) y pruebas en Android.
+> Última actualización: **Fase 4K** lista y subida a GitHub para compilación de APK (`soleil-recomp-fase4k-debug.apk`) y pruebas en Android.
 
 ## 1. ROM local analizada (NO está en GitHub)
 - Archivo local: `rom_local/Soleil (Spain).md` (siempre bloqueada en `.gitignore`).
@@ -39,12 +39,15 @@
   - Detección de la cuadrícula granate en el selector de partida (OK, faltaba eliminar el margen negro interior de 8 px).
 - **Fase 4I (commit `b979626`, probada en Android):**
   - Eliminados los huecos negros en el selector de partida, detectándose que el marco original ocupaba `312×208` descentrado dentro de `320×224`.
-- **Fase 4J (pendiente de prueba en Android):**
-  1. **Marco del selector de partida expandido y centrado al 100% en `4:3` (`320×224`) y totalmente simétrico en `16:9`, `8:7` y `1:1` (`vdp.cpp`, `vdp.h`):**
-     - `remapFileSelectPlaneBTile()` desplaza los bordes del marco dorado y sus esquinas de hojas verdes exactamente hasta los límites de `320×224` (`Col 0..39`, `Row 0..27`) sin deformar ni mover ningún texto ni sprite.
-     - En `4:3` el marco llena toda la pantalla centrado; en `16:9` solo se extiende con tiles granate simétricos a izquierda y derecha (tocando arriba y abajo); en `8:7` y `1:1` solo se extiende arriba y abajo (tocando izquierda y derecha), exactamente igual que el menú de pausa.
-  2. **Cabecera y APK etiquetadas con Fase 4J (`MainActivity.kt`, `android-apk.yml`, `build.gradle.kts`):**
-     - Título visible `Soleil Recomp 4J` y artefacto `soleil-recomp-fase4j-debug.apk` (`versionCode = 13`, `versionName = "0.5.10-fase4j"`).
+- **Fase 4J (commit `54bfd05`, probada en Android):**
+  - Marco del selector de partida expandido y centrado al 100% en `4:3` (`320×224`) y totalmente simétrico en `16:9`, `8:7` y `1:1` (OK).
+- **Fase 4K (pendiente de prueba en Android):**
+  1. **Límites de cámara adaptados a relaciones de aspecto extendidas (`memory_bus.cpp`, `memory_bus.h`, `engine.cpp`, `vdp.cpp`, `vdp.h`):**
+     - En `16:9` (`±53 px` horizontal), `8:7` (`±19 px` vertical) y `1:1` (`±37 px` vertical), la cámara objetivo de Soleil (`$FFA520`, `$FFA522`) se detiene exactamente al llegar el borde extendido al límite real del mapa o sub-sala (`$FFA4FA..$FFA500` en mapas jugables y `512×512` en el mapa general), sin tocar los límites de movimiento del héroe (`$B116..$B122`), el HUD ni el recorte de sprites.
+     - Elimina por completo las franjas verdes lisas que aparecían al acercarse a los bordes izquierdo, derecho, superior o inferior de mapas como el Campo de Entrenamiento Refresa.
+     - Si una sala/mapa es más pequeña que la ventana extendida, la centra simétricamente y usa color liso solo cuando el tile exterior `(0,0)` es uniforme (interiores como la casa inicial), cayendo a negro limpio en mapas exteriores texturizados para que nunca aparezca el verde lima de `regs_[7]`.
+  2. **Cabecera y APK etiquetadas con Fase 4K (`MainActivity.kt`, `android-apk.yml`, `build.gradle.kts`):**
+     - Título visible `Soleil Recomp 4K` y artefacto `soleil-recomp-fase4k-debug.apk` (`versionCode = 14`, `versionName = "0.5.11-fase4k"`).
 
 ## 3. Notas técnicas
 - En este PC Windows no hay Java/C++/CMake locales; toda la compilación de APK ocurre en **GitHub Actions** (`ubuntu-latest`).
