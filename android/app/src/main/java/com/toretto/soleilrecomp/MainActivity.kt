@@ -113,7 +113,7 @@ class MainActivity : Activity() {
         }
 
         val titleView = TextView(this).apply {
-            text = "Soleil Recomp 4L"
+            text = "Soleil Recomp 4M"
             maxLines = 1
             ellipsize = TextUtils.TruncateAt.END
             setTextColor(Color.parseColor("#F8FAFC"))
@@ -280,7 +280,7 @@ class MainActivity : Activity() {
 
         setContentView(rootLayout)
         tryLoadSavedRom()
-        selectAspectMode(AspectMode.RATIO_4_3)
+        selectAspectMode(loadSavedAspectMode(), persist = false)
         updateControlsVisibility()
         updateMuteButton()
     }
@@ -511,8 +511,20 @@ class MainActivity : Activity() {
         }
     }
 
-    private fun selectAspectMode(mode: AspectMode) {
+    private fun loadSavedAspectMode(): AspectMode {
+        val prefs = getSharedPreferences(PREFS_NAME, MODE_PRIVATE)
+        val savedId = prefs.getInt(KEY_ASPECT_MODE, AspectMode.RATIO_4_3.id)
+        return AspectMode.values().firstOrNull { it.id == savedId } ?: AspectMode.RATIO_4_3
+    }
+
+    private fun selectAspectMode(mode: AspectMode, persist: Boolean = true) {
         activeMode = mode
+        if (persist) {
+            getSharedPreferences(PREFS_NAME, MODE_PRIVATE)
+                .edit()
+                .putInt(KEY_ASPECT_MODE, mode.id)
+                .apply()
+        }
         lastReportedFrameW = viewportView.withEngineLock {
             engine.setAspectMode(mode)
             engine.getFrameWidth()
@@ -651,5 +663,7 @@ class MainActivity : Activity() {
 
     companion object {
         private const val REQUEST_PICK_ROM = 1001
+        private const val PREFS_NAME = "soleil_prefs"
+        private const val KEY_ASPECT_MODE = "aspect_mode"
     }
 }

@@ -366,6 +366,27 @@ void RomImage::applySoleilRuntimePatches(bool expandSprites, int hudOffsetY) {
         return;
     }
 
+    // 0) Desactivar el bloqueo por pantalla roja de checksum en arranque (0x000328..0x000352):
+    //    RomImage ya valido el checksum oficial al cargar la ROM; si el usuario cambia de
+    //    relacion de aspecto durante los primeros 2.5s de arranque, el bucle del 68000 ya habria
+    //    sumado los bytes anteriores y compararia contra el nuevo $018E mostrando pantalla roja.
+    for (uint32_t addr = 0x0200U; addr + 10U <= 0x0800U; addr += 2U) {
+        if (read16(addr) == 0x41F8U &&
+            read16(addr + 2U) == 0x018EU &&
+            read16(addr + 4U) == 0xB250U &&
+            read16(addr + 6U) == 0x6600U) {
+            patchWord16(addr + 6U, 0x4E71U); // nop
+            patchWord16(addr + 8U, 0x4E71U); // nop
+            if (addr >= 0x0222U &&
+                read16(addr - 0x22U) == 0x41F8U &&
+                read16(addr - 0x20U) == 0x01A4U) {
+                patchWord16(addr - 0x22U, 0x6000U); // bra.w +$2A -> salta el bucle redundante
+                patchWord16(addr - 0x20U, 0x002AU);
+            }
+            break;
+        }
+    }
+
     // 1) Parches de recorte/visibilidad de sprites y entidades (Patrones A, B, C y D)
     for (const auto& patch : soleilSpritePatches_) {
         patchWord16(patch.address, expandSprites ? patch.extendedValue : patch.originalValue);

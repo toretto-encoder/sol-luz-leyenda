@@ -1,6 +1,6 @@
 # Estado del Proyecto — Soleil Recomp (Android)
 
-> Última actualización: **Fase 4L** lista y subida a GitHub para compilación de APK (`soleil-recomp-fase4l-debug.apk`) y pruebas en Android.
+> Última actualización: **Fase 4M** lista y subida a GitHub para compilación de APK (`soleil-recomp-fase4m-debug.apk`) y pruebas en Android.
 
 ## 1. ROM local analizada (NO está en GitHub)
 - Archivo local: `rom_local/Soleil (Spain).md` (siempre bloqueada en `.gitignore`).
@@ -44,7 +44,7 @@
 - **Fase 4K (commit `6700115`, probada en Android — RG Rotate y Retroid Pocket Classic):**
   - Límites de cámara adaptados a `16:9`, `8:7` y `1:1` eliminando las franjas verdes en los bordes de los mapas (OK).
   - Detectados dos detalles a pulir: barras de glitch de Plane B al arrancar por primera vez en la casa inicial y cortes de audio/ralentizaciones en la Retroid Pocket Classic (1240×1080 AMOLED + Android 14).
-- **Fase 4L (pendiente de prueba en Android):**
+- **Fase 4L (commit `e3aef81`):**
   1. **Corrección definitiva del glitch gráfico inicial en la casa (`vdp.h`, `vdp.cpp`):**
      - En interiores donde Soleil desactiva la capa secundaria Plane B (`WRAM $FFA524 == 0x0001`), el VDP ahora omite el renderizado de Plane B (evitando que restos de VRAM del arranque o de la pantalla de título/selector se pinten como 6 barras horizontales sobre la casa y una franja duplicada en el borde inferior en `1:1`).
      - Corregido también el hardware de **DMA Fill** en `Vdp::writeData16` / `Vdp::writeControl16` para limpiar todos los bytes solicitados (`length` completo con escritura al byte alto tras avanzar dirección, igual que una Mega Drive real).
@@ -54,9 +54,15 @@
      - Ratios de audio precalculados en `AudioSubsystem` y `Psg`, drenaje rápido de PCM (`clear()` + `SetShortArrayRegion`) y flag `-O3` en `soleil_android`.
   3. **Hilo dedicado de emulación y sincronización de audio estable para Retroid Pocket Classic y Android 14 (`ViewportView.kt`, `AudioOutput.kt`, `MainActivity.kt`):**
      - Emulación sacada del hilo de interfaz (`Choreographer`) a un hilo dedicado de alta prioridad (`SoleilEmuThread`, `THREAD_PRIORITY_URGENT_DISPLAY`) con doble búfer de `Bitmap`, caché del rectángulo de escalado (0 asignaciones por frame) y mandos atómicos sin bloqueos.
-     - `AudioTrack` con colchón inicial de ~50 ms, modo `PERFORMANCE_MODE_LOW_LATENCY` (con fallback seguro) y ajuste suave de ritmo acoplado al nivel real del búfer de audio, eliminando microcortes, tirones y la espiral de doble frame en pantallas de alta resolución como la Retroid Pocket Classic (`1240×1080`).
-  4. **Cabecera y APK etiquetadas con Fase 4L (`MainActivity.kt`, `android-apk.yml`, `build.gradle.kts`):**
-     - Título visible `Soleil Recomp 4L` y artefacto `soleil-recomp-fase4l-debug.apk` (`versionCode = 15`, `versionName = "0.5.12-fase4l"`).
+     - `AudioTrack` con colchón inicial de ~50 ms, modo `PERFORMANCE_MODE_LOW_LATENCY` (con fallback seguro) y ajuste suave de ritmo acoplado al nivel real del búfer de audio.
+- **Fase 4M (pendiente de prueba en Android):**
+  1. **Eliminación definitiva de la pantalla roja de checksum al cambiar de relación de aspecto en el arranque (`rom.cpp`):**
+     - Al pulsar `8:7`, `1:1` o `16:9` durante los primeros 2,5 s de arranque (mientras el 68000 ejecutaba su autocomprobación de checksum `0x000328–0x000352`), el parche en caliente actualizaba `$018E` cuando el bucle ya había sumado las direcciones anteriores, disparando la pantalla roja fija (`0x000476`).
+     - Ahora `RomImage::applySoleilRuntimePatches` neutraliza el salto de fallo de checksum (`0x000350`) y omite el bucle redundante (`0x000328 -> 0x000354`), ya que `RomImage::loadFromBytes` valida el checksum oficial al cargar la ROM; además acelera el arranque en ~2,5 segundos.
+  2. **Memoria de última relación de aspecto seleccionada (`MainActivity.kt`):**
+     - Se guarda en `SharedPreferences` la última proporción elegida (`4:3`, `16:9`, `8:7` o `1:1`) para que cada consola arranque directamente en su formato habitual (`8:7` en Retroid Pocket Classic, `1:1` en Anbernic RG Rotate).
+  3. **Cabecera y APK etiquetadas con Fase 4M (`MainActivity.kt`, `android-apk.yml`, `build.gradle.kts`):**
+     - Título visible `Soleil Recomp 4M` y artefacto `soleil-recomp-fase4m-debug.apk` (`versionCode = 16`, `versionName = "0.5.13-fase4m"`).
 
 ## 3. Notas técnicas
 - En este PC Windows no hay Java/C++/CMake locales; toda la compilación de APK ocurre en **GitHub Actions** (`ubuntu-latest`).
