@@ -1,6 +1,7 @@
 package com.toretto.soleilrecomp
 
 import android.app.Activity
+import android.app.AlertDialog
 import android.content.Intent
 import android.graphics.Color
 import android.graphics.Typeface
@@ -9,6 +10,7 @@ import android.net.Uri
 import android.os.Build
 import android.os.Bundle
 import android.text.TextUtils
+import android.util.DisplayMetrics
 import android.util.TypedValue
 import android.view.Gravity
 import android.view.InputDevice
@@ -37,10 +39,10 @@ class MainActivity : Activity() {
     private lateinit var statusText: TextView
     private lateinit var loadRomButton: Button
     private lateinit var resetButton: Button
+    private lateinit var remapButton: Button
     private lateinit var toggleControlsButton: Button
     private lateinit var muteButton: Button
     private lateinit var fullscreenButton: Button
-    private lateinit var exitFullscreenButton: Button
 
     private val aspectButtons = mutableMapOf<AspectMode, Button>()
     private var activeMode: AspectMode = AspectMode.RATIO_4_3
@@ -57,8 +59,17 @@ class MainActivity : Activity() {
     private var keyPadMask = 0
     private var axisPadMask = 0
 
+    private var customKeyA = KEY_UNSET
+    private var customKeyB = KEY_UNSET
+    private var customKeyC = KEY_UNSET
+    private var customKeyStart = KEY_UNSET
+    private var customKeyMenu = KEY_UNSET
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+
+        loadButtonBindings()
+        showTouchControls = !hasPhysicalGamepad()
 
         engine = NativeEngine()
         audioOutput = AudioOutput(44100)
@@ -100,10 +111,10 @@ class MainActivity : Activity() {
             fitsSystemWindows = true
         }
 
-        // Cabecera compacta en 2 filas para no ocupar espacio extra en movil vertical
+        // Cabecera compacta en 2 filas (solo visible cuando se abre el menu con Select/Atras)
         headerLayout = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
-            setPadding(dp(10), dp(6), dp(10), dp(6))
+            setPadding(dp(8), dp(6), dp(8), dp(6))
             setBackgroundColor(Color.parseColor("#111827"))
         }
 
@@ -113,11 +124,11 @@ class MainActivity : Activity() {
         }
 
         val titleView = TextView(this).apply {
-            text = "Soleil Recomp 4M"
+            text = "Soleil 4N"
             maxLines = 1
             ellipsize = TextUtils.TruncateAt.END
             setTextColor(Color.parseColor("#F8FAFC"))
-            setTextSize(TypedValue.COMPLEX_UNIT_SP, 15f)
+            setTextSize(TypedValue.COMPLEX_UNIT_SP, 14f)
             setTypeface(typeface, Typeface.BOLD)
         }
 
@@ -126,7 +137,11 @@ class MainActivity : Activity() {
             updateMuteButton()
         }
 
-        toggleControlsButton = createHeaderButton("Mandos", "#334155", "#E2E8F0") {
+        remapButton = createHeaderButton("Botones", "#334155", "#38BDF8") {
+            openButtonRemapMenu()
+        }
+
+        toggleControlsButton = createHeaderButton("Táctil", "#334155", "#E2E8F0") {
             showTouchControls = !showTouchControls
             updateControlsVisibility()
         }
@@ -154,41 +169,21 @@ class MainActivity : Activity() {
 
         headerTopRow.addView(titleView, titleParams)
         headerTopRow.addView(muteButton, headerBtnParams())
+        headerTopRow.addView(remapButton, headerBtnParams())
         headerTopRow.addView(toggleControlsButton, headerBtnParams())
         headerTopRow.addView(resetButton, headerBtnParams())
         headerTopRow.addView(loadRomButton, headerBtnParams())
 
         statusText = TextView(this).apply {
-            maxLines = 1
+            maxLines = 2
             ellipsize = TextUtils.TruncateAt.END
             setTextColor(Color.parseColor("#94A3B8"))
-            setTextSize(TypedValue.COMPLEX_UNIT_SP, 11f)
+            setTextSize(TypedValue.COMPLEX_UNIT_SP, 10.5f)
             setPadding(0, dp(3), 0, 0)
         }
 
         headerLayout.addView(headerTopRow)
         headerLayout.addView(statusText)
-
-        exitFullscreenButton = Button(this).apply {
-            text = "Menú"
-            isAllCaps = false
-            minWidth = 0
-            minimumWidth = 0
-            minHeight = 0
-            minimumHeight = 0
-            setTextSize(TypedValue.COMPLEX_UNIT_SP, 11f)
-            setTypeface(typeface, Typeface.BOLD)
-            setPadding(dp(10), dp(4), dp(10), dp(4))
-            setTextColor(Color.parseColor("#E2E8F0"))
-            alpha = 0.65f
-            background = GradientDrawable().apply {
-                cornerRadius = dp(12).toFloat()
-                setColor(Color.parseColor("#CC111827"))
-                setStroke(dp(1), Color.parseColor("#6694A3B8"))
-            }
-            visibility = View.GONE
-            setOnClickListener { setFullscreen(false) }
-        }
 
         val gameContainer = FrameLayout(this)
         gameContainer.addView(
@@ -204,17 +199,6 @@ class MainActivity : Activity() {
                 FrameLayout.LayoutParams.MATCH_PARENT,
                 FrameLayout.LayoutParams.MATCH_PARENT
             )
-        )
-        gameContainer.addView(
-            exitFullscreenButton,
-            FrameLayout.LayoutParams(
-                FrameLayout.LayoutParams.WRAP_CONTENT,
-                dp(28),
-                Gravity.TOP or Gravity.END
-            ).apply {
-                topMargin = dp(10)
-                marginEnd = dp(10)
-            }
         )
 
         val viewportParams = LinearLayout.LayoutParams(
@@ -283,6 +267,11 @@ class MainActivity : Activity() {
         selectAspectMode(loadSavedAspectMode(), persist = false)
         updateControlsVisibility()
         updateMuteButton()
+
+        // Arrancar en pantalla completa automaticamente cuando ya hay ROM cargada
+        if (viewportView.withEngineLock { engine.isRomLoaded() }) {
+            setFullscreen(true)
+        }
     }
 
     override fun onWindowFocusChanged(hasFocus: Boolean) {
@@ -335,13 +324,19 @@ class MainActivity : Activity() {
             hideTouchControlsOnPhysicalInput()
         }
 
-        if (event.keyCode == KeyEvent.KEYCODE_BUTTON_SELECT) {
+        val isMenuKey = if (customKeyMenu != KEY_UNSET) {
+            event.keyCode == customKeyMenu || event.keyCode == KeyEvent.KEYCODE_MENU
+        } else {
+            event.keyCode == KeyEvent.KEYCODE_BUTTON_SELECT || event.keyCode == KeyEvent.KEYCODE_MENU
+        }
+        if (isMenuKey) {
             if (event.action == KeyEvent.ACTION_DOWN && event.repeatCount == 0) {
                 hideTouchControlsOnPhysicalInput()
                 setFullscreen(!isFullscreen)
             }
             return true
         }
+
         val bit = mapKeyCodeToPadBit(event.keyCode)
         if (bit != 0) {
             if (event.action == KeyEvent.ACTION_DOWN) {
@@ -383,6 +378,29 @@ class MainActivity : Activity() {
         return super.dispatchGenericMotionEvent(event)
     }
 
+    private fun hasPhysicalGamepad(): Boolean {
+        for (id in InputDevice.getDeviceIds()) {
+            val dev = InputDevice.getDevice(id) ?: continue
+            if ((dev.sources and InputDevice.SOURCE_GAMEPAD) == InputDevice.SOURCE_GAMEPAD) {
+                return true
+            }
+        }
+        return false
+    }
+
+    private fun hasSixButtonGamepad(): Boolean {
+        for (id in InputDevice.getDeviceIds()) {
+            val dev = InputDevice.getDevice(id) ?: continue
+            if ((dev.sources and InputDevice.SOURCE_GAMEPAD) == InputDevice.SOURCE_GAMEPAD) {
+                val hasC = dev.hasKeys(KeyEvent.KEYCODE_BUTTON_C)
+                if (hasC.isNotEmpty() && hasC[0]) {
+                    return true
+                }
+            }
+        }
+        return false
+    }
+
     private fun hideTouchControlsOnPhysicalInput() {
         if (showTouchControls) {
             showTouchControls = false
@@ -392,16 +410,221 @@ class MainActivity : Activity() {
         }
     }
 
-    private fun mapKeyCodeToPadBit(keyCode: Int): Int = when (keyCode) {
-        KeyEvent.KEYCODE_DPAD_UP, KeyEvent.KEYCODE_W -> PadBits.UP
-        KeyEvent.KEYCODE_DPAD_DOWN, KeyEvent.KEYCODE_S -> PadBits.DOWN
-        KeyEvent.KEYCODE_DPAD_LEFT, KeyEvent.KEYCODE_A -> PadBits.LEFT
-        KeyEvent.KEYCODE_DPAD_RIGHT, KeyEvent.KEYCODE_D -> PadBits.RIGHT
-        KeyEvent.KEYCODE_BUTTON_X, KeyEvent.KEYCODE_BUTTON_Y, KeyEvent.KEYCODE_Z -> PadBits.A
-        KeyEvent.KEYCODE_BUTTON_A, KeyEvent.KEYCODE_X -> PadBits.B
-        KeyEvent.KEYCODE_BUTTON_B, KeyEvent.KEYCODE_C -> PadBits.C
-        KeyEvent.KEYCODE_BUTTON_START, KeyEvent.KEYCODE_ENTER -> PadBits.START
-        else -> 0
+    private fun mapKeyCodeToPadBit(keyCode: Int): Int {
+        // Cruceta y teclado direccional siempre activos
+        when (keyCode) {
+            KeyEvent.KEYCODE_DPAD_UP, KeyEvent.KEYCODE_W -> return PadBits.UP
+            KeyEvent.KEYCODE_DPAD_DOWN, KeyEvent.KEYCODE_S -> return PadBits.DOWN
+            KeyEvent.KEYCODE_DPAD_LEFT, KeyEvent.KEYCODE_A -> return PadBits.LEFT
+            KeyEvent.KEYCODE_DPAD_RIGHT, KeyEvent.KEYCODE_D -> return PadBits.RIGHT
+            KeyEvent.KEYCODE_ENTER -> return PadBits.START
+            KeyEvent.KEYCODE_Z -> return PadBits.A
+            KeyEvent.KEYCODE_X -> return PadBits.B
+            KeyEvent.KEYCODE_C -> return PadBits.C
+        }
+
+        // Start personalizado o por defecto
+        if (customKeyStart != KEY_UNSET) {
+            if (keyCode == customKeyStart) return PadBits.START
+        } else if (keyCode == KeyEvent.KEYCODE_BUTTON_START) {
+            return PadBits.START
+        }
+
+        // Botones A, B y C: si el usuario los mapeo manualmente, respetar su mapeo sin colisiones
+        val hasCustomAbc = (customKeyA != KEY_UNSET || customKeyB != KEY_UNSET || customKeyC != KEY_UNSET)
+        if (hasCustomAbc) {
+            if (keyCode == customKeyA) return PadBits.A
+            if (keyCode == customKeyB) return PadBits.B
+            if (keyCode == customKeyC) return PadBits.C
+            // Para cualquier boton de A/B/C aun no personalizado, usar su valor por defecto si no choca
+            if (customKeyA == KEY_UNSET && isDefaultA(keyCode)) return PadBits.A
+            if (customKeyB == KEY_UNSET && isDefaultB(keyCode)) return PadBits.B
+            if (customKeyC == KEY_UNSET && isDefaultC(keyCode)) return PadBits.C
+            return 0
+        }
+
+        if (isDefaultA(keyCode)) return PadBits.A
+        if (isDefaultB(keyCode)) return PadBits.B
+        if (isDefaultC(keyCode)) return PadBits.C
+        return 0
+    }
+
+    private fun isDefaultA(keyCode: Int): Boolean {
+        return if (hasSixButtonGamepad()) {
+            keyCode == KeyEvent.KEYCODE_BUTTON_A
+        } else {
+            keyCode == KeyEvent.KEYCODE_BUTTON_X || keyCode == KeyEvent.KEYCODE_BUTTON_Y
+        }
+    }
+
+    private fun isDefaultB(keyCode: Int): Boolean {
+        return if (hasSixButtonGamepad()) {
+            keyCode == KeyEvent.KEYCODE_BUTTON_B
+        } else {
+            keyCode == KeyEvent.KEYCODE_BUTTON_A
+        }
+    }
+
+    private fun isDefaultC(keyCode: Int): Boolean {
+        return if (hasSixButtonGamepad()) {
+            keyCode == KeyEvent.KEYCODE_BUTTON_C || keyCode == KeyEvent.KEYCODE_BUTTON_R1
+        } else {
+            keyCode == KeyEvent.KEYCODE_BUTTON_B ||
+                keyCode == KeyEvent.KEYCODE_BUTTON_C ||
+                keyCode == KeyEvent.KEYCODE_BUTTON_R1
+        }
+    }
+
+    private fun loadButtonBindings() {
+        val prefs = getSharedPreferences(PREFS_NAME, MODE_PRIVATE)
+        customKeyA = prefs.getInt(KEY_BIND_A, KEY_UNSET)
+        customKeyB = prefs.getInt(KEY_BIND_B, KEY_UNSET)
+        customKeyC = prefs.getInt(KEY_BIND_C, KEY_UNSET)
+        customKeyStart = prefs.getInt(KEY_BIND_START, KEY_UNSET)
+        customKeyMenu = prefs.getInt(KEY_BIND_MENU, KEY_UNSET)
+    }
+
+    private fun saveButtonBindings() {
+        getSharedPreferences(PREFS_NAME, MODE_PRIVATE)
+            .edit()
+            .putInt(KEY_BIND_A, customKeyA)
+            .putInt(KEY_BIND_B, customKeyB)
+            .putInt(KEY_BIND_C, customKeyC)
+            .putInt(KEY_BIND_START, customKeyStart)
+            .putInt(KEY_BIND_MENU, customKeyMenu)
+            .apply()
+    }
+
+    private fun keyLabel(code: Int, defaultLabel: String): String {
+        if (code == KEY_UNSET) {
+            return defaultLabel
+        }
+        return KeyEvent.keyCodeToString(code)
+            .removePrefix("KEYCODE_")
+            .replace("BUTTON_", "")
+    }
+
+    private fun openButtonRemapMenu() {
+        keyPadMask = 0
+        syncPadState()
+
+        val items = arrayOf(
+            "Configurar A → B → C paso a paso",
+            "Botón A: ${keyLabel(customKeyA, "Auto")}",
+            "Botón B: ${keyLabel(customKeyB, "Auto")}",
+            "Botón C: ${keyLabel(customKeyC, "Auto")}",
+            "Botón Start: ${keyLabel(customKeyStart, "START")}",
+            "Abrir/Cerrar Menú: ${keyLabel(customKeyMenu, "SELECT")}",
+            "Restablecer botones por defecto"
+        )
+
+        AlertDialog.Builder(this)
+            .setTitle("Mapear botones físicos")
+            .setItems(items) { _, which ->
+                when (which) {
+                    0 -> captureAbcWizard(0)
+                    1 -> captureSingleButton("Botón A (Mega Drive)") { code ->
+                        assignCustomKey(SLOT_A, code)
+                    }
+                    2 -> captureSingleButton("Botón B (Mega Drive)") { code ->
+                        assignCustomKey(SLOT_B, code)
+                    }
+                    3 -> captureSingleButton("Botón C (Mega Drive)") { code ->
+                        assignCustomKey(SLOT_C, code)
+                    }
+                    4 -> captureSingleButton("Botón Start") { code ->
+                        assignCustomKey(SLOT_START, code)
+                    }
+                    5 -> captureSingleButton("Abrir / Cerrar Menú") { code ->
+                        assignCustomKey(SLOT_MENU, code)
+                    }
+                    6 -> {
+                        customKeyA = KEY_UNSET
+                        customKeyB = KEY_UNSET
+                        customKeyC = KEY_UNSET
+                        customKeyStart = KEY_UNSET
+                        customKeyMenu = KEY_UNSET
+                        saveButtonBindings()
+                        Toast.makeText(this, "Botones restablecidos por defecto.", Toast.LENGTH_SHORT).show()
+                    }
+                }
+            }
+            .setNegativeButton("Cerrar", null)
+            .show()
+    }
+
+    private fun captureAbcWizard(step: Int) {
+        when (step) {
+            0 -> captureSingleButton("Paso 1/3: Pulsa el botón A") { code ->
+                assignCustomKey(SLOT_A, code, showToast = false)
+                captureAbcWizard(1)
+            }
+            1 -> captureSingleButton("Paso 2/3: Pulsa el botón B") { code ->
+                assignCustomKey(SLOT_B, code, showToast = false)
+                captureAbcWizard(2)
+            }
+            2 -> captureSingleButton("Paso 3/3: Pulsa el botón C") { code ->
+                assignCustomKey(SLOT_C, code, showToast = false)
+                Toast.makeText(this, "Botones A, B y C guardados.", Toast.LENGTH_SHORT).show()
+            }
+        }
+    }
+
+    private fun assignCustomKey(slot: Int, keyCode: Int, showToast: Boolean = true) {
+        if (customKeyA == keyCode) customKeyA = KEY_UNSET
+        if (customKeyB == keyCode) customKeyB = KEY_UNSET
+        if (customKeyC == keyCode) customKeyC = KEY_UNSET
+        if (customKeyStart == keyCode) customKeyStart = KEY_UNSET
+        if (customKeyMenu == keyCode) customKeyMenu = KEY_UNSET
+
+        when (slot) {
+            SLOT_A -> customKeyA = keyCode
+            SLOT_B -> customKeyB = keyCode
+            SLOT_C -> customKeyC = keyCode
+            SLOT_START -> customKeyStart = keyCode
+            SLOT_MENU -> customKeyMenu = keyCode
+        }
+        saveButtonBindings()
+        if (showToast) {
+            Toast.makeText(
+                this,
+                "Asignado: ${keyLabel(keyCode, "")}",
+                Toast.LENGTH_SHORT
+            ).show()
+        }
+    }
+
+    private fun captureSingleButton(title: String, onCaptured: (Int) -> Unit) {
+        val dialog = AlertDialog.Builder(this)
+            .setTitle(title)
+            .setMessage("Pulsa ahora el botón físico de tu consola.\n(Atrás para cancelar)")
+            .setNegativeButton("Cancelar", null)
+            .create()
+
+        dialog.setOnKeyListener { dlg, keyCode, event ->
+            if (event.action != KeyEvent.ACTION_DOWN || event.repeatCount != 0) {
+                return@setOnKeyListener false
+            }
+            if (keyCode == KeyEvent.KEYCODE_BACK) {
+                dlg.dismiss()
+                return@setOnKeyListener true
+            }
+            if (keyCode == KeyEvent.KEYCODE_VOLUME_UP ||
+                keyCode == KeyEvent.KEYCODE_VOLUME_DOWN ||
+                keyCode == KeyEvent.KEYCODE_POWER ||
+                keyCode == KeyEvent.KEYCODE_HOME ||
+                keyCode == KeyEvent.KEYCODE_DPAD_UP ||
+                keyCode == KeyEvent.KEYCODE_DPAD_DOWN ||
+                keyCode == KeyEvent.KEYCODE_DPAD_LEFT ||
+                keyCode == KeyEvent.KEYCODE_DPAD_RIGHT
+            ) {
+                return@setOnKeyListener false
+            }
+            dlg.dismiss()
+            onCaptured(keyCode)
+            true
+        }
+        dialog.show()
     }
 
     private fun syncPadState() {
@@ -505,16 +728,42 @@ class MainActivity : Activity() {
             viewportView.resetTiming()
             updateUiState()
             updateControlsVisibility()
-            Toast.makeText(this, "ROM cargada con audio y guardado SRAM.", Toast.LENGTH_SHORT).show()
+            setFullscreen(true)
+            Toast.makeText(this, "ROM cargada. Pulsa Select para abrir el menú.", Toast.LENGTH_SHORT).show()
         } catch (e: Exception) {
             Toast.makeText(this, "Error al abrir la ROM: ${e.message}", Toast.LENGTH_LONG).show()
         }
     }
 
+    private fun detectConsoleAspectMode(): AspectMode {
+        val (rawW, rawH) = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+            val bounds = windowManager.maximumWindowMetrics.bounds
+            bounds.width() to bounds.height()
+        } else {
+            val dm = DisplayMetrics()
+            @Suppress("DEPRECATION")
+            windowManager.defaultDisplay.getRealMetrics(dm)
+            dm.widthPixels to dm.heightPixels
+        }
+        val longSide = maxOf(rawW, rawH).toFloat()
+        val shortSide = minOf(rawW, rawH).coerceAtLeast(1).toFloat()
+        val screenRatio = longSide / shortSide
+
+        return when {
+            screenRatio <= 1.07f -> AspectMode.RATIO_1_1   // ej. Anbernic RG Rotate (720x720)
+            screenRatio <= 1.24f -> AspectMode.RATIO_8_7   // ej. Retroid Pocket Classic (1240x1080)
+            screenRatio <= 1.50f -> AspectMode.RATIO_4_3   // ej. consolas 4:3
+            else -> AspectMode.RATIO_16_9                  // ej. consolas y moviles panoramicos
+        }
+    }
+
     private fun loadSavedAspectMode(): AspectMode {
         val prefs = getSharedPreferences(PREFS_NAME, MODE_PRIVATE)
-        val savedId = prefs.getInt(KEY_ASPECT_MODE, AspectMode.RATIO_4_3.id)
-        return AspectMode.values().firstOrNull { it.id == savedId } ?: AspectMode.RATIO_4_3
+        val savedId = prefs.getInt(KEY_ASPECT_MODE_V2, KEY_UNSET)
+        if (savedId != KEY_UNSET) {
+            AspectMode.values().firstOrNull { it.id == savedId }?.let { return it }
+        }
+        return detectConsoleAspectMode()
     }
 
     private fun selectAspectMode(mode: AspectMode, persist: Boolean = true) {
@@ -522,7 +771,7 @@ class MainActivity : Activity() {
         if (persist) {
             getSharedPreferences(PREFS_NAME, MODE_PRIVATE)
                 .edit()
-                .putInt(KEY_ASPECT_MODE, mode.id)
+                .putInt(KEY_ASPECT_MODE_V2, mode.id)
                 .apply()
         }
         lastReportedFrameW = viewportView.withEngineLock {
@@ -538,11 +787,12 @@ class MainActivity : Activity() {
         isFullscreen = enabled
         headerLayout.visibility = if (enabled) View.GONE else View.VISIBLE
         controlsBar.visibility = if (enabled) View.GONE else View.VISIBLE
-        exitFullscreenButton.visibility = if (enabled) View.VISIBLE else View.GONE
 
         rootLayout.fitsSystemWindows = !enabled
         if (enabled) {
             rootLayout.setPadding(0, 0, 0, 0)
+        } else {
+            updateUiState()
         }
         applySystemBarsVisibility(enabled)
         rootLayout.requestApplyInsets()
@@ -592,6 +842,7 @@ class MainActivity : Activity() {
         statusText.text = summary
         loadRomButton.text = if (loaded) "ROM" else "Elegir ROM"
         resetButton.visibility = if (loaded) View.VISIBLE else View.GONE
+        remapButton.visibility = if (loaded) View.VISIBLE else View.GONE
         toggleControlsButton.visibility = if (loaded) View.VISIBLE else View.GONE
         muteButton.visibility = if (loaded) View.VISIBLE else View.GONE
     }
@@ -599,7 +850,7 @@ class MainActivity : Activity() {
     private fun updateControlsVisibility() {
         val visible = viewportView.withEngineLock { engine.isRomLoaded() } && showTouchControls
         touchControlsView.visibility = if (visible) View.VISIBLE else View.GONE
-        toggleControlsButton.text = if (showTouchControls) "Ocultar" else "Mandos"
+        toggleControlsButton.text = if (showTouchControls) "Ocultar" else "Táctil"
     }
 
     private fun updateMuteButton() {
@@ -632,9 +883,9 @@ class MainActivity : Activity() {
             isAllCaps = false
             minWidth = 0
             minimumWidth = 0
-            setTextSize(TypedValue.COMPLEX_UNIT_SP, 11f)
+            setTextSize(TypedValue.COMPLEX_UNIT_SP, 10.5f)
             setTypeface(typeface, Typeface.BOLD)
-            setPadding(dp(7), 0, dp(7), 0)
+            setPadding(dp(6), 0, dp(6), 0)
             setTextColor(Color.parseColor(fgHex))
             background = GradientDrawable().apply {
                 cornerRadius = dp(8).toFloat()
@@ -647,9 +898,9 @@ class MainActivity : Activity() {
     private fun headerBtnParams(): LinearLayout.LayoutParams {
         return LinearLayout.LayoutParams(
             LinearLayout.LayoutParams.WRAP_CONTENT,
-            dp(32)
+            dp(30)
         ).apply {
-            marginStart = dp(4)
+            marginStart = dp(3)
         }
     }
 
@@ -664,6 +915,18 @@ class MainActivity : Activity() {
     companion object {
         private const val REQUEST_PICK_ROM = 1001
         private const val PREFS_NAME = "soleil_prefs"
-        private const val KEY_ASPECT_MODE = "aspect_mode"
+        private const val KEY_ASPECT_MODE_V2 = "aspect_mode_v2"
+        private const val KEY_BIND_A = "bind_a"
+        private const val KEY_BIND_B = "bind_b"
+        private const val KEY_BIND_C = "bind_c"
+        private const val KEY_BIND_START = "bind_start"
+        private const val KEY_BIND_MENU = "bind_menu"
+        private const val KEY_UNSET = -1
+
+        private const val SLOT_A = 0
+        private const val SLOT_B = 1
+        private const val SLOT_C = 2
+        private const val SLOT_START = 3
+        private const val SLOT_MENU = 4
     }
 }

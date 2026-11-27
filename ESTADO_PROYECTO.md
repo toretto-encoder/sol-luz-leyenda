@@ -1,6 +1,6 @@
 # Estado del Proyecto — Soleil Recomp (Android)
 
-> Última actualización: **Fase 4M** lista y subida a GitHub para compilación de APK (`soleil-recomp-fase4m-debug.apk`) y pruebas en Android.
+> Última actualización: **Fase 4N** lista y subida a GitHub para compilación de APK (`soleil-recomp-fase4n-debug.apk`) y pruebas en Android.
 
 ## 1. ROM local analizada (NO está en GitHub)
 - Archivo local: `rom_local/Soleil (Spain).md` (siempre bloqueada en `.gitignore`).
@@ -55,14 +55,21 @@
   3. **Hilo dedicado de emulación y sincronización de audio estable para Retroid Pocket Classic y Android 14 (`ViewportView.kt`, `AudioOutput.kt`, `MainActivity.kt`):**
      - Emulación sacada del hilo de interfaz (`Choreographer`) a un hilo dedicado de alta prioridad (`SoleilEmuThread`, `THREAD_PRIORITY_URGENT_DISPLAY`) con doble búfer de `Bitmap`, caché del rectángulo de escalado (0 asignaciones por frame) y mandos atómicos sin bloqueos.
      - `AudioTrack` con colchón inicial de ~50 ms, modo `PERFORMANCE_MODE_LOW_LATENCY` (con fallback seguro) y ajuste suave de ritmo acoplado al nivel real del búfer de audio.
-- **Fase 4M (pendiente de prueba en Android):**
-  1. **Eliminación definitiva de la pantalla roja de checksum al cambiar de relación de aspecto en el arranque (`rom.cpp`):**
-     - Al pulsar `8:7`, `1:1` o `16:9` durante los primeros 2,5 s de arranque (mientras el 68000 ejecutaba su autocomprobación de checksum `0x000328–0x000352`), el parche en caliente actualizaba `$018E` cuando el bucle ya había sumado las direcciones anteriores, disparando la pantalla roja fija (`0x000476`).
-     - Ahora `RomImage::applySoleilRuntimePatches` neutraliza el salto de fallo de checksum (`0x000350`) y omite el bucle redundante (`0x000328 -> 0x000354`), ya que `RomImage::loadFromBytes` valida el checksum oficial al cargar la ROM; además acelera el arranque en ~2,5 segundos.
-  2. **Memoria de última relación de aspecto seleccionada (`MainActivity.kt`):**
-     - Se guarda en `SharedPreferences` la última proporción elegida (`4:3`, `16:9`, `8:7` o `1:1`) para que cada consola arranque directamente en su formato habitual (`8:7` en Retroid Pocket Classic, `1:1` en Anbernic RG Rotate).
-  3. **Cabecera y APK etiquetadas con Fase 4M (`MainActivity.kt`, `android-apk.yml`, `build.gradle.kts`):**
-     - Título visible `Soleil Recomp 4M` y artefacto `soleil-recomp-fase4m-debug.apk` (`versionCode = 16`, `versionName = "0.5.13-fase4m"`).
+- **Fase 4M (commit `2eb92c2`, probada en Android):**
+  - Eliminada definitivamente la pantalla roja de checksum al cambiar relación de aspecto durante el arranque y arranque ~2,5 s más rápido (OK).
+  - Detectado que el glitch de las 6 barras en la casa inicial persiste pese a omitir Plane B con `$FFA524=1`, indicando origen en otra capa/sonda pendiente de lectura en vivo.
+- **Fase 4N (pendiente de prueba en Android):**
+  1. **Interfaz limpia sin botón flotante `Menú` (`MainActivity.kt`):**
+     - Eliminado el botón flotante `Menú` de la esquina superior derecha; el menú se abre/cierra pulsando **`Select`** (y también con la tecla `Atrás` como respaldo táctil).
+  2. **Detección automática de resolución de la consola y arranque directo en Pantalla Completa (`MainActivity.kt`):**
+     - Detecta automáticamente la proporción real de pantalla del dispositivo (`1:1` en Anbernic RG Rotate `720×720`, `8:7` en Retroid Pocket Classic `1240×1080`, `4:3` en consolas clásicas y `16:9` en pantallas panorámicas) y arranca directamente en modo **Full** sin controles táctiles si hay mando físico conectado.
+  3. **Soporte de mandos de 6 botones (Retroid Pocket Classic) y remapeador integrado (`MainActivity.kt`):**
+     - Detección automática de mandos con `KEYCODE_BUTTON_C` (`A/B/C` nativos + `R1` para `C`) y botón **`Botones`** dentro del menú (`Select` → `Botones`) con asistente guiado **`A → B → C`** y remapeo individual de `A`, `B`, `C`, `Start` y `Menú` guardado por consola en `SharedPreferences`.
+  4. **Máscara de 9 bits de sprites progresivos + sonda de diagnóstico en menú (`vdp.h`, `vdp.cpp`, `engine.cpp`):**
+     - Aplicada la máscara oficial de 9 bits en coordenada Y de sprites en modo progresivo (`0x01FF`).
+     - Añadida una línea compacta `Diag ...` visible solo al pulsar `Select` (invisible jugando) que inspecciona `(80, 10)` en tiempo real (`M`, `PB`, `Room`, `A524`, `Plane A`, `Plane B`, `WRAM`, `Sprites`, `Window`) para localizar el origen exacto de las 6 barras en la casa inicial al instante.
+  5. **Cabecera y APK etiquetadas con Fase 4N (`MainActivity.kt`, `android-apk.yml`, `build.gradle.kts`):**
+     - Título visible `Soleil 4N` y artefacto `soleil-recomp-fase4n-debug.apk` (`versionCode = 17`, `versionName = "0.5.14-fase4n"`).
 
 ## 3. Notas técnicas
 - En este PC Windows no hay Java/C++/CMake locales; toda la compilación de APK ocurre en **GitHub Actions** (`ubuntu-latest`).

@@ -5,6 +5,7 @@
 #include "soleil/rom.h"
 
 #include <algorithm>
+#include <cstdio>
 #include <cstdlib>
 #include <cstring>
 
@@ -1689,7 +1690,10 @@ void Vdp::renderScanline(int mdY, uint8_t* rgbaOut, int outW, int outH) const {
         const uint16_t word2 = readVramWord(static_cast<uint16_t>(base + 4U));
         const uint16_t word3 = readVramWord(static_cast<uint16_t>(base + 6U));
 
-        const int sprY = static_cast<int>(word0 & 0x03FFU) - 128;
+        const bool interlace2 = (regs_[12] & 0x06U) == 0x06U;
+        const int sprY = interlace2
+                             ? (static_cast<int>(word0 & 0x03FFU) - 256)
+                             : (static_cast<int>(word0 & 0x01FFU) - 128);
         const int sizeH = static_cast<int>((word1 >> 10) & 0x03U) + 1;
         const int sizeV = static_cast<int>((word1 >> 8) & 0x03U) + 1;
         const uint8_t nextLink = static_cast<uint8_t>(word1 & 0x7FU);
@@ -1830,6 +1834,93 @@ void Vdp::renderScanline(int mdY, uint8_t* rgbaOut, int outW, int outH) const {
         const uint32_t rgba = cramRgba_[shLevel][colBuf[dstX] & 0x3FU];
         std::memcpy(rowOut + dstX * 4, &rgba, 4U);
     }
+}
+
+std::string Vdp::debugProbeLine() const {
+    if (workRam_ == nullptr) {
+        return {};
+    }
+    const bool h40 = isH40();
+    const int planeWTiles = ((regs_[16] & 0x03U) == 0x03U) ? 128 : (((regs_[16] & 0x03U) == 0x01U) ? 64 : 32);
+    const int planeHTiles = (((regs_[16] >> 4) & 0x03U) == 0x03U) ? 128 : ((((regs_[16] >> 4) & 0x03U) == 0x01U) ? 64 : 32);
+    const uint32_t planeWMask = static_cast<uint32_t>(planeWTiles * 8 - 1);
+    const uint32_t planeHMask = static_cast<uint32_t>(planeHTiles * 8 - 1);
+    const uint16_t planeABase = static_cast<uint16_t>((regs_[2] & 0x38U) << 10);
+    const uint16_t planeBBase = static_cast<uint16_t>((regs_[4] & 0x07U) << 13);
+    const uint16_t hScrollBase = static_cast<uint16_t>((regs_[13] & 0x3FU) << 10);
+
+    constexpr int kProbeX = 80;
+    constexpr int kProbeY = 10;
+    uint16_t hOff = 0;
+    switch (regs_[11] & 0x03U) {
+        case 0x01: hOff = static_cast<uint16_t>((kProbeY & 7) * 4); break;
+        case 0x02: hOff = static_cast<uint16_t>((kProbeY & ~7) * 4); break;
+        case 0x03: hOff = static_cast<uint16_t>(kProbeY * 4); break;
+        default: break;
+    }
+    const int hScrollA = static_cast<int>(readVramWord(static_cast<uint16_t>(hScrollBase + hOff)) & 0x03FFU);
+    const int hScrollB = static_cast<int>(readVramWord(static_cast<uint16_t>(hScrollBase + hOff + 2U)) & 0x03FFU);
+    const int vScrollA = static_cast<int>(vsram_[0] & 0x03FFU);
+    const int vScrollB = static_cast<int>(vsram_[1] & 0x03FFU);
+
+    const int wxA = static_cast<int>(static_cast<uint32_t>(kProbeX - hScrollA) & planeWMask);
+    const int wyA = static_cast<int>(static_cast<uint32_t>(kProbeY + vScrollA) & planeHMask);
+    const int wxB = static_cast<int>(static_cast<uint32_t>(kProbeX - hScrollB) & planeWMask);
+    const int wyB = static_cast<int>(static_cast<uint32_t>(kProbeY + vScrollB) & planeHMask);
+
+    const uint16_t entA = readVramWord(static_cast<uint16_t>(planeABase + ((wyA >> 3) * planeWTiles + (wxA >> 3)) * 2));
+    const uint16_t entB = readVramWord(static_cast<uint16_t>(planeBBase + ((wyB >> 3) * planeWTiles + (wxB >> 3)) * 2));
+    uint16_t entW = 0;
+    if (mapCtx_.active) {
+        entW = sampleSoleilMapTile(mapCtx_.baseCamX + kProbeX, mapCtx_.baseCamY + kProbeY,
+                                   mapCtx_.mapWidthPx, mapCtx_.mapHeightPx,
+                                   mapCtx_.rowStrideBytes, mapCtx_.metatileMask);
+    }
+
+    int sprHit = 0;
+    uint16_t sprTile = 0;
+    const uint16_t satBase = h40 ? static_cast<uint16_t>((regs_[5] & 0x7EU) << 9)
+                                 : static_cast<uint16_t>((regs_[5] & 0x7FU) << 9);
+    const int maxSprites = h40 ? 80 : 64;
+    uint8_t idx = 0;
+    for (int i = 0; i < maxSprites; ++i) {
+        const uint16_t base = static_cast<uint16_t>(satBase + idx * 8U);
+        const uint16_t w0 = readVramWord(base);
+        const uint16_t w1 = readVramWord(static_cast<uint16_t>(base + 2U));
+        const uint16_t w2 = readVramWord(static_cast<uint16_t>(base + 4U));
+        const uint16_t w3 = readVramWord(static_cast<uint16_t>(base + 6U));
+        const int sy = static_cast<int>(w0 & 0x01FFU) - 128;
+        const int sx = static_cast<int>(w3 & 0x03FFU) - 128;
+        const int sw = (static_cast<int>((w1 >> 10) & 0x03U) + 1) * 8;
+        const int sh = (static_cast<int>((w1 >> 8) & 0x03U) + 1) * 8;
+        if (kProbeY >= sy && kProbeY < sy + sh && kProbeX >= sx && kProbeX < sx + sw) {
+            ++sprHit;
+            if (sprHit == 1) {
+                sprTile = w2;
+            }
+        }
+        const uint8_t next = static_cast<uint8_t>(w1 & 0x7FU);
+        if (next == 0 || next >= maxSprites) {
+            break;
+        }
+        idx = next;
+    }
+
+    char buf[128];
+    std::snprintf(buf, sizeof(buf),
+                  "Diag M%d PB%d R%02X A524=%04X A=%04X B=%04X W=%04X Sp=%d(%04X) Win=%02X/%02X",
+                  mapCtx_.active ? 1 : 0,
+                  mapCtx_.planeBDisabled ? 1 : 0,
+                  static_cast<unsigned>(readWramWord(0xFE76U) & 0xFFU),
+                  static_cast<unsigned>(readWramWord(0xA524U)),
+                  static_cast<unsigned>(entA),
+                  static_cast<unsigned>(entB),
+                  static_cast<unsigned>(entW),
+                  sprHit,
+                  static_cast<unsigned>(sprTile),
+                  static_cast<unsigned>(regs_[17]),
+                  static_cast<unsigned>(regs_[18]));
+    return std::string(buf);
 }
 
 } // namespace soleil
