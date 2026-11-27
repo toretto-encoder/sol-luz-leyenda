@@ -32,8 +32,10 @@ void Vdp::reset() {
     vsram_.fill(0);
     regs_.fill(0);
     mapCtx_ = {};
-    pauseWallActive_ = false;
-    pauseWallTiles_.fill(0);
+    menuWallMode_ = MenuWallMode::None;
+    menuWallTiles_.fill(0);
+    menuWallScrollX_ = 0;
+    menuWallScrollY_ = 0;
     borderRgb_ = {0, 0, 0};
 
     regs_[15] = 0x02; // Auto-incremento por defecto
@@ -601,22 +603,90 @@ void Vdp::detectPauseMenuWall(uint16_t windowBase, int windowWTiles) {
             }
         }
         if (allTextured) {
-            pauseWallActive_ = true;
-            pauseWallTiles_ = pattern;
+            menuWallMode_ = MenuWallMode::PauseBricks;
+            menuWallTiles_ = pattern;
+            menuWallScrollX_ = 0;
+            menuWallScrollY_ = 0;
             return;
         }
     }
 }
 
-void Vdp::renderPauseWallPixel(int mdX, int mdY, uint8_t& outR, uint8_t& outG, uint8_t& outB) const {
-    const int tileX = (mdX >= 0) ? (mdX >> 3) : -((-mdX + 7) >> 3);
-    const int tileY = (mdY >= 0) ? (mdY >> 3) : -((-mdY + 7) >> 3);
-    const int fineX = mdX - tileX * 8;
-    const int fineY = mdY - tileY * 8;
+void Vdp::detectFileSelectWall(uint16_t planeBBase, int planeWTiles, int planeHTiles, int hScrollB, int vScrollB) {
+    // Detectar pantalla de elegir partida / introducir nombre:
+    // Plane B dibuja una cuadricula uniforme de bloques biselados 2x2 (16x16 px) en el centro
+    // (6x6 tiles = 3x3 bloques) mientras el texto va en Plane A.
+    if ((regs_[11] & 0x07U) != 0U) {
+        return; // Solo en scroll de pantalla completa (evita efectos de ondas de la intro)
+    }
+    const int tileWMask = planeWTiles - 1;
+    const int tileHMask = planeHTiles - 1;
+    const int baseCol = (((96 - hScrollB) >> 3) & tileWMask);
+    const int baseRow = (((64 + vScrollB) >> 3) & tileHMask);
 
-    // Aparejo a soga (ladrillos alternados cada fila) usando los propios tiles del menu
-    const int patIdx = (tileX + ((tileY & 1) * 2)) & 3;
-    const uint16_t entry = pauseWallTiles_[static_cast<size_t>(patIdx)];
+    std::array<uint16_t, 4> pattern{};
+    for (int dr = 0; dr < 2; ++dr) {
+        for (int dc = 0; dc < 2; ++dc) {
+            const int r = (baseRow + dr) & tileHMask;
+            const int c = (baseCol + dc) & tileWMask;
+            const uint16_t entry = readVramWord(static_cast<uint16_t>(
+                planeBBase + (r * planeWTiles + c) * 2));
+            pattern[static_cast<size_t>((r & 1) * 2 + (c & 1))] = entry;
+        }
+    }
+
+    for (int dr = 0; dr < 6; ++dr) {
+        for (int dc = 0; dc < 6; ++dc) {
+            const int r = (baseRow + dr) & tileHMask;
+            const int c = (baseCol + dc) & tileWMask;
+            const uint16_t entry = readVramWord(static_cast<uint16_t>(
+                planeBBase + (r * planeWTiles + c) * 2));
+            if (entry != pattern[static_cast<size_t>((r & 1) * 2 + (c & 1))]) {
+                return;
+            }
+        }
+    }
+
+    // Verificar textura real (>= 2 colores distintos) para no activarlo en fondos lisos/vacios
+    bool hasTexture = false;
+    uint8_t firstColor = 0xFFU;
+    for (int i = 0; i < 4 && !hasTexture; ++i) {
+        const uint16_t tileIdx = pattern[static_cast<size_t>(i)] & 0x07FFU;
+        for (int py = 0; py < 8 && !hasTexture; ++py) {
+            for (int px = 0; px < 8; px += 2) {
+                const uint8_t packed = vram_[static_cast<uint16_t>(tileIdx * 32U + py * 4U + (px >> 1))];
+                const uint8_t c0 = static_cast<uint8_t>(packed >> 4);
+                const uint8_t c1 = static_cast<uint8_t>(packed & 0x0FU);
+                if (firstColor == 0xFFU) {
+                    firstColor = c0;
+                }
+                if (c0 != firstColor || c1 != firstColor) {
+                    hasTexture = true;
+                    break;
+                }
+            }
+        }
+    }
+    if (hasTexture) {
+        menuWallMode_ = MenuWallMode::FileSelectGrid;
+        menuWallTiles_ = pattern;
+        menuWallScrollX_ = hScrollB;
+        menuWallScrollY_ = vScrollB;
+    }
+}
+
+void Vdp::renderMenuWallPixel(int mdX, int mdY, uint8_t& outR, uint8_t& outG, uint8_t& outB) const {
+    const int worldX = (menuWallMode_ == MenuWallMode::FileSelectGrid) ? (mdX - menuWallScrollX_) : mdX;
+    const int worldY = (menuWallMode_ == MenuWallMode::FileSelectGrid) ? (mdY + menuWallScrollY_) : mdY;
+    const int tileX = (worldX >= 0) ? (worldX >> 3) : -((-worldX + 7) >> 3);
+    const int tileY = (worldY >= 0) ? (worldY >> 3) : -((-worldY + 7) >> 3);
+    const int fineX = worldX - tileX * 8;
+    const int fineY = worldY - tileY * 8;
+
+    const int patIdx = (menuWallMode_ == MenuWallMode::FileSelectGrid)
+                           ? (((tileY & 1) * 2) + (tileX & 1))
+                           : ((tileX + ((tileY & 1) * 2)) & 3);
+    const uint16_t entry = menuWallTiles_[static_cast<size_t>(patIdx)];
     const uint8_t pal = static_cast<uint8_t>((entry >> 13) & 0x03U);
     const bool vFlip = (entry & 0x1000U) != 0U;
     const bool hFlip = (entry & 0x0800U) != 0U;
@@ -632,7 +702,7 @@ void Vdp::renderPauseWallPixel(int mdX, int mdY, uint8_t& outR, uint8_t& outG, u
                                            : static_cast<uint8_t>(regs_[7] & 0x3FU);
     decodeMdColor(cram_[fullColor & 0x3FU], outR, outG, outB);
 
-    // Sombreado sutil (~78%) para que el marco de madera/hiedra del menu destaque en primer plano
+    // Sombreado sutil (~78%) para que el marco original del menu destaque en primer plano
     outR = static_cast<uint8_t>((static_cast<int>(outR) * 200) >> 8);
     outG = static_cast<uint8_t>((static_cast<int>(outG) * 200) >> 8);
     outB = static_cast<uint8_t>((static_cast<int>(outB) * 200) >> 8);
@@ -641,7 +711,9 @@ void Vdp::renderPauseWallPixel(int mdX, int mdY, uint8_t& outR, uint8_t& outG, u
 void Vdp::prepareFrameMapContext() {
     const SoleilMapContext prevCtx = mapCtx_;
     mapCtx_ = {};
-    pauseWallActive_ = false;
+    menuWallMode_ = MenuWallMode::None;
+    menuWallScrollX_ = 0;
+    menuWallScrollY_ = 0;
     borderRgb_ = {0, 0, 0};
     if (workRam_ == nullptr || (regs_[1] & 0x40U) == 0U) {
         return;
@@ -667,7 +739,7 @@ void Vdp::prepareFrameMapContext() {
     if (fullScreenWindow) {
         const uint16_t windowBase = static_cast<uint16_t>((regs_[3] & 0x3CU) << 10);
         detectPauseMenuWall(windowBase, 64);
-        if (!pauseWallActive_) {
+        if (menuWallMode_ == MenuWallMode::None) {
             detectUniformBorderColor();
         }
         return;
@@ -741,7 +813,11 @@ void Vdp::prepareFrameMapContext() {
         }
     }
 
-    detectUniformBorderColor();
+    // 3) Pantalla de elegir partida / introducir nombre (cuadricula granate 2x2 en Plane B)
+    detectFileSelectWall(planeBBase, planeWTiles, planeHTiles, hScrollB, vScrollB);
+    if (menuWallMode_ == MenuWallMode::None) {
+        detectUniformBorderColor();
+    }
 }
 
 void Vdp::writeVramWord(uint16_t addr, uint16_t value) {
@@ -1037,13 +1113,13 @@ void Vdp::renderScanline(int mdY, uint8_t* rgbaOut, int outW, int outH) const {
     uint8_t* rowOut = rgbaOut + static_cast<size_t>(dstY) * static_cast<size_t>(outW) * 4U;
 
     // En menus, inventario, guardar, logos o pantallas estaticas (!mapCtx_.active):
-    // nunca dibujar basura de VRAM fuera del area 4:3; usar muro de ladrillos en el menu
-    // de pausa o el color de fondo uniforme (ej. destello de titulo o negro limpio).
+    // nunca dibujar basura de VRAM fuera del area 4:3; usar muro de tiles en pausa/selector
+    // de partida o el color de fondo uniforme (ej. destello de titulo o negro limpio).
     if (maskMenusTo43 && !inActiveY) {
-        if (pauseWallActive_) {
+        if (menuWallMode_ != MenuWallMode::None) {
             for (int dstX = 0; dstX < renderW; ++dstX) {
                 uint8_t r = 0, g = 0, b = 0;
-                renderPauseWallPixel(dstX - offsetX, mdY, r, g, b);
+                renderMenuWallPixel(dstX - offsetX, mdY, r, g, b);
                 rowOut[dstX * 4 + 0] = r;
                 rowOut[dstX * 4 + 1] = g;
                 rowOut[dstX * 4 + 2] = b;
@@ -1488,9 +1564,9 @@ void Vdp::renderScanline(int mdY, uint8_t* rgbaOut, int outW, int outH) const {
     for (int dstX = 0; dstX < renderW; ++dstX) {
         const int mdX = dstX - offsetX;
         if (maskMenusTo43 && (mdX < 0 || mdX >= activeW)) {
-            if (pauseWallActive_) {
+            if (menuWallMode_ != MenuWallMode::None) {
                 uint8_t r = 0, g = 0, b = 0;
-                renderPauseWallPixel(mdX, mdY, r, g, b);
+                renderMenuWallPixel(mdX, mdY, r, g, b);
                 rowOut[dstX * 4 + 0] = r;
                 rowOut[dstX * 4 + 1] = g;
                 rowOut[dstX * 4 + 2] = b;

@@ -44,6 +44,13 @@ class TouchControlsView(
     private val startRect = RectF()
     private var currentMask = 0
 
+    fun clearTouchState() {
+        if (currentMask != 0) {
+            currentMask = 0
+            invalidate()
+        }
+    }
+
     override fun onSizeChanged(w: Int, h: Int, oldw: Int, oldh: Int) {
         super.onSizeChanged(w, h, oldw, oldh)
         val unit = min(w, h).toFloat()

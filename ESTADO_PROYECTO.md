@@ -1,6 +1,6 @@
 # Estado del Proyecto — Soleil Recomp (Android)
 
-> Última actualización: **Fase 4G** lista y subida a GitHub para compilación de APK (`soleil-recomp-fase4g-debug.apk`) y pruebas en Android.
+> Última actualización: **Fase 4H** lista y subida a GitHub para compilación de APK (`soleil-recomp-fase4h-debug.apk`) y pruebas en Android.
 
 ## 1. ROM local analizada (NO está en GitHub)
 - Archivo local: `rom_local/Soleil (Spain).md` (siempre bloqueada en `.gitignore`).
@@ -30,15 +30,17 @@
   - Mapa exterior / general perfecto sin parpadeos, sin franjas amarillas y sin caminos clonados (OK).
   - Pantalla de título sin letras reflejadas ni rayas blancas verticales (OK).
   - Nombre y versión de APK sincronizados con la fase (OK).
-- **Fase 4G (pendiente de prueba en Android):**
-  1. **Destello de inicio, logo SEGA y fundidos a pantalla completa (`vdp.cpp`, `vdp.h`):**
-     - `detectUniformBorderColor()` muestrea 6 puntos de borde del área activa (`H32` y `H40`); cuando comparten un color uniforme (destello gris/blanco del título, logo SEGA, fundidos), extiende ese color exacto a toda la pantalla en `16:9`, `8:7` y `1:1` sin clonar ni estirar texto.
-  2. **Menú de pausa / inventario / guardar adaptado a pantalla completa con tiles reales (`vdp.cpp`, `vdp.h`):**
-     - `detectPauseMenuWall()` detecta automáticamente las filas separadoras de ladrillos del menú en la capa `Window` y `renderPauseWallPixel()` rellena los márgenes exteriores (`16:9`, `8:7` y `1:1`) con un muro de ladrillos a soga usando los propios tiles del juego (sombreado suave ~78%), manteniendo el menú `320×224` intacto y sin deformar.
-  3. **Ocultado automático de controles táctiles al usar mando físico (`MainActivity.kt`):**
-     - Al pulsar cualquier botón o mover el stick/cruceta de un mando físico o teclado, los controles táctiles se ocultan automáticamente (y pueden volver a mostrarse en cualquier momento con el botón `Mandos`).
-  4. **Cabecera y APK etiquetadas con Fase 4G (`MainActivity.kt`, `android-apk.yml`, `build.gradle.kts`):**
-     - Título visible `Soleil Recomp 4G` en la barra superior y artefacto `soleil-recomp-fase4g-debug.apk` (`versionCode = 10`, `versionName = "0.5.7-fase4g"`).
+- **Fase 4G (commit `81408f2`, probada en Android):**
+  - Destello de inicio, logo SEGA y fundidos a pantalla completa (OK).
+  - Menú de pausa / inventario / guardar con muro de ladrillos a pantalla completa sin deformación (OK).
+  - Ocultado automático de controles táctiles al pulsar mando físico (OK).
+- **Fase 4H (pendiente de prueba en Android):**
+  1. **Pantalla de elegir partida / introducir nombre a pantalla completa con tiles reales (`vdp.cpp`, `vdp.h`):**
+     - `detectFileSelectWall()` detecta la cuadrícula granate `2×2` (`16×16` px) de Plane B en la pantalla de selector de partida (y creación de nombre) y extiende sus propios tiles biselados por los márgenes exteriores en `16:9`, `8:7` y `1:1` (con el mismo sombreado sutil ~78% para destacar el marco dorado), manteniendo el menú `320×224` intacto y alineado al píxel.
+  2. **Reaparición automática de controles táctiles al tocar la pantalla (`MainActivity.kt`, `TouchControlsView.kt`):**
+     - Al tocar la pantalla de juego (`viewportView`) mientras los controles táctiles están ocultos, vuelven a aparecer automáticamente (sin interferir con el botón `Menú` ni la barra superior), y se vuelven a ocultar en cuanto se toca de nuevo el mando físico.
+  3. **Cabecera y APK etiquetadas con Fase 4H (`MainActivity.kt`, `android-apk.yml`, `build.gradle.kts`):**
+     - Título visible `Soleil Recomp 4H` y artefacto `soleil-recomp-fase4h-debug.apk` (`versionCode = 11`, `versionName = "0.5.8-fase4h"`).
 
 ## 3. Notas técnicas
 - En este PC Windows no hay Java/C++/CMake locales; toda la compilación de APK ocurre en **GitHub Actions** (`ubuntu-latest`).

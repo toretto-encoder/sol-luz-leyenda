@@ -70,6 +70,18 @@ class MainActivity : Activity() {
                 saveSramIfDirty()
             }
         }
+        viewportView.setOnTouchListener { _, event ->
+            if (event.actionMasked == MotionEvent.ACTION_DOWN &&
+                engine.isRomLoaded() &&
+                !showTouchControls
+            ) {
+                showTouchControls = true
+                updateControlsVisibility()
+                true
+            } else {
+                false
+            }
+        }
         touchControlsView = TouchControlsView(this) { mask ->
             touchPadMask = mask
             syncPadState()
@@ -94,7 +106,7 @@ class MainActivity : Activity() {
         }
 
         val titleView = TextView(this).apply {
-            text = "Soleil Recomp 4G"
+            text = "Soleil Recomp 4H"
             maxLines = 1
             ellipsize = TextUtils.TruncateAt.END
             setTextColor(Color.parseColor("#F8FAFC"))
@@ -364,6 +376,7 @@ class MainActivity : Activity() {
         if (showTouchControls) {
             showTouchControls = false
             touchPadMask = 0
+            touchControlsView.clearTouchState()
             updateControlsVisibility()
         }
     }
