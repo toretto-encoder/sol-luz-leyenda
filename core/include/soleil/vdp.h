@@ -2,7 +2,6 @@
 
 #include <array>
 #include <cstdint>
-#include <string>
 
 namespace soleil {
 
@@ -33,7 +32,6 @@ public:
     bool isSoleilWorldMap() const;
     int soleilMapWidthPx() const;
     int soleilMapHeightPx() const;
-    std::string debugProbeLine() const;
 
     void clearFramebuffer(uint8_t* rgbaOut, int outW, int outH) const;
     void onFrameStart(uint8_t* rgbaOut, int outW, int outH);

@@ -125,14 +125,7 @@ std::string Engine::getStatusSummary() const {
                                 std::to_string(frameConfig_.internalHeight) +
                                 (rom_.isLoaded() && !vdp_.isH40() ? " H32" : "") + ")";
     if (rom_.isLoaded()) {
-        std::string line = rom_.summaryLine() + " | 60Hz | " + resPart;
-        if (rom_.header().isSoleil) {
-            const std::string diag = vdp_.debugProbeLine();
-            if (!diag.empty()) {
-                line += "\n" + diag;
-            }
-        }
-        return line;
+        return rom_.summaryLine() + " | 60Hz | " + resPart;
     }
     return "Sin ROM cargada | Aspecto: " + resPart + " | Pulsa 'Elegir ROM'";
 }

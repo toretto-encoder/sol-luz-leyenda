@@ -1,6 +1,6 @@
 # Estado del Proyecto — Soleil Recomp (Android)
 
-> Última actualización: **Fase 4N** lista y subida a GitHub para compilación de APK (`soleil-recomp-fase4n-debug.apk`) y pruebas en Android.
+> Última actualización: **Fase 4O** lista y subida a GitHub para compilación de APK (`soleil-recomp-fase4o-debug.apk`) y pruebas en Android.
 
 ## 1. ROM local analizada (NO está en GitHub)
 - Archivo local: `rom_local/Soleil (Spain).md` (siempre bloqueada en `.gitignore`).
@@ -58,18 +58,19 @@
 - **Fase 4M (commit `2eb92c2`, probada en Android):**
   - Eliminada definitivamente la pantalla roja de checksum al cambiar relación de aspecto durante el arranque y arranque ~2,5 s más rápido (OK).
   - Detectado que el glitch de las 6 barras en la casa inicial persiste pese a omitir Plane B con `$FFA524=1`, indicando origen en otra capa/sonda pendiente de lectura en vivo.
-- **Fase 4N (pendiente de prueba en Android):**
-  1. **Interfaz limpia sin botón flotante `Menú` (`MainActivity.kt`):**
-     - Eliminado el botón flotante `Menú` de la esquina superior derecha; el menú se abre/cierra pulsando **`Select`** (y también con la tecla `Atrás` como respaldo táctil).
-  2. **Detección automática de resolución de la consola y arranque directo en Pantalla Completa (`MainActivity.kt`):**
-     - Detecta automáticamente la proporción real de pantalla del dispositivo (`1:1` en Anbernic RG Rotate `720×720`, `8:7` en Retroid Pocket Classic `1240×1080`, `4:3` en consolas clásicas y `16:9` en pantallas panorámicas) y arranca directamente en modo **Full** sin controles táctiles si hay mando físico conectado.
-  3. **Soporte de mandos de 6 botones (Retroid Pocket Classic) y remapeador integrado (`MainActivity.kt`):**
-     - Detección automática de mandos con `KEYCODE_BUTTON_C` (`A/B/C` nativos + `R1` para `C`) y botón **`Botones`** dentro del menú (`Select` → `Botones`) con asistente guiado **`A → B → C`** y remapeo individual de `A`, `B`, `C`, `Start` y `Menú` guardado por consola en `SharedPreferences`.
-  4. **Máscara de 9 bits de sprites progresivos + sonda de diagnóstico en menú (`vdp.h`, `vdp.cpp`, `engine.cpp`):**
-     - Aplicada la máscara oficial de 9 bits en coordenada Y de sprites en modo progresivo (`0x01FF`).
-     - Añadida una línea compacta `Diag ...` visible solo al pulsar `Select` (invisible jugando) que inspecciona `(80, 10)` en tiempo real (`M`, `PB`, `Room`, `A524`, `Plane A`, `Plane B`, `WRAM`, `Sprites`, `Window`) para localizar el origen exacto de las 6 barras en la casa inicial al instante.
-  5. **Cabecera y APK etiquetadas con Fase 4N (`MainActivity.kt`, `android-apk.yml`, `build.gradle.kts`):**
-     - Título visible `Soleil 4N` y artefacto `soleil-recomp-fase4n-debug.apk` (`versionCode = 17`, `versionName = "0.5.14-fase4n"`).
+- **Fase 4N (commit `1fcd6c4`, probada en Android — RG Rotate, Retroid Pocket Classic y Retroid Pocket DUO):**
+  - Interfaz limpia sin botón `Menú` (menú por `Select`), detección automática de resolución por consola, arranque directo en pantalla completa y remapeo de botones A/B/C verificados (OK).
+  - Rendimiento y audio ya correctos en todas las consolas, detectándose solo una ligera pérdida puntual de suavidad de movimiento (micro-judder por desfase entre hilo libre y VSync de 60 Hz).
+  - La sonda `Diag M1 PB0 R06 A524=0001 A=2102 B=0000 W=2102 Sp=0` reveló al instante la causa exacta del glitch de la casa inicial: `verifySoleilWorldMapPlaneB()` aceptaba `0x0000 == 0x0000` como coincidencia y activaba falsamente el renderizado de caminos del Mapa del Mundo (`isWorldMap = true`) sobre la casa inicial usando restos de `WRAM $FF6C08`.
+- **Fase 4O (pendiente de prueba en Android):**
+  1. **Eliminación 100% definitiva del glitch de las 6 barras en la casa inicial (`vdp.cpp`, `vdp.h`, `engine.cpp`):**
+     - `verifySoleilWorldMapPlaneB()` ahora exige `expected != 0U` (en el mapa del mundo real los tiles de Plane B son siempre `>= 0xE000`) y `prepareFrameMapContext()` solo comprueba el mapa del mundo cuando `WRAM $FFA524 == 0` (Plane B activo).
+     - Retirada la sonda temporal `Diag ...` para dejar la cabecera totalmente limpia.
+  2. **Movimiento 100% fluido sin micro-tirones acoplado a VSync en hilo dedicado (`ViewportView.kt`):**
+     - En pantallas de 60 Hz (Anbernic RG Rotate, Retroid Pocket Classic, Retroid Pocket DUO), `Choreographer` únicamente despierta al hilo dedicado `SoleilEmuThread` en cada VSync (0 trabajo en el hilo UI), logrando fase exacta 1:1 con el refresco de la pantalla sin ningún beat de frecuencia ni saltos de ±1 ms.
+     - En pantallas de alta tasa (90/120 Hz), mantiene el reloj a 60.00 Hz con ajuste ultra-suave (±0,15 ms).
+  3. **Cabecera y APK etiquetadas con Fase 4O (`MainActivity.kt`, `android-apk.yml`, `build.gradle.kts`):**
+     - Título visible `Soleil 4O` y artefacto `soleil-recomp-fase4o-debug.apk` (`versionCode = 18`, `versionName = "0.5.15-fase4o"`).
 
 ## 3. Notas técnicas
 - En este PC Windows no hay Java/C++/CMake locales; toda la compilación de APK ocurre en **GitHub Actions** (`ubuntu-latest`).

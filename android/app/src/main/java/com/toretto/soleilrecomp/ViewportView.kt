@@ -7,7 +7,10 @@ import android.graphics.Color
 import android.graphics.Paint
 import android.graphics.Rect
 import android.os.Process
+import android.view.Choreographer
 import android.view.View
+import java.util.concurrent.Semaphore
+import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicInteger
 import java.util.concurrent.locks.LockSupport
 
@@ -25,6 +28,7 @@ class ViewportView(
 
     private val engineLock = Any()
     private val bitmapLock = Any()
+    private val vsyncSemaphore = Semaphore(0)
     private val pendingPadMask = AtomicInteger(0)
 
     private val destRect = Rect()
@@ -44,12 +48,38 @@ class ViewportView(
     @Volatile
     private var timingResetRequested = false
 
+    @Volatile
+    private var useVsyncLock = true
+
     private var emuThread: Thread? = null
+
+    private val vsyncCallback = object : Choreographer.FrameCallback {
+        override fun doFrame(frameTimeNanos: Long) {
+            if (!isRunning) {
+                return
+            }
+            useVsyncLock = isDisplayNear60Hz()
+            if (useVsyncLock && vsyncSemaphore.availablePermits() == 0) {
+                // Maximo 1 permiso pendiente: acoplamiento exacto 1:1 a VSync sin rafagas de frames
+                vsyncSemaphore.release()
+            }
+            Choreographer.getInstance().postFrameCallback(this)
+        }
+    }
 
     fun <T> withEngineLock(block: () -> T): T = synchronized(engineLock) { block() }
 
     fun setPad1State(buttonsMask: Int) {
         pendingPadMask.set(buttonsMask)
+    }
+
+    private fun isDisplayNear60Hz(): Boolean {
+        val rate = try {
+            display?.refreshRate ?: 60f
+        } catch (_: Throwable) {
+            60f
+        }
+        return rate in 57.5f..62.5f
     }
 
     fun startRendering() {
@@ -59,8 +89,15 @@ class ViewportView(
         synchronized(bitmapLock) {
             isDetached = false
         }
+        vsyncSemaphore.drainPermits()
+        vsyncSemaphore.release()
+        useVsyncLock = isDisplayNear60Hz()
         isRunning = true
         timingResetRequested = true
+
+        Choreographer.getInstance().removeFrameCallback(vsyncCallback)
+        Choreographer.getInstance().postFrameCallback(vsyncCallback)
+
         val thread = Thread({ runEmulationLoop() }, "SoleilEmuThread")
         emuThread = thread
         thread.start()
@@ -68,6 +105,8 @@ class ViewportView(
 
     fun stopRendering() {
         isRunning = false
+        Choreographer.getInstance().removeFrameCallback(vsyncCallback)
+        vsyncSemaphore.release()
         val thread = emuThread
         emuThread = null
         if (thread != null && thread !== Thread.currentThread()) {
@@ -82,6 +121,9 @@ class ViewportView(
 
     fun resetTiming() {
         timingResetRequested = true
+        if (vsyncSemaphore.availablePermits() == 0) {
+            vsyncSemaphore.release()
+        }
         postInvalidate()
     }
 
@@ -99,6 +141,22 @@ class ViewportView(
             if (timingResetRequested) {
                 timingResetRequested = false
                 nextDeadlineNs = System.nanoTime()
+            }
+
+            if (useVsyncLock) {
+                // Esperar la senal VSync del hardware (el hilo UI solo libera el semaforo, 0 carga ahi):
+                // mantiene fase exacta 1:1 con pantallas de 60 Hz eliminando cualquier micro-tiron.
+                try {
+                    vsyncSemaphore.tryAcquire(25L, TimeUnit.MILLISECONDS)
+                } catch (_: InterruptedException) {
+                    if (!isRunning) {
+                        break
+                    }
+                }
+            }
+
+            if (!isRunning) {
+                break
             }
 
             var audioCount = 0
@@ -147,34 +205,37 @@ class ViewportView(
                 onAfterFrame(frameW)
             }
 
-            // Control suave de ritmo acoplado al colchon de AudioTrack (~50 ms objetivo):
-            // evita microcortes por pequenas derivas entre reloj del sistema y DAC de audio
-            // y nunca entra en espiral de doble frame si el sistema sufre una pausa puntual.
-            val bufferedFrames = audioOutput.getBufferedFrames()
-            val adjustNs = when {
-                bufferedFrames < 0L -> 0L
-                bufferedFrames < 1470L -> -1_000_000L // < ~33 ms: rellenar suavemente
-                bufferedFrames > 3100L -> 1_000_000L  // > ~70 ms: evitar latencia extra
-                else -> 0L
-            }
-            nextDeadlineNs += baseFrameNs + adjustNs
-
-            val nowNs = System.nanoTime()
-            var remainingNs = nextDeadlineNs - nowNs
-            if (remainingNs < -50_000_000L) {
-                nextDeadlineNs = nowNs
-                remainingNs = 0L
-            }
-
-            while (isRunning && remainingNs > 300_000L) {
-                LockSupport.parkNanos(remainingNs - 250_000L)
-                if (Thread.interrupted() && !isRunning) {
-                    break
+            if (!useVsyncLock) {
+                // Pantallas de >60 Hz (90/120 Hz): reloj preciso a 60.00 Hz con ajuste muy suave
+                // (+/-0.15 ms) acoplado al buffer de audio para evitar saltos visibles.
+                val bufferedFrames = audioOutput.getBufferedFrames()
+                val adjustNs = when {
+                    bufferedFrames < 0L -> 0L
+                    bufferedFrames < 1470L -> -150_000L
+                    bufferedFrames > 3100L -> 150_000L
+                    else -> 0L
                 }
-                remainingNs = nextDeadlineNs - System.nanoTime()
-            }
-            while (isRunning && System.nanoTime() < nextDeadlineNs) {
-                Thread.yield()
+                nextDeadlineNs += baseFrameNs + adjustNs
+
+                val nowNs = System.nanoTime()
+                var remainingNs = nextDeadlineNs - nowNs
+                if (remainingNs < -50_000_000L) {
+                    nextDeadlineNs = nowNs
+                    remainingNs = 0L
+                }
+
+                while (isRunning && !useVsyncLock && remainingNs > 300_000L) {
+                    LockSupport.parkNanos(remainingNs - 250_000L)
+                    if (Thread.interrupted() && !isRunning) {
+                        break
+                    }
+                    remainingNs = nextDeadlineNs - System.nanoTime()
+                }
+                while (isRunning && !useVsyncLock && System.nanoTime() < nextDeadlineNs) {
+                    Thread.yield()
+                }
+            } else {
+                nextDeadlineNs = System.nanoTime()
             }
         }
     }

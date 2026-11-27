@@ -124,7 +124,7 @@ class MainActivity : Activity() {
         }
 
         val titleView = TextView(this).apply {
-            text = "Soleil 4N"
+            text = "Soleil 4O"
             maxLines = 1
             ellipsize = TextUtils.TruncateAt.END
             setTextColor(Color.parseColor("#F8FAFC"))
@@ -175,10 +175,10 @@ class MainActivity : Activity() {
         headerTopRow.addView(loadRomButton, headerBtnParams())
 
         statusText = TextView(this).apply {
-            maxLines = 2
+            maxLines = 1
             ellipsize = TextUtils.TruncateAt.END
             setTextColor(Color.parseColor("#94A3B8"))
-            setTextSize(TypedValue.COMPLEX_UNIT_SP, 10.5f)
+            setTextSize(TypedValue.COMPLEX_UNIT_SP, 11f)
             setPadding(0, dp(3), 0, 0)
         }
 
