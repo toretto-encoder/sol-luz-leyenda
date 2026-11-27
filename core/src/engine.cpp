@@ -107,6 +107,9 @@ void Engine::renderDiagnosticPattern() {
     const int classicHalfW = 160;
     const int classicLeft = centerX - classicHalfW;
     const int classicRight = centerX + classicHalfW;
+    const int classicHalfH = 112;
+    const int classicTop = centerY - classicHalfH;
+    const int classicBottom = centerY + classicHalfH;
 
     const float internalAspect = static_cast<float>(w) / static_cast<float>(h);
     const float pixelAspectX = frameConfig_.displayAspectRatio / internalAspect;
@@ -116,13 +119,15 @@ void Engine::renderDiagnosticPattern() {
     for (int y = 0; y < h; ++y) {
         for (int x = 0; x < w; ++x) {
             const bool isTileEdge = (x % 8 == 0) || (y % 8 == 0);
-            const bool isExtraWidescreen = (w > 320) && (x < classicLeft || x >= classicRight);
+            const bool isExtraArea =
+                ((w > 320) && (x < classicLeft || x >= classicRight)) ||
+                ((h > 224) && (y < classicTop || y >= classicBottom));
 
             uint8_t r = 18;
             uint8_t g = 24;
             uint8_t b = 48;
 
-            if (isExtraWidescreen) {
+            if (isExtraArea) {
                 r = isTileEdge ? 32 : 16;
                 g = isTileEdge ? 92 : 52;
                 b = isTileEdge ? 104 : 64;
@@ -136,7 +141,8 @@ void Engine::renderDiagnosticPattern() {
                 r = 250;
                 g = 204;
                 b = 21;
-            } else if (w > 320 && (x == classicLeft || x == classicRight - 1)) {
+            } else if ((w > 320 && (x == classicLeft || x == classicRight - 1)) ||
+                       (h > 224 && (y == classicTop || y == classicBottom - 1))) {
                 r = 56;
                 g = 189;
                 b = 248;

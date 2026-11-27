@@ -91,15 +91,16 @@ void Vdp::reset() {
     vsram_.fill(0);
     regs_.fill(0);
 
-    // Configuracion base estandar H40 (320x224) con planos 64x32 tiles
+    // Configuracion base estandar H40 (320x224) con planos 64x64 tiles (512x512 px)
+    // para soportar ampliacion horizontal (16:9) y vertical (8:7, 1:1) sin repeticiones.
     regs_[1] = 0x44;   // Display ON, modo Mega Drive
-    regs_[2] = 0x30;   // Plane A en 0xC000
-    regs_[4] = 0x07;   // Plane B en 0xE000
+    regs_[2] = 0x30;   // Plane A en 0xC000 (8 KB: 0xC000-0xDFFF)
+    regs_[4] = 0x05;   // Plane B en 0xA000 (8 KB: 0xA000-0xBFFF)
     regs_[5] = 0x7C;   // Sprite Table en 0xF800
     regs_[12] = 0x81;  // Modo H40 (320px ancho)
     regs_[13] = 0x3F;  // HScroll Table en 0xFC00
     regs_[15] = 0x02;  // Auto-incremento estandar = 2 bytes
-    regs_[16] = 0x01;  // Plano 64x32 tiles
+    regs_[16] = 0x11;  // Planos 64x64 tiles
 
     palMode_ = true;
     vblankActive_ = false;
@@ -389,10 +390,10 @@ void Vdp::loadRomStatusScene(const RomImage& rom) {
         }
     }
 
-    // Llenar Plane B (0xE000, 64x32 tiles) con el tile de fondo 1
-    for (int ty = 0; ty < 32; ++ty) {
+    // Llenar Plane B (0xA000, 64x64 tiles) con el tile de fondo 1
+    for (int ty = 0; ty < 64; ++ty) {
         for (int tx = 0; tx < 64; ++tx) {
-            const uint16_t cell = static_cast<uint16_t>(0xE000U + (ty * 64 + tx) * 2);
+            const uint16_t cell = static_cast<uint16_t>(0xA000U + (ty * 64 + tx) * 2);
             writeVramWord(cell, 0x0001U);
         }
     }
@@ -453,11 +454,13 @@ void Vdp::drawPlaneLayer(uint8_t* rgbaOut, int outW, int outH, uint16_t nametabl
     const int planeWidthPx = planeWidthTiles * 8;
     const int planeHeightPx = planeHeightTiles * 8;
 
-    // Centrar los 320px clasicos dentro de outW cuando el usuario prueba otros aspectos
+    // Centrar el area clasica 320x224 dentro de outW x outH sin recortar ni deformar
     const int offsetX = (outW - 320) / 2;
+    const int offsetY = (outH - 224) / 2;
 
     for (int y = 0; y < outH; ++y) {
-        const int worldY = (y + scrollY) & (planeHeightPx - 1);
+        const int mdY = y - offsetY;
+        const int worldY = (mdY + scrollY) & (planeHeightPx - 1);
         const int tileY = worldY >> 3;
         const int fineY = worldY & 7;
 
@@ -509,6 +512,7 @@ void Vdp::drawPlaneLayer(uint8_t* rgbaOut, int outW, int outH, uint16_t nametabl
 void Vdp::drawSprites(uint8_t* rgbaOut, int outW, int outH, bool priorityPass) const {
     const uint16_t satBase = static_cast<uint16_t>((regs_[5] & 0x7EU) << 9);
     const int offsetX = (outW - 320) / 2;
+    const int offsetY = (outH - 224) / 2;
 
     uint8_t spriteIndex = 0;
     for (int count = 0; count < 80; ++count) {
@@ -518,7 +522,7 @@ void Vdp::drawSprites(uint8_t* rgbaOut, int outW, int outH, bool priorityPass) c
         const uint16_t word2 = static_cast<uint16_t>((static_cast<uint16_t>(vram_[base + 4]) << 8) | vram_[base + 5]);
         const uint16_t word3 = static_cast<uint16_t>((static_cast<uint16_t>(vram_[base + 6]) << 8) | vram_[base + 7]);
 
-        const int sprY = static_cast<int>(word0 & 0x03FFU) - 128;
+        const int sprY = static_cast<int>(word0 & 0x03FFU) - 128 + offsetY;
         const int sizeH = static_cast<int>((word1 >> 10) & 0x03U) + 1;
         const int sizeV = static_cast<int>((word1 >> 8) & 0x03U) + 1;
         const uint8_t nextLink = static_cast<uint8_t>(word1 & 0x7FU);

@@ -6,18 +6,21 @@
 namespace soleil {
 
 FrameConfig getFrameConfig(AspectRatioMode mode) {
+    // Todos los modos conservan la misma proporcion de pixel (PAR = 14/15) que el 4:3
+    // original de Mega Drive (320x224), ampliando area visible sin estirar ni recortar:
+    // - 4:3  -> 320x224 (referencia original)
+    // - 16:9 -> 426x224 (amplia a izquierda y derecha)
+    // - 8:7  -> 320x262 (amplia arriba y abajo)
+    // - 1:1  -> 320x298 (amplia arriba y abajo)
     switch (mode) {
         case AspectRatioMode::Ratio4_3:
             return FrameConfig{320, 224, 4.0f / 3.0f, "4:3"};
         case AspectRatioMode::Ratio16_9:
-            // Expansion horizontal nativa: 320px centrales + 40px por lado (5 tiles de 8px)
-            return FrameConfig{400, 224, 16.0f / 9.0f, "16:9"};
+            return FrameConfig{426, 224, 16.0f / 9.0f, "16:9"};
         case AspectRatioMode::Ratio8_7:
-            // Proporcion exacta 8:7 con pixeles cuadrados (256x224)
-            return FrameConfig{256, 224, 8.0f / 7.0f, "8:7"};
+            return FrameConfig{320, 262, 8.0f / 7.0f, "8:7"};
         case AspectRatioMode::Ratio1_1:
-            // Formato cuadrado 1:1 sin deformacion (224x224)
-            return FrameConfig{224, 224, 1.0f, "1:1"};
+            return FrameConfig{320, 298, 1.0f, "1:1"};
         default:
             return FrameConfig{320, 224, 4.0f / 3.0f, "4:3"};
     }
