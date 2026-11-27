@@ -9,11 +9,21 @@ enum class AspectMode(val id: Int, val label: String) {
     RATIO_1_1(3, "1:1")
 }
 
+object PadBits {
+    const val UP = 1 shl 0
+    const val DOWN = 1 shl 1
+    const val LEFT = 1 shl 2
+    const val RIGHT = 1 shl 3
+    const val B = 1 shl 4
+    const val C = 1 shl 5
+    const val A = 1 shl 6
+    const val START = 1 shl 7
+}
+
 class NativeEngine {
 
     private var nativeHandle: Long = nativeCreate()
 
-    // Devuelve null si la ROM se cargo bien, o el mensaje de error si fallo.
     fun loadRom(romBytes: ByteArray): String? {
         if (nativeHandle == 0L) {
             return "Motor inactivo."
@@ -22,8 +32,23 @@ class NativeEngine {
         return if (error.isEmpty()) null else error
     }
 
+    fun resetGame() {
+        if (nativeHandle != 0L) {
+            nativeResetGame(nativeHandle)
+        }
+    }
+
     fun isRomLoaded(): Boolean =
         if (nativeHandle != 0L) nativeIsRomLoaded(nativeHandle) else false
+
+    fun getTargetFps(): Float =
+        if (nativeHandle != 0L) nativeGetTargetFps(nativeHandle) else 60.0f
+
+    fun setPad1State(buttonsMask: Int) {
+        if (nativeHandle != 0L) {
+            nativeSetPad1State(nativeHandle, buttonsMask)
+        }
+    }
 
     fun setAspectMode(mode: AspectMode) {
         if (nativeHandle != 0L) {
@@ -43,8 +68,14 @@ class NativeEngine {
     fun getStatusSummary(): String =
         if (nativeHandle != 0L) nativeGetStatusSummary(nativeHandle) else "Motor inactivo"
 
-    fun renderToBitmap(bitmap: Bitmap): Boolean =
-        if (nativeHandle != 0L) nativeRenderToBitmap(nativeHandle, bitmap) else false
+    fun stepFrame() {
+        if (nativeHandle != 0L) {
+            nativeStepFrame(nativeHandle)
+        }
+    }
+
+    fun copyFramebuffer(bitmap: Bitmap): Boolean =
+        if (nativeHandle != 0L) nativeCopyFramebuffer(nativeHandle, bitmap) else false
 
     fun fitViewport(surfaceWidth: Int, surfaceHeight: Int, displayAspectRatio: Float): IntArray =
         nativeFitViewport(surfaceWidth, surfaceHeight, displayAspectRatio)
@@ -59,13 +90,17 @@ class NativeEngine {
     private external fun nativeCreate(): Long
     private external fun nativeDestroy(handle: Long)
     private external fun nativeLoadRom(handle: Long, romBytes: ByteArray): String
+    private external fun nativeResetGame(handle: Long)
     private external fun nativeIsRomLoaded(handle: Long): Boolean
+    private external fun nativeGetTargetFps(handle: Long): Float
+    private external fun nativeSetPad1State(handle: Long, buttonsMask: Int)
     private external fun nativeSetAspectRatio(handle: Long, mode: Int)
     private external fun nativeGetFrameWidth(handle: Long): Int
     private external fun nativeGetFrameHeight(handle: Long): Int
     private external fun nativeGetDisplayAspectRatio(handle: Long): Float
     private external fun nativeGetStatusSummary(handle: Long): String
-    private external fun nativeRenderToBitmap(handle: Long, bitmap: Bitmap): Boolean
+    private external fun nativeStepFrame(handle: Long)
+    private external fun nativeCopyFramebuffer(handle: Long, bitmap: Bitmap): Boolean
     private external fun nativeFitViewport(
         surfaceWidth: Int,
         surfaceHeight: Int,

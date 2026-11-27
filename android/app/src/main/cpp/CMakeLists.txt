@@ -1,5 +1,5 @@
 cmake_minimum_required(VERSION 3.22.1)
-project(soleil_android LANGUAGES CXX)
+project(soleil_android LANGUAGES C CXX)
 
 add_subdirectory(
     ${CMAKE_CURRENT_SOURCE_DIR}/../../../../../core

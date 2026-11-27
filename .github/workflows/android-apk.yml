@@ -35,6 +35,55 @@ jobs:
           fi
           echo "Verificacion anti-ROM superada correctamente."
 
+      - name: Preparar nucleo Motorola 68000 (Musashi MIT)
+        shell: bash
+        run: |
+          set -euo pipefail
+          rm -rf third_party/musashi
+          mkdir -p third_party
+          git clone --depth 1 https://github.com/kstenerud/Musashi.git third_party/musashi
+
+          python3 - <<'EOF'
+          import pathlib, re
+
+          conf_path = pathlib.Path("third_party/musashi/m68kconf.h")
+          txt = conf_path.read_text(encoding="utf-8", errors="ignore")
+
+          off_tok = "M68K_OPT_OFF" if re.search(r"\bM68K_OPT_OFF\b", txt) else "OPT_OFF"
+          on_tok = "M68K_OPT_ON" if re.search(r"\bM68K_OPT_ON\b", txt) else "OPT_ON"
+
+          def set_opt(name, val):
+              global txt
+              txt = re.sub(rf"(#define\s+{name}\s+)\S+", rf"\g<1>{val}", txt)
+
+          for opt in [
+              "M68K_EMULATE_010",
+              "M68K_EMULATE_EC020",
+              "M68K_EMULATE_020",
+              "M68K_EMULATE_030",
+              "M68K_EMULATE_040",
+              "M68K_EMULATE_PMMU",
+              "M68K_SEPARATE_READS",
+              "M68K_EMULATE_BKPT_ACK",
+              "M68K_EMULATE_TRACE",
+              "M68K_EMULATE_RESET",
+              "M68K_EMULATE_FC",
+              "M68K_MONITOR_PC",
+              "M68K_INSTRUCTION_HOOK",
+              "M68K_EMULATE_PREFETCH",
+              "M68K_EMULATE_ADDRESS_ERROR",
+          ]:
+              set_opt(opt, off_tok)
+
+          set_opt("M68K_EMULATE_INT_ACK", on_tok)
+          conf_path.write_text(txt, encoding="utf-8")
+          EOF
+
+          gcc -O2 third_party/musashi/m68kmake.c -o third_party/musashi/m68kmake
+          (cd third_party/musashi && ./m68kmake)
+          rm -f third_party/musashi/m68kmake
+          ls -lh third_party/musashi/m68kops.c third_party/musashi/m68kops.h
+
       - name: Configurar Java 17
         uses: actions/setup-java@v4
         with:
@@ -58,7 +107,7 @@ jobs:
         with:
           gradle-version: '8.9'
 
-      - name: Compilar APK Debug con motor C++ nativo
+      - name: Compilar APK Debug con motor C++ y 68000 nativo
         working-directory: android
         run: gradle assembleDebug --stacktrace
 
@@ -67,12 +116,12 @@ jobs:
         run: |
           set -euo pipefail
           mkdir -p dist
-          cp android/app/build/outputs/apk/debug/app-debug.apk dist/soleil-recomp-fase1-debug.apk
-          ls -lh dist/soleil-recomp-fase1-debug.apk
+          cp android/app/build/outputs/apk/debug/app-debug.apk dist/soleil-recomp-fase2-debug.apk
+          ls -lh dist/soleil-recomp-fase2-debug.apk
 
       - name: Subir APK como artefacto descargable
         uses: actions/upload-artifact@v4
         with:
-          name: soleil-recomp-fase1-debug-apk
-          path: dist/soleil-recomp-fase1-debug.apk
+          name: soleil-recomp-fase2-debug-apk
+          path: dist/soleil-recomp-fase2-debug.apk
           retention-days: 30

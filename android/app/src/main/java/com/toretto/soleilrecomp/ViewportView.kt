@@ -22,10 +22,15 @@ class ViewportView(
     private val destRect = Rect()
     private var frameBitmap: Bitmap? = null
     private var isRunning = false
+    private var lastFrameNanos = 0L
+    private var accumulatorSeconds = 0.0
+    private var hasRenderedOnce = false
 
     fun startRendering() {
         if (!isRunning) {
             isRunning = true
+            lastFrameNanos = 0L
+            accumulatorSeconds = 0.0
             Choreographer.getInstance().postFrameCallback(this)
         }
     }
@@ -37,10 +42,44 @@ class ViewportView(
         }
     }
 
+    fun resetTiming() {
+        lastFrameNanos = 0L
+        accumulatorSeconds = 0.0
+        hasRenderedOnce = false
+        invalidate()
+    }
+
     override fun doFrame(frameTimeNanos: Long) {
         if (!isRunning) {
             return
         }
+
+        val targetFps = engine.getTargetFps().toDouble().coerceIn(30.0, 120.0)
+        val stepSeconds = 1.0 / targetFps
+
+        if (lastFrameNanos == 0L) {
+            lastFrameNanos = frameTimeNanos
+            if (!hasRenderedOnce) {
+                engine.stepFrame()
+                hasRenderedOnce = true
+            }
+        } else {
+            val dt = ((frameTimeNanos - lastFrameNanos) / 1_000_000_000.0).coerceIn(0.0, 0.1)
+            lastFrameNanos = frameTimeNanos
+            accumulatorSeconds += dt
+
+            var steps = 0
+            while (accumulatorSeconds >= stepSeconds && steps < 2) {
+                engine.stepFrame()
+                accumulatorSeconds -= stepSeconds
+                hasRenderedOnce = true
+                steps++
+            }
+            if (steps == 2 && accumulatorSeconds > stepSeconds) {
+                accumulatorSeconds = 0.0
+            }
+        }
+
         invalidate()
         Choreographer.getInstance().postFrameCallback(this)
     }
@@ -56,7 +95,7 @@ class ViewportView(
         }
 
         val bmp = ensureBitmap(frameW, frameH)
-        if (!engine.renderToBitmap(bmp)) {
+        if (!engine.copyFramebuffer(bmp)) {
             return
         }
 

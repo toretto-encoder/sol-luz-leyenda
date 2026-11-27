@@ -11,6 +11,8 @@ Engine::Engine()
       frameCounter_(0) {
     bus_.attachRom(&rom_);
     bus_.attachVdp(&vdp_);
+    vdp_.attachCpu(&cpu_);
+    cpu_.attachBus(&bus_);
     resizeBuffer();
 }
 
@@ -18,9 +20,23 @@ bool Engine::loadRom(const uint8_t* data, size_t size, std::string& errorOut) {
     if (!rom_.loadFromBytes(data, size, errorOut)) {
         return false;
     }
-    bus_.reset();
-    vdp_.loadRomStatusScene(rom_);
+    bus_.reset(true);
+    vdp_.reset();
+    vdp_.setPalMode(rom_.header().isPal);
+    cpu_.reset();
+    frameCounter_ = 0;
     return true;
+}
+
+void Engine::resetGame() {
+    if (!rom_.isLoaded()) {
+        return;
+    }
+    bus_.reset(false);
+    vdp_.reset();
+    vdp_.setPalMode(rom_.header().isPal);
+    cpu_.reset();
+    frameCounter_ = 0;
 }
 
 bool Engine::isRomLoaded() const {
@@ -29,6 +45,17 @@ bool Engine::isRomLoaded() const {
 
 std::string Engine::getRomSummary() const {
     return rom_.summaryLine();
+}
+
+float Engine::getTargetFps() const {
+    if (rom_.isLoaded() && rom_.header().isPal) {
+        return 50.0f;
+    }
+    return 60.0f;
+}
+
+void Engine::setPad1State(uint8_t buttonsMask) {
+    bus_.setPad1State(buttonsMask);
 }
 
 void Engine::setAspectRatio(AspectRatioMode mode) {
@@ -61,10 +88,46 @@ std::string Engine::getStatusSummary() const {
 void Engine::stepAndRender() {
     ++frameCounter_;
     if (rom_.isLoaded()) {
-        vdp_.tickDemoScroll(frameCounter_);
-        vdp_.renderFrame(framebuffer_.data(), frameConfig_.internalWidth, frameConfig_.internalHeight);
+        runMegaDriveFrame();
     } else {
         renderDiagnosticPattern();
+    }
+}
+
+void Engine::runMegaDriveFrame() {
+    const int w = frameConfig_.internalWidth;
+    const int h = frameConfig_.internalHeight;
+    const int totalLines = rom_.header().isPal ? 312 : 262;
+    constexpr int kActiveCycles = 380;
+    constexpr int kHBlankCycles = 108;
+    constexpr int kLineCycles = kActiveCycles + kHBlankCycles;
+
+    vdp_.onFrameStart(framebuffer_.data(), w, h);
+
+    // Lineas activas visibles (0..223)
+    for (int line = 0; line < 224; ++line) {
+        vdp_.setScanline(line);
+        vdp_.setVBlank(false);
+        vdp_.setHBlank(false);
+
+        cpu_.execute(kActiveCycles);
+        vdp_.renderScanline(line, framebuffer_.data(), w, h);
+
+        vdp_.setHBlank(true);
+        vdp_.onActiveScanlineEnd(line);
+        cpu_.execute(kHBlankCycles);
+    }
+
+    // Inicio de VBlank (linea 224 -> dispara V-Int nivel 6 si esta habilitado)
+    vdp_.setScanline(224);
+    vdp_.setHBlank(false);
+    vdp_.onVBlankStart();
+    cpu_.execute(kLineCycles);
+
+    // Resto de lineas de VBlank
+    for (int line = 225; line < totalLines; ++line) {
+        vdp_.setScanline(line);
+        cpu_.execute(kLineCycles);
     }
 }
 

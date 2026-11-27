@@ -79,10 +79,37 @@ Java_com_toretto_soleilrecomp_NativeEngine_nativeLoadRom(
     return env->NewStringUTF(ok ? "" : errorMsg.c_str());
 }
 
+JNIEXPORT void JNICALL
+Java_com_toretto_soleilrecomp_NativeEngine_nativeResetGame(JNIEnv*, jobject, jlong handle) {
+    auto* engine = fromHandle(handle);
+    if (engine != nullptr) {
+        engine->resetGame();
+    }
+}
+
 JNIEXPORT jboolean JNICALL
 Java_com_toretto_soleilrecomp_NativeEngine_nativeIsRomLoaded(JNIEnv*, jobject, jlong handle) {
     auto* engine = fromHandle(handle);
     return (engine != nullptr && engine->isRomLoaded()) ? JNI_TRUE : JNI_FALSE;
+}
+
+JNIEXPORT jfloat JNICALL
+Java_com_toretto_soleilrecomp_NativeEngine_nativeGetTargetFps(JNIEnv*, jobject, jlong handle) {
+    auto* engine = fromHandle(handle);
+    return engine != nullptr ? engine->getTargetFps() : 60.0f;
+}
+
+JNIEXPORT void JNICALL
+Java_com_toretto_soleilrecomp_NativeEngine_nativeSetPad1State(
+    JNIEnv*,
+    jobject,
+    jlong handle,
+    jint buttonsMask
+) {
+    auto* engine = fromHandle(handle);
+    if (engine != nullptr) {
+        engine->setPad1State(static_cast<uint8_t>(buttonsMask & 0xFF));
+    }
 }
 
 JNIEXPORT void JNICALL
@@ -131,8 +158,16 @@ Java_com_toretto_soleilrecomp_NativeEngine_nativeGetStatusSummary(
     return env->NewStringUTF(text.c_str());
 }
 
+JNIEXPORT void JNICALL
+Java_com_toretto_soleilrecomp_NativeEngine_nativeStepFrame(JNIEnv*, jobject, jlong handle) {
+    auto* engine = fromHandle(handle);
+    if (engine != nullptr) {
+        engine->stepAndRender();
+    }
+}
+
 JNIEXPORT jboolean JNICALL
-Java_com_toretto_soleilrecomp_NativeEngine_nativeRenderToBitmap(
+Java_com_toretto_soleilrecomp_NativeEngine_nativeCopyFramebuffer(
     JNIEnv* env,
     jobject,
     jlong handle,
@@ -155,8 +190,6 @@ Java_com_toretto_soleilrecomp_NativeEngine_nativeRenderToBitmap(
         static_cast<int>(info.height) != frameH) {
         return JNI_FALSE;
     }
-
-    engine->stepAndRender();
 
     void* pixels = nullptr;
     if (AndroidBitmap_lockPixels(env, bitmap, &pixels) != ANDROID_BITMAP_RESULT_SUCCESS ||

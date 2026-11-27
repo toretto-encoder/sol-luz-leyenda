@@ -6,7 +6,6 @@
 #include <array>
 #include <cstddef>
 #include <cstdint>
-#include <vector>
 
 namespace soleil {
 
@@ -26,7 +25,7 @@ public:
 
     void attachRom(const RomImage* rom);
     void attachVdp(Vdp* vdp);
-    void reset();
+    void reset(bool clearSram = false);
 
     uint8_t read8(uint32_t address) const;
     uint16_t read16(uint32_t address) const;
@@ -36,10 +35,10 @@ public:
     void write16(uint32_t address, uint16_t value);
     void write32(uint32_t address, uint32_t value);
 
-    // Estado del mando 1 (bits activos a 1: Up, Down, Left, Right, A, B, C, Start)
+    // Estado del mando 1 (bits activos a 1: 0=Up, 1=Down, 2=Left, 3=Right, 4=B, 5=C, 6=A, 7=Start)
     void setPad1State(uint8_t buttonsMask);
 
-    // Acceso a la SRAM de guardado (8 KB) para persistencia futura en Android
+    // Acceso a la SRAM de guardado (8 KB) para persistencia en Android
     const std::array<uint8_t, 8192>& sram() const;
     void loadSram(const uint8_t* data, size_t size);
 
@@ -59,8 +58,12 @@ private:
     bool z80Reset_{true};
     uint32_t tmssRegister_{0};
 
-    uint8_t ioData1_{0x40};
-    uint8_t ioCtrl1_{0x40};
+    uint8_t ioData1_{0x7F};
+    uint8_t ioData2_{0x7F};
+    uint8_t ioDataExt_{0x7F};
+    uint8_t ioCtrl1_{0x00};
+    uint8_t ioCtrl2_{0x00};
+    uint8_t ioCtrlExt_{0x00};
     uint8_t pad1Buttons_{0};
 };
 
