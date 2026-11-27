@@ -116,6 +116,7 @@ private:
     void detectUniformBorderColor();
     void detectPauseMenuWall(uint16_t windowBase, int windowWTiles);
     void detectFileSelectWall(uint16_t planeBBase, int planeWTiles, int planeHTiles, int hScrollB, int vScrollB);
+    static void remapFileSelectPlaneBTile(int tx, int ty, int& outSrcTx, int& outSrcTy);
     void renderMenuWallPixel(int mdX, int mdY, uint8_t& outR, uint8_t& outG, uint8_t& outB) const;
 
     Cpu68k* cpu_{nullptr};
@@ -123,6 +124,7 @@ private:
     const RomImage* rom_{nullptr};
     SoleilMapContext mapCtx_{};
     MenuWallMode menuWallMode_{MenuWallMode::None};
+    bool fileSelectExpandFrame_{false};
     std::array<uint16_t, 4> menuWallTiles_{};
     int menuWallScrollX_{0};
     int menuWallScrollY_{0};

@@ -33,6 +33,7 @@ void Vdp::reset() {
     regs_.fill(0);
     mapCtx_ = {};
     menuWallMode_ = MenuWallMode::None;
+    fileSelectExpandFrame_ = false;
     menuWallTiles_.fill(0);
     menuWallScrollX_ = 0;
     menuWallScrollY_ = 0;
@@ -672,6 +673,106 @@ void Vdp::detectFileSelectWall(uint16_t planeBBase, int planeWTiles, int planeHT
         menuWallTiles_ = pattern;
         menuWallScrollX_ = hScrollB;
         menuWallScrollY_ = vScrollB;
+
+        // Comprobar si el marco dorado original deja 1 tile negro vacio en fila 0, fila 27 y col 0
+        // (como en la pantalla de elegir partida de Soleil, que ocupa 312x208 desplazada a la derecha):
+        // si es asi, expandimos el marco 1 tile a los bordes exactos de 320x224 para que 4:3 llene
+        // la pantalla completa centrado y 16:9 / 8:7 / 1:1 sean 100% simetricos.
+        if (hScrollB == 0 && vScrollB == 0 && planeWTiles >= 40 && planeHTiles >= 28) {
+            const uint16_t emptyCorner = readVramWord(planeBBase);
+            const uint16_t row0Mid = readVramWord(static_cast<uint16_t>(planeBBase + 10 * 2));
+            const uint16_t row27Mid = readVramWord(static_cast<uint16_t>(planeBBase + (27 * planeWTiles + 10) * 2));
+            const uint16_t col0Mid = readVramWord(static_cast<uint16_t>(planeBBase + (10 * planeWTiles) * 2));
+            const uint16_t row1Mid = readVramWord(static_cast<uint16_t>(planeBBase + (1 * planeWTiles + 10) * 2));
+            const uint16_t col1Mid = readVramWord(static_cast<uint16_t>(planeBBase + (10 * planeWTiles + 1) * 2));
+            const uint16_t col39Mid = readVramWord(static_cast<uint16_t>(planeBBase + (10 * planeWTiles + 39) * 2));
+            fileSelectExpandFrame_ = (row0Mid == emptyCorner && row27Mid == emptyCorner && col0Mid == emptyCorner &&
+                                      row1Mid != emptyCorner && col1Mid != emptyCorner && col39Mid != emptyCorner);
+        }
+    }
+}
+
+void Vdp::remapFileSelectPlaneBTile(int tx, int ty, int& outSrcTx, int& outSrcTy) {
+    // Expande el marco original (Cols 1..39 x Rows 1..26) a toda la pantalla 4:3 (Cols 0..39 x Rows 0..27)
+    // manteniendo intacta toda la cuadricula interior, el texto (Plane A) y el sprite del heroe.
+    if (ty == 0) {
+        outSrcTy = 1;
+        outSrcTx = (tx <= 3) ? (tx + 1) : ((tx == 4) ? 6 : tx);
+        return;
+    }
+    if (ty == 1) {
+        if (tx <= 3) {
+            outSrcTx = tx + 1;
+            outSrcTy = 2;
+        } else if (tx >= 36) {
+            outSrcTx = tx;
+            outSrcTy = 2;
+        } else {
+            outSrcTx = 10;
+            outSrcTy = 2; // Relleno granate liso interior
+        }
+        return;
+    }
+    if (ty == 2) {
+        if (tx <= 1) {
+            outSrcTx = tx + 1;
+            outSrcTy = 3;
+        } else if (tx >= 38) {
+            outSrcTx = tx;
+            outSrcTy = 3;
+        } else {
+            outSrcTx = 10;
+            outSrcTy = 2;
+        }
+        return;
+    }
+    if (ty == 3) {
+        if (tx == 0) {
+            outSrcTx = 1;
+            outSrcTy = 4;
+        } else if (tx == 39) {
+            outSrcTx = 39;
+            outSrcTy = 4;
+        } else {
+            outSrcTx = 10;
+            outSrcTy = 2;
+        }
+        return;
+    }
+    if (ty == 27) {
+        outSrcTy = 26;
+        outSrcTx = (tx <= 1) ? (tx + 1) : ((tx == 2) ? 4 : tx);
+        return;
+    }
+    if (ty >= 23 && ty <= 26) {
+        if (tx == 0) {
+            outSrcTx = 1;
+            outSrcTy = ty - 1;
+        } else if (tx == 39) {
+            outSrcTx = 39;
+            outSrcTy = ty - 1;
+        } else if (tx == 1 || ty == 26) {
+            outSrcTx = 10;
+            outSrcTy = 2;
+        } else {
+            outSrcTx = tx;
+            outSrcTy = ty;
+        }
+        return;
+    }
+    // Filas centrales (ty = 4..22)
+    if (tx == 0) {
+        outSrcTx = 1;
+        outSrcTy = ((ty & 1) != 0) ? 5 : 6;
+    } else if (tx == 1) {
+        outSrcTx = 10;
+        outSrcTy = 2;
+    } else if (tx == 39) {
+        outSrcTx = 39;
+        outSrcTy = ((ty & 1) != 0) ? 5 : 6;
+    } else {
+        outSrcTx = tx;
+        outSrcTy = ty;
     }
 }
 
@@ -714,6 +815,7 @@ void Vdp::prepareFrameMapContext() {
     const SoleilMapContext prevCtx = mapCtx_;
     mapCtx_ = {};
     menuWallMode_ = MenuWallMode::None;
+    fileSelectExpandFrame_ = false;
     menuWallScrollX_ = 0;
     menuWallScrollY_ = 0;
     borderRgb_ = {0, 0, 0};
@@ -1332,6 +1434,15 @@ void Vdp::renderScanline(int mdY, uint8_t* rgbaOut, int outW, int outH) const {
                 mapCtx_.rowStrideBytes, mapCtx_.metatileMask);
             fineX = wx & 7;
             fineY = soleilWorldY & 7;
+        } else if (fileSelectExpandFrame_ && inActiveArea) {
+            int srcTx = 0;
+            int srcTy = 0;
+            remapFileSelectPlaneBTile(mdX >> 3, mdY >> 3, srcTx, srcTy);
+            const uint16_t entryAddr = static_cast<uint16_t>(
+                planeBBase + (srcTy * planeWTiles + srcTx) * 2);
+            entry = readVramWord(entryAddr);
+            fineX = mdX & 7;
+            fineY = mdY & 7;
         } else {
             const int colPair = std::clamp(mdX >> 4, 0, maxColPair);
             const int vScrollB = vScrollPer2Cell
@@ -1597,14 +1708,11 @@ void Vdp::renderScanline(int mdY, uint8_t* rgbaOut, int outW, int outH) const {
             }
         }
 
-        // En la pantalla de elegir partida, el marco dorado original deja 1 tile (8px) negro
-        // en los 4 bordes de 320x224; rellenar ese margen negro con los mismos tiles granate
-        // para que el marco dorado se apoye directamente sobre el fondo sin huecos negros.
-        if (maskMenusTo43 && menuWallMode_ == MenuWallMode::FileSelectGrid) {
-            const bool inOuterRing = (mdX < 8 || mdX >= activeW - 8 || mdY < 8 || mdY >= 216);
+        // En las esquinas exteriores redondeadas de las hojas verdes del selector de partida,
+        // rellenar los pocos pixeles transparentes (prioBuf == 0) con la cuadricula granate exterior.
+        if (maskMenusTo43 && menuWallMode_ == MenuWallMode::FileSelectGrid && prioBuf[dstX] == 0) {
             const bool inCornerNotch = ((mdX < 16 || mdX >= activeW - 16) && (mdY < 16 || mdY >= 208));
-            if ((inOuterRing && (prioBuf[dstX] == 0 || (r == 0 && g == 0 && b == 0))) ||
-                (inCornerNotch && prioBuf[dstX] == 0)) {
+            if (inCornerNotch) {
                 renderMenuWallPixel(mdX, mdY, r, g, b);
             }
         }

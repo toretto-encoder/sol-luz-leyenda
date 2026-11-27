@@ -1,6 +1,6 @@
 # Estado del Proyecto — Soleil Recomp (Android)
 
-> Última actualización: **Fase 4I** lista y subida a GitHub para compilación de APK (`soleil-recomp-fase4i-debug.apk`) y pruebas en Android.
+> Última actualización: **Fase 4J** lista y subida a GitHub para compilación de APK (`soleil-recomp-fase4j-debug.apk`) y pruebas en Android.
 
 ## 1. ROM local analizada (NO está en GitHub)
 - Archivo local: `rom_local/Soleil (Spain).md` (siempre bloqueada en `.gitignore`).
@@ -37,11 +37,14 @@
 - **Fase 4H (commit `ba395b5`, probada en Android):**
   - Reaparición automática de controles táctiles al tocar la pantalla (OK).
   - Detección de la cuadrícula granate en el selector de partida (OK, faltaba eliminar el margen negro interior de 8 px).
-- **Fase 4I (pendiente de prueba en Android):**
-  1. **Selector de partida continuo sin bordes negros (`vdp.cpp`):**
-     - Rellena también el anillo negro de 1 tile (`8 px`) que Soleil dejaba alrededor del marco dorado dentro de `320×224` (y las muescas transparentes de las esquinas) con los mismos tiles granate alineados al píxel y con un sombreado más rico (~62%), para que el marco dorado flote directamente sobre el fondo continuo en `16:9`, `8:7` y `1:1` sin cortes negros.
-  2. **Cabecera y APK etiquetadas con Fase 4I (`MainActivity.kt`, `android-apk.yml`, `build.gradle.kts`):**
-     - Título visible `Soleil Recomp 4I` y artefacto `soleil-recomp-fase4i-debug.apk` (`versionCode = 12`, `versionName = "0.5.9-fase4i"`).
+- **Fase 4I (commit `b979626`, probada en Android):**
+  - Eliminados los huecos negros en el selector de partida, detectándose que el marco original ocupaba `312×208` descentrado dentro de `320×224`.
+- **Fase 4J (pendiente de prueba en Android):**
+  1. **Marco del selector de partida expandido y centrado al 100% en `4:3` (`320×224`) y totalmente simétrico en `16:9`, `8:7` y `1:1` (`vdp.cpp`, `vdp.h`):**
+     - `remapFileSelectPlaneBTile()` desplaza los bordes del marco dorado y sus esquinas de hojas verdes exactamente hasta los límites de `320×224` (`Col 0..39`, `Row 0..27`) sin deformar ni mover ningún texto ni sprite.
+     - En `4:3` el marco llena toda la pantalla centrado; en `16:9` solo se extiende con tiles granate simétricos a izquierda y derecha (tocando arriba y abajo); en `8:7` y `1:1` solo se extiende arriba y abajo (tocando izquierda y derecha), exactamente igual que el menú de pausa.
+  2. **Cabecera y APK etiquetadas con Fase 4J (`MainActivity.kt`, `android-apk.yml`, `build.gradle.kts`):**
+     - Título visible `Soleil Recomp 4J` y artefacto `soleil-recomp-fase4j-debug.apk` (`versionCode = 13`, `versionName = "0.5.10-fase4j"`).
 
 ## 3. Notas técnicas
 - En este PC Windows no hay Java/C++/CMake locales; toda la compilación de APK ocurre en **GitHub Actions** (`ubuntu-latest`).
