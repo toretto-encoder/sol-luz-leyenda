@@ -131,10 +131,16 @@ private:
         bool extendRightBay16{false};
         bool openLeftPlaneB{false};
         bool openRightPlaneB{false};
+        bool solidLeft{false};
+        bool solidRight{false};
+        bool solidTop{false};
+        bool solidBottom{false};
         int viewMinX{0};
         int viewMaxX{0};
         int viewMinY{0};
         int viewMaxY{0};
+        bool oobUseSolidRgba{false};
+        uint32_t oobSolidRgba{0xFF000000U};
         bool oobUseDarkColor{false};
         uint8_t oobColorIdx{0};
         bool oobHighPrio{false};

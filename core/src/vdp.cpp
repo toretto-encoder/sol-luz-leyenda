@@ -490,6 +490,14 @@ void Vdp::prepareThorFrameContext(const ThorMapContext& prevThorCtx) {
                 thorCtx_.useSavedWram = true;
                 thorCtx_.planeA = savedA;
                 thorCtx_.planeB = savedB;
+                if (thorCtx_.oobUseSolidRgba) {
+                    uint8_t r = 0, g = 0, b = 0;
+                    sampleActiveLayerRgb(0, 4, r, g, b);
+                    thorCtx_.oobSolidRgba = static_cast<uint32_t>(r) |
+                                            (static_cast<uint32_t>(g) << 8) |
+                                            (static_cast<uint32_t>(b) << 16) |
+                                            0xFF000000U;
+                }
                 return;
             }
         }
@@ -556,6 +564,71 @@ void Vdp::prepareThorFrameContext(const ThorMapContext& prevThorCtx) {
         }
         thorCtx_.openLeftPlaneB = (leftBlankA >= 12 && leftNonBlankB >= 10);
         thorCtx_.openRightPlaneB = (rightBlankA >= 12 && rightNonBlankB >= 10);
+    }
+
+    // Interiores y salas cerradas rodeadas de un color de fondo solido uniforme en ambos bordes
+    // laterales (ej. cabaña del anciano 0F-00, cabaña 0F-01, salas interiores 06-xx):
+    // conservar ese mismo color solido a pantalla completa en 16:9, 8:7 y 1:1 sin degradado a negro.
+    thorCtx_.solidLeft = false;
+    thorCtx_.solidRight = false;
+    thorCtx_.solidTop = false;
+    thorCtx_.solidBottom = false;
+    thorCtx_.oobUseSolidRgba = false;
+    thorCtx_.oobSolidRgba = 0xFF000000U;
+    if (!thorCtx_.extendRightBay16 && !thorCtx_.openLeftPlaneB && !thorCtx_.openRightPlaneB) {
+        auto checkVerticalEdge = [&](int xA, int xB, uint8_t& outR, uint8_t& outG, uint8_t& outB) -> bool {
+            sampleActiveLayerRgb(xA, 4, outR, outG, outB);
+            for (int y = 4; y < 224; y += 8) {
+                uint8_t r = 0, g = 0, b = 0;
+                sampleActiveLayerRgb(xA, y, r, g, b);
+                if (r != outR || g != outG || b != outB) {
+                    return false;
+                }
+                sampleActiveLayerRgb(xB, y, r, g, b);
+                if (r != outR || g != outG || b != outB) {
+                    return false;
+                }
+            }
+            return true;
+        };
+        auto checkHorizontalEdge = [&](int yA, int yB, uint8_t rRef, uint8_t gRef, uint8_t bRef) -> bool {
+            for (int x = 4; x < 320; x += 8) {
+                uint8_t r = 0, g = 0, b = 0;
+                sampleActiveLayerRgb(x, yA, r, g, b);
+                if (r != rRef || g != gRef || b != bRef) {
+                    return false;
+                }
+                sampleActiveLayerRgb(x, yB, r, g, b);
+                if (r != rRef || g != gRef || b != bRef) {
+                    return false;
+                }
+            }
+            return true;
+        };
+
+        uint8_t rL = 0, gL = 0, bL = 0;
+        uint8_t rR = 0, gR = 0, bR = 0;
+        if (checkVerticalEdge(0, 3, rL, gL, bL) &&
+            checkVerticalEdge(316, 319, rR, gR, bR) &&
+            rL == rR && gL == gR && bL == bR) {
+            thorCtx_.solidLeft = true;
+            thorCtx_.solidRight = true;
+            thorCtx_.solidTop = checkHorizontalEdge(0, 3, rL, gL, bL);
+            thorCtx_.solidBottom = checkHorizontalEdge(220, 223, rL, gL, bL);
+            thorCtx_.oobUseSolidRgba = true;
+            thorCtx_.oobSolidRgba = static_cast<uint32_t>(rL) |
+                                    (static_cast<uint32_t>(gL) << 8) |
+                                    (static_cast<uint32_t>(bL) << 16) |
+                                    0xFF000000U;
+            if (maxCamY == 0) {
+                if (thorCtx_.solidTop) {
+                    thorCtx_.viewMinY = std::max(thorCtx_.viewMinY, primary.baseCamY);
+                }
+                if (thorCtx_.solidBottom) {
+                    thorCtx_.viewMaxY = std::min(thorCtx_.viewMaxY, primary.baseCamY + 224);
+                }
+            }
+        }
     }
 
     // Color objetivo de disolucion suave en los margenes de salas estrechas (320 px):
@@ -2411,12 +2484,15 @@ void Vdp::renderScanline(int mdY, uint8_t* rgbaOut, int outW, int outH) const {
     const int thorPriWorldY = thorCtx_.primaryIsPlaneB ? thorWorldYB : thorWorldYA;
     const int thorPriBaseCamY = thorPriWorldY - mdY;
 
-    const bool thorFadeLeft = useThorExt && !thorCtx_.openLeftPlaneB &&
+    const bool thorFadeLeft = useThorExt && !thorCtx_.openLeftPlaneB && !thorCtx_.solidLeft &&
                               ((thorPriOriginX - offsetX) < thorCtx_.viewMinX);
     const bool thorFadeRight = useThorExt && !thorCtx_.openRightPlaneB && !thorCtx_.extendRightBay16 &&
+                               !thorCtx_.solidRight &&
                                ((thorPriOriginX + (renderW - 1 - offsetX)) >= thorCtx_.viewMaxX);
-    const bool thorFadeTop = useThorExt && ((thorPriBaseCamY - offsetY) < thorCtx_.viewMinY);
-    const bool thorFadeBottom = useThorExt && ((thorPriBaseCamY + (outH - 1 - offsetY)) >= thorCtx_.viewMaxY);
+    const bool thorFadeTop = useThorExt && !thorCtx_.solidTop &&
+                             ((thorPriBaseCamY - offsetY) < thorCtx_.viewMinY);
+    const bool thorFadeBottom = useThorExt && !thorCtx_.solidBottom &&
+                                ((thorPriBaseCamY + (outH - 1 - offsetY)) >= thorCtx_.viewMaxY);
 
     int thorSampleMdY = mdY;
     bool thorLineHardOobY = false;
@@ -2425,7 +2501,7 @@ void Vdp::renderScanline(int mdY, uint8_t* rgbaOut, int outW, int outH) const {
         if (thorPriWorldY < thorCtx_.viewMinY) {
             thorLineOobY = true;
             const int distY = thorCtx_.viewMinY - thorPriWorldY;
-            if (distY > kThorFadeOut) {
+            if (thorCtx_.solidTop || distY > kThorFadeOut) {
                 thorLineHardOobY = true;
             } else {
                 const int bT = thorCtx_.viewMinY - thorPriBaseCamY;
@@ -2436,7 +2512,7 @@ void Vdp::renderScanline(int mdY, uint8_t* rgbaOut, int outW, int outH) const {
         } else if (thorPriWorldY >= thorCtx_.viewMaxY) {
             thorLineOobY = true;
             const int distY = thorPriWorldY - thorCtx_.viewMaxY + 1;
-            if (distY > kThorFadeOut) {
+            if (thorCtx_.solidBottom || distY > kThorFadeOut) {
                 thorLineHardOobY = true;
             } else {
                 const int bB = thorCtx_.viewMaxY - thorPriBaseCamY;
@@ -2455,6 +2531,9 @@ void Vdp::renderScanline(int mdY, uint8_t* rgbaOut, int outW, int outH) const {
         }
         const int priWx = thorPriOriginX + mdX;
         if (priWx < thorCtx_.viewMinX) {
+            if (thorCtx_.solidLeft) {
+                return false;
+            }
             if (thorCtx_.openLeftPlaneB && !thorLineOobY) {
                 if (!isPlaneB) {
                     return false;
@@ -2473,6 +2552,9 @@ void Vdp::renderScanline(int mdY, uint8_t* rgbaOut, int outW, int outH) const {
             return true;
         }
         if (priWx >= thorCtx_.viewMaxX) {
+            if (thorCtx_.solidRight) {
+                return false;
+            }
             if (thorCtx_.extendRightBay16 && !thorLineOobY) {
                 outSampleMdX = mdX;
                 return true;
@@ -3093,10 +3175,13 @@ void Vdp::renderScanline(int mdY, uint8_t* rgbaOut, int outW, int outH) const {
                                 0xFF000000U;
     const uint32_t opaqueBlack = 0xFF000000U;
     const uint8_t thorOobSh = (shEnabled && !thorCtx_.oobHighPrio) ? 0U : 1U;
-    const uint32_t thorOobRgba = thorCtx_.oobUseDarkColor
-                                     ? cramRgba_[thorOobSh][thorCtx_.oobColorIdx & 0x3FU]
-                                     : opaqueBlack;
+    const uint32_t thorOobRgba = thorCtx_.oobUseSolidRgba
+                                     ? thorCtx_.oobSolidRgba
+                                     : (thorCtx_.oobUseDarkColor
+                                            ? cramRgba_[thorOobSh][thorCtx_.oobColorIdx & 0x3FU]
+                                            : opaqueBlack);
     const bool thorAnyFade = thorFadeLeft || thorFadeRight || thorFadeTop || thorFadeBottom;
+    const bool thorAnySolid = thorCtx_.solidLeft || thorCtx_.solidRight || thorCtx_.solidTop || thorCtx_.solidBottom;
     const bool checkFileSelectCorner = maskMenusTo43 && menuWallMode_ == MenuWallMode::FileSelectGrid &&
                                        (mdY < 16 || mdY >= 208);
 
@@ -3116,47 +3201,57 @@ void Vdp::renderScanline(int mdY, uint8_t* rgbaOut, int outW, int outH) const {
             continue;
         }
 
-        if (useThorExt && thorAnyFade && !sprOpaque[dstX]) {
+        if (useThorExt && (thorAnySolid || thorAnyFade) && !sprOpaque[dstX]) {
             const int priWx = thorPriOriginX + mdX;
-            int wX = 256;
-            if (thorFadeLeft && priWx < thorCtx_.viewMinX + kThorFadeIn) {
-                const int d = (thorCtx_.viewMinX + kThorFadeIn) - priWx;
-                const int t = std::clamp(kThorFadeSpan - d, 0, kThorFadeSpan);
-                wX = (t * t) >> 2;
-            } else if (thorFadeRight && priWx >= thorCtx_.viewMaxX - kThorFadeIn) {
-                const int d = priWx - (thorCtx_.viewMaxX - kThorFadeIn) + 1;
-                const int t = std::clamp(kThorFadeSpan - d, 0, kThorFadeSpan);
-                wX = (t * t) >> 2;
-            }
-            int wY = 256;
-            if (thorFadeTop && thorPriWorldY < thorCtx_.viewMinY + kThorFadeIn) {
-                const int d = (thorCtx_.viewMinY + kThorFadeIn) - thorPriWorldY;
-                const int t = std::clamp(kThorFadeSpan - d, 0, kThorFadeSpan);
-                wY = (t * t) >> 2;
-            } else if (thorFadeBottom && thorPriWorldY >= thorCtx_.viewMaxY - kThorFadeIn) {
-                const int d = thorPriWorldY - (thorCtx_.viewMaxY - kThorFadeIn) + 1;
-                const int t = std::clamp(kThorFadeSpan - d, 0, kThorFadeSpan);
-                wY = (t * t) >> 2;
-            }
-            const int w = (wX * wY) >> 8;
-            if (w <= 0) {
+            if (thorAnySolid &&
+                ((thorCtx_.solidLeft && priWx < thorCtx_.viewMinX) ||
+                 (thorCtx_.solidRight && priWx >= thorCtx_.viewMaxX) ||
+                 (thorCtx_.solidTop && thorPriWorldY < thorCtx_.viewMinY) ||
+                 (thorCtx_.solidBottom && thorPriWorldY >= thorCtx_.viewMaxY))) {
                 std::memcpy(rowOut + dstX * 4, &thorOobRgba, 4U);
                 continue;
             }
-            if (w < 256) {
-                const uint8_t shLevel = shEnabled ? shBuf[dstX] : 1U;
-                const uint32_t srcRgba = cramRgba_[shLevel][colBuf[dstX] & 0x3FU];
-                const int sr = static_cast<int>(srcRgba & 0xFFU);
-                const int sg = static_cast<int>((srcRgba >> 8) & 0xFFU);
-                const int sb = static_cast<int>((srcRgba >> 16) & 0xFFU);
-                const int tr = static_cast<int>(thorOobRgba & 0xFFU);
-                const int tg = static_cast<int>((thorOobRgba >> 8) & 0xFFU);
-                const int tb = static_cast<int>((thorOobRgba >> 16) & 0xFFU);
-                rowOut[dstX * 4 + 0] = static_cast<uint8_t>(tr + ((sr - tr) * w) / 256);
-                rowOut[dstX * 4 + 1] = static_cast<uint8_t>(tg + ((sg - tg) * w) / 256);
-                rowOut[dstX * 4 + 2] = static_cast<uint8_t>(tb + ((sb - tb) * w) / 256);
-                rowOut[dstX * 4 + 3] = 255;
-                continue;
+            if (thorAnyFade) {
+                int wX = 256;
+                if (thorFadeLeft && priWx < thorCtx_.viewMinX + kThorFadeIn) {
+                    const int d = (thorCtx_.viewMinX + kThorFadeIn) - priWx;
+                    const int t = std::clamp(kThorFadeSpan - d, 0, kThorFadeSpan);
+                    wX = (t * t) >> 2;
+                } else if (thorFadeRight && priWx >= thorCtx_.viewMaxX - kThorFadeIn) {
+                    const int d = priWx - (thorCtx_.viewMaxX - kThorFadeIn) + 1;
+                    const int t = std::clamp(kThorFadeSpan - d, 0, kThorFadeSpan);
+                    wX = (t * t) >> 2;
+                }
+                int wY = 256;
+                if (thorFadeTop && thorPriWorldY < thorCtx_.viewMinY + kThorFadeIn) {
+                    const int d = (thorCtx_.viewMinY + kThorFadeIn) - thorPriWorldY;
+                    const int t = std::clamp(kThorFadeSpan - d, 0, kThorFadeSpan);
+                    wY = (t * t) >> 2;
+                } else if (thorFadeBottom && thorPriWorldY >= thorCtx_.viewMaxY - kThorFadeIn) {
+                    const int d = thorPriWorldY - (thorCtx_.viewMaxY - kThorFadeIn) + 1;
+                    const int t = std::clamp(kThorFadeSpan - d, 0, kThorFadeSpan);
+                    wY = (t * t) >> 2;
+                }
+                const int w = (wX * wY) >> 8;
+                if (w <= 0) {
+                    std::memcpy(rowOut + dstX * 4, &thorOobRgba, 4U);
+                    continue;
+                }
+                if (w < 256) {
+                    const uint8_t shLevel = shEnabled ? shBuf[dstX] : 1U;
+                    const uint32_t srcRgba = cramRgba_[shLevel][colBuf[dstX] & 0x3FU];
+                    const int sr = static_cast<int>(srcRgba & 0xFFU);
+                    const int sg = static_cast<int>((srcRgba >> 8) & 0xFFU);
+                    const int sb = static_cast<int>((srcRgba >> 16) & 0xFFU);
+                    const int tr = static_cast<int>(thorOobRgba & 0xFFU);
+                    const int tg = static_cast<int>((thorOobRgba >> 8) & 0xFFU);
+                    const int tb = static_cast<int>((thorOobRgba >> 16) & 0xFFU);
+                    rowOut[dstX * 4 + 0] = static_cast<uint8_t>(tr + ((sr - tr) * w) / 256);
+                    rowOut[dstX * 4 + 1] = static_cast<uint8_t>(tg + ((sg - tg) * w) / 256);
+                    rowOut[dstX * 4 + 2] = static_cast<uint8_t>(tb + ((sb - tb) * w) / 256);
+                    rowOut[dstX * 4 + 3] = 255;
+                    continue;
+                }
             }
         }
 
