@@ -1,6 +1,6 @@
 # Estado del Proyecto — Soleil Recomp (Android)
 
-> Última actualización: **Fase 4P compilada (pendiente de verificar en Android)** (APK `soleil-recomp-fase4p-debug.apk`) — ajustado en `16:9` el dosel lateral de árboles en primer plano (Campo de entrenamiento Rafresa y bosques con `Map 1F`) para mantener el mismo límite exacto que en `4:3`, manteniendo `8:7` y `1:1` intactos.
+> Última actualización: **Fase 4P verificada en Android** (commit `b823a28`, APK `soleil-recomp-fase4p-debug.apk`) — ajustado en `16:9` el dosel lateral de árboles en primer plano (Campo de entrenamiento Rafresa y bosques con `Map 1F`) con límite idéntico al de `4:3`, manteniendo `8:7` y `1:1` intactos.
 
 ## 1. ROM local analizada (NO está en GitHub)
 - Archivo local: `rom_local/Soleil (Spain).md` (siempre bloqueada en `.gitignore`).
@@ -71,10 +71,10 @@
      - En pantallas de 90/120 Hz mantiene el reloj a 60.00 Hz con ajuste ultra-suave (±0,15 ms).
   3. **Cabecera y APK etiquetadas con Fase 4O (`MainActivity.kt`, `android-apk.yml`, `build.gradle.kts`):**
      - Título visible `Soleil 4O` y artefacto `soleil-recomp-fase4o-debug.apk` (`versionCode = 18`, `versionName = "0.5.15-fase4o"`).
-- **Fase 4P (pendiente de prueba en Android):**
+- **Fase 4P (commit `b823a28`, probada y verificada en Android):**
   1. **Límite exacto de los árboles laterales en primer plano en `16:9` (`vdp.h`, `vdp.cpp`):**
      - En el Campo de entrenamiento Rafresa y los demás bosques con dosel lateral en Plane A (`$FFA4DC = 1`, modo parallax `$FFA54A = 2`, `Map 1F` de `512 px`: `96 px` árbol izquierdo + `320 px` centro transparente + `96 px` árbol derecho), solo en `16:9` (`426 px`) el hueco central transparente se ensancha dinámicamente `106 px` (`renderW - activeW`) sin envoltorio y su desplazamiento horizontal se remapea al rango original de `4:3`.
-     - En ambos extremos (izquierdo y derecho), los árboles laterales quedan exactamente en el mismo límite sobre el área jugable que en `4:3`, eliminando el árbol envuelto en el borde izquierdo y la invasión extra en el derecho. `4:3`, `8:7` y `1:1` no se modifican.
+     - En ambos extremos (izquierdo y derecho), los árboles laterales quedan exactamente en el mismo límite sobre el área jugable que en `4:3`, eliminando el árbol envuelto en el borde izquierdo y la invasión extra en el derecho (OK). `4:3`, `8:7` y `1:1` no se modifican (OK).
   2. **Cabecera y APK etiquetadas con Fase 4P (`MainActivity.kt`, `android-apk.yml`, `build.gradle.kts`):**
      - Título visible `Soleil 4P` y artefacto `soleil-recomp-fase4p-debug.apk` (`versionCode = 19`, `versionName = "0.5.16-fase4p"`).
 
