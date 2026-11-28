@@ -105,12 +105,57 @@ private:
         FileSelectGrid
     };
 
+    struct ThorPlaneState {
+        bool active{false};
+        bool wrap{false};
+        uint16_t wramOffset{0};
+        int mapWTiles{0};
+        int mapHTiles{0};
+        int mapWidthPx{0};
+        int mapHeightPx{0};
+        int rowShift{0};
+        int baseCamX{0};
+        int baseCamY{0};
+        int baseHScroll{0};
+        int baseVScroll{0};
+    };
+
+    struct ThorMapContext {
+        bool active{false};
+        bool primaryIsPlaneB{false};
+        int viewMinX{0};
+        int viewMaxX{0};
+        int viewMinY{0};
+        int viewMaxY{0};
+        bool oobUseSolid{false};
+        uint8_t oobColorIdx{0};
+        bool oobHighPrio{false};
+        ThorPlaneState planeA{};
+        ThorPlaneState planeB{};
+    };
+
     void executeDma(MemoryBus& bus);
     void advanceAddress();
     uint16_t readVramWord(uint16_t addr) const;
     void writeVramWord(uint16_t addr, uint16_t value);
     void writeCramColor(uint8_t index, uint16_t mdColor9Bit);
     uint16_t readWramWord(uint16_t addr) const;
+    uint32_t readWramLong(uint16_t addr) const;
+    uint16_t sampleThorPlaneTile(const ThorPlaneState& plane, int worldX, int worldY) const;
+    int verifyThorPlaneCandidate(const ThorPlaneState& plane,
+                                 int candCamX,
+                                 int candCamY,
+                                 uint16_t planeBase,
+                                 int actualHScroll,
+                                 int actualVScroll) const;
+    bool tryActivateThorPlane(uint16_t structAddr,
+                              uint16_t planeBase,
+                              int actualHScroll,
+                              int actualVScroll,
+                              bool isPrimary,
+                              const ThorPlaneState& prevPlane,
+                              ThorPlaneState& outPlane) const;
+    void prepareThorFrameContext(const ThorMapContext& prevThorCtx);
     uint16_t sampleSoleilMetatile(uint16_t metaIdx, int fineX16, int fineY16) const;
     uint16_t sampleSoleilMapTile(int worldX,
                                  int worldY,
@@ -171,6 +216,7 @@ private:
     const uint8_t* workRam_{nullptr};
     const RomImage* rom_{nullptr};
     SoleilMapContext mapCtx_{};
+    ThorMapContext thorCtx_{};
     MenuWallMode menuWallMode_{MenuWallMode::None};
     bool fileSelectExpandFrame_{false};
     std::array<uint16_t, 4> menuWallTiles_{};

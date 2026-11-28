@@ -1,6 +1,6 @@
 # Estado del Proyecto — Sol, Luz y Leyenda (Trilogía RPG Mega Drive para Android)
 
-> Última actualización: **Fase 5G VERIFICADA — *Soleil* CERRADO al 100 % en las 4 proporciones (`4:3`, `16:9`, `8:7` y `1:1`)** (commit `f31ad02`, APK `sol-luz-leyenda-fase5g-debug.apk`). Siguiente paso: comenzar **Fase 6A (*The Story of Thor*)** — análisis interno de `rom_local/Story of Thor.bin`, herramientas temporales de depuración (Modo Dios, número de zona en vivo, salto de zonas `L2`/`R2`) y perfil de pantalla extendida (`16:9`, `8:7` y `1:1`) dejando *Soleil* totalmente intacto.
+> Última actualización: **Fase 6A (*The Story of Thor*) — Análisis de ROM completado, Modo Debug con número de zona en vivo y salto a las 186 zonas (`L2`/`R2`), y primera versión jugable en pantalla extendida (`16:9`, `8:7` y `1:1`) sin tocar *Soleil*** (APK `sol-luz-leyenda-fase6a-debug.apk`, pendiente de verificación en Android). Siguiente paso: probar *The Story of Thor* en `16:9`, `8:7` y `1:1` y pulir detalles visuales/HUD/zonas especiales en Fase 6B.
 
 ## 1. ROMs locales analizadas (NUNCA suben a GitHub — bloqueadas en `.gitignore`)
 - **`rom_local/Soleil (Spain).md`**: `2 MB` (`GM MK-01182-00`, oct 1994), binario directo, Región `'E'` (PAL → motor a 60 Hz), 3 botones (`'J'`), SRAM `8 KB` (`0x200001–0x203FFF`), checksum `0x9878`.
@@ -136,6 +136,17 @@
      - Nuevo modo `SoleilOobMode::CabinColumn`: en `ty < 0` (`8:7` y `1:1`), clona verticalmente los metatiles `0x003` (col 9) y `0x004` (col 10) de la columna central de madera y conserva el fondo uniforme (`0x000`) en el resto, cubriendo automáticamente las 18 salas (`0x35..0x38`, `0x4A..0x4D`, `0x4F`, `0x5B`, `0x5E..0x61`, `0x6F..0x72`) (OK).
   4. **APK etiquetada con Fase 5G (`build.gradle.kts`, `android-apk.yml`, `NativeEngine.kt`, `MainActivity.kt`):**
      - Artefacto `sol-luz-leyenda-fase5g-debug.apk` (`versionCode = 26`, `versionName = "0.6.6-fase5g"`).
+- **Fase 6A (en verificación en Android — primera versión jugable extendida + Modo Debug de *The Story of Thor*, *Soleil* 100 % intacto):**
+  1. **Análisis interno completo de `rom_local/Story of Thor.bin` (3 MB, `GM MK-1354 -00`, 6 botones):**
+     - Estructuras de tilemap completo sin compresión en WRAM: **`$FF1716`** (Plane A, `$C000`) y **`$FF173E`** (Plane B, `$E000`), con puntero directo a palabras VDP de 16 bits en `+$16` (`$FF3FAC+`), dimensiones en tiles (`+$20`, `+$22`), stride shift (`+$24`), cámara (`+$00`, `+$04`) y límites reales de sala (`$FF177A` = `ancho-320`, `$FF177C` = `alto-240`).
+     - Zona actual en **`$FF0E40`** (`(área << 8) | sala`, estado de juego `$FF10AE` = `0x08`/`0x0C`), tabla oficial de desarrollo en **`$05D918`** con las **186 zonas válidas** y coordenadas de entrada, 9 recortadores de sprites en `0x00AD60..0x00B91A`, y variables de jugador (`$FF1A70..$FF1A76` HP/SP, `$FF0D7A` 4 espíritus + flag Area Select, `$FF0D82..$FF0DBA` armas infinitas/objetos/gemas).
+  2. **Modo Depuración completo para *The Story of Thor* (`rom.h/cpp`, `memory_bus.h/cpp`, `engine.h/cpp`, `jni_bridge.cpp`, `NativeEngine.kt`, `MainActivity.kt`):**
+     - Número de zona en vivo en cabecera (`Thor 6A · Zona XX-YY`), **Modo Dios** (HP y SP infinitos), **Desbloquear todo** (4 Espíritus, 7 armas con usos infinitos, 16 objetos, gemas al máximo y Max HP/SP), salto rápido de zona con **`L2`/`R2`**, selector de zonas destacadas y selector dinámico de las **186 zonas** leídas en vivo desde la ROM local (trampolín seguro en memoria hacia el cargador oficial `$00CBB8`).
+  3. **Primera versión jugable en pantalla extendida (`16:9`, `8:7` y `1:1`) (`vdp.h/cpp`, `rom.cpp`, `memory_bus.cpp`):**
+     - Perfil `ThorMapContext` completamente aislado del código de *Soleil*: renderizado directo desde los tilemaps WRAM de Plane A y Plane B con verificación en vivo de 12 puntos contra VRAM (manteniendo títulos, diario, mapa del mundo y finales centrados y limpios).
+     - Recorte suave de cámara en `16:9`, `8:7` y `1:1` (trampolín en memoria en `$00D250`) y ampliación de los 9 recortadores de sprites (cero popping lateral/vertical) + omisión segura del bucle de checksum en arranque (`0x000354`).
+  4. **APK etiquetada con Fase 6A (`build.gradle.kts`, `android-apk.yml`, `NativeEngine.kt`, `MainActivity.kt`):**
+     - Artefacto `sol-luz-leyenda-fase6a-debug.apk` (`versionCode = 27`, `versionName = "0.7.0-fase6a"`).
 
 ## 3. Resumen del estado actual y hoja de ruta
 - **Launcher y juegos:** Pantalla **«Sol, Luz y Leyenda»** con *Soleil*, *The Story of Thor* y *Light Crusader* funcionando a 60 Hz, ROM y guardado SRAM independientes por juego (`soleil_save.srm`, `thor_save.srm`, `lightcrusader_save.srm`).

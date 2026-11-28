@@ -204,7 +204,7 @@ class MainActivity : Activity() {
         }
 
         titleView = TextView(this).apply {
-            text = "Soleil 5G"
+            text = "Soleil 6A"
             maxLines = 1
             ellipsize = TextUtils.TruncateAt.END
             setTextColor(Color.parseColor("#F8FAFC"))
@@ -385,7 +385,7 @@ class MainActivity : Activity() {
         }
 
         val appSubtitle = TextView(this).apply {
-            text = "Fase 5G · Trilogía RPG Mega Drive (60 Hz)"
+            text = "Fase 6A · Trilogía RPG Mega Drive (60 Hz)"
             gravity = Gravity.CENTER
             setTextColor(Color.parseColor("#94A3B8"))
             setTextSize(TypedValue.COMPLEX_UNIT_SP, 12f)
@@ -785,12 +785,18 @@ class MainActivity : Activity() {
             return true
         }
 
-        if (DEBUG_TOOLS_ENABLED && activeSlot == GameSlot.SOLEIL &&
+        if (DEBUG_TOOLS_ENABLED &&
+            (activeSlot == GameSlot.SOLEIL || activeSlot == GameSlot.STORY_OF_THOR) &&
             (event.keyCode == KeyEvent.KEYCODE_BUTTON_L2 || event.keyCode == KeyEvent.KEYCODE_BUTTON_R2)
         ) {
             if (event.action == KeyEvent.ACTION_DOWN && event.repeatCount == 0) {
                 hideTouchControlsOnPhysicalInput()
-                stepSoleilDebugRoom(if (event.keyCode == KeyEvent.KEYCODE_BUTTON_L2) -1 else 1)
+                val delta = if (event.keyCode == KeyEvent.KEYCODE_BUTTON_L2) -1 else 1
+                if (activeSlot == GameSlot.SOLEIL) {
+                    stepSoleilDebugRoom(delta)
+                } else {
+                    stepThorDebugZone(delta)
+                }
             }
             return true
         }
@@ -835,17 +841,19 @@ class MainActivity : Activity() {
                 return true
             }
 
-            if (DEBUG_TOOLS_ENABLED && activeSlot == GameSlot.SOLEIL) {
+            if (DEBUG_TOOLS_ENABLED &&
+                (activeSlot == GameSlot.SOLEIL || activeSlot == GameSlot.STORY_OF_THOR)
+            ) {
                 val l2Now = event.getAxisValue(MotionEvent.AXIS_LTRIGGER) > 0.5f ||
                     event.getAxisValue(MotionEvent.AXIS_BRAKE) > 0.5f
                 val r2Now = event.getAxisValue(MotionEvent.AXIS_RTRIGGER) > 0.5f ||
                     event.getAxisValue(MotionEvent.AXIS_GAS) > 0.5f
                 if (l2Now && !debugL2AxisPressed) {
                     hideTouchControlsOnPhysicalInput()
-                    stepSoleilDebugRoom(-1)
+                    if (activeSlot == GameSlot.SOLEIL) stepSoleilDebugRoom(-1) else stepThorDebugZone(-1)
                 } else if (r2Now && !debugR2AxisPressed) {
                     hideTouchControlsOnPhysicalInput()
-                    stepSoleilDebugRoom(1)
+                    if (activeSlot == GameSlot.SOLEIL) stepSoleilDebugRoom(1) else stepThorDebugZone(1)
                 }
                 debugL2AxisPressed = l2Now
                 debugR2AxisPressed = r2Now
@@ -1206,6 +1214,12 @@ class MainActivity : Activity() {
         val overclockOn = viewportView.withEngineLock { engine.isOverclock68k() }
         val ff = viewportView.fastForwardMultiplier
         val isSoleil = (gameId == GameSlot.SOLEIL.gameId)
+        val isThor = (gameId == GameSlot.STORY_OF_THOR.gameId)
+
+        if (isThor) {
+            openThorDebugMenu(overclockOn, godMode, ff, curRoom)
+            return
+        }
 
         if (!isSoleil) {
             val items = arrayOf(
@@ -1375,6 +1389,172 @@ class MainActivity : Activity() {
             Toast.makeText(
                 this,
                 String.format("Viajando a sala 0x%02X...", roomId),
+                Toast.LENGTH_SHORT
+            ).show()
+        } else {
+            Toast.makeText(this, "Inicia o carga una partida primero para teletransportarte.", Toast.LENGTH_SHORT).show()
+        }
+    }
+
+    private fun formatThorZoneId(roomId: Int): String {
+        if (roomId < 0) return "--"
+        val area = (roomId ushr 8) and 0xFF
+        val room = roomId and 0xFF
+        return String.format("%02X-%02X", area, room)
+    }
+
+    private fun openThorDebugMenu(overclockOn: Boolean, godMode: Boolean, ff: Int, curRoom: Int) {
+        val zoneTag = formatThorZoneId(curRoom)
+        val zoneCount = viewportView.withEngineLock { engine.getDebugZoneIds().size }
+        val items = arrayOf(
+            "Sin ralentizaciones (Turbo 68K): ${if (overclockOn) "ACTIVO" else "OFF (1x)"}",
+            "Modo Dios (Vida y Espíritu infinitos): ${if (godMode) "ACTIVO" else "OFF"}",
+            "Desbloquear todo (4 Espíritus + Armas ∞ + Objetos)",
+            "Velocidad rápida: ${ff}x (toca para cambiar)",
+            "Zona anterior (-1 / L2) [Actual: $zoneTag]",
+            "Zona siguiente (+1 / R2) [Actual: $zoneTag]",
+            "Saltar a zona destacada de Thor...",
+            "Elegir cualquier zona ($zoneCount zonas)..."
+        )
+
+        AlertDialog.Builder(this)
+            .setTitle("Modo Depuración · Thor ($zoneTag)")
+            .setItems(items) { _, which ->
+                when (which) {
+                    0 -> {
+                        val nextOc = !overclockOn
+                        viewportView.withEngineLock { engine.setOverclock68k(nextOc) }
+                        Toast.makeText(
+                            this,
+                            if (nextOc) "Turbo 68K ACTIVO (sin ralentizaciones)." else "CPU 68K a velocidad original (1x).",
+                            Toast.LENGTH_SHORT
+                        ).show()
+                    }
+                    1 -> {
+                        val next = !godMode
+                        viewportView.withEngineLock { engine.setDebugGodMode(next) }
+                        Toast.makeText(
+                            this,
+                            if (next) "Modo Dios ACTIVADO (HP y SP infinitos)." else "Modo Dios desactivado.",
+                            Toast.LENGTH_SHORT
+                        ).show()
+                    }
+                    2 -> {
+                        viewportView.withEngineLock { engine.debugUnlockAll() }
+                        Toast.makeText(
+                            this,
+                            "Desbloqueados: 4 Espíritus, Armas ∞, Objetos y Max HP/SP.",
+                            Toast.LENGTH_SHORT
+                        ).show()
+                    }
+                    3 -> {
+                        val nextFf = when (ff) {
+                            1 -> 2
+                            2 -> 3
+                            else -> 1
+                        }
+                        viewportView.fastForwardMultiplier = nextFf
+                        Toast.makeText(this, "Velocidad: ${nextFf}x", Toast.LENGTH_SHORT).show()
+                    }
+                    4 -> stepThorDebugZone(-1, closeMenu = true)
+                    5 -> stepThorDebugZone(1, closeMenu = true)
+                    6 -> openThorCuratedWarpMenu()
+                    7 -> openThorAllZonesWarpMenu(curRoom)
+                }
+            }
+            .setNegativeButton("Cerrar", null)
+            .show()
+    }
+
+    private fun openThorCuratedWarpMenu() {
+        val labels = THOR_CURATED_ZONES.map {
+            "${formatThorZoneId(it.roomId)} — ${it.label}"
+        }.toTypedArray()
+
+        AlertDialog.Builder(this)
+            .setTitle("Saltar a zona destacada de Thor")
+            .setItems(labels) { _, idx ->
+                warpThorZoneAndResume(THOR_CURATED_ZONES[idx].roomId)
+            }
+            .setNegativeButton("Atrás") { _, _ -> openDebugMenu() }
+            .show()
+    }
+
+    private fun openThorAllZonesWarpMenu(curRoom: Int) {
+        val (ids, rawLabels) = viewportView.withEngineLock {
+            engine.getDebugZoneIds() to engine.getDebugZoneLabels()
+        }
+        if (ids.isEmpty()) {
+            Toast.makeText(this, "No se encontró la tabla de zonas en la ROM.", Toast.LENGTH_SHORT).show()
+            return
+        }
+        val labels = Array(ids.size) { i ->
+            val mark = if (ids[i] == curRoom) "  ◀ actual" else ""
+            val base = if (i < rawLabels.size) rawLabels[i] else formatThorZoneId(ids[i])
+            "$base$mark"
+        }
+        AlertDialog.Builder(this)
+            .setTitle("Todas las zonas de Thor (${ids.size})")
+            .setItems(labels) { _, idx ->
+                warpThorZoneAndResume(ids[idx])
+            }
+            .setNegativeButton("Atrás") { _, _ -> openDebugMenu() }
+            .show()
+    }
+
+    private fun stepThorDebugZone(delta: Int, closeMenu: Boolean = false) {
+        if (!DEBUG_TOOLS_ENABLED || isLauncherVisible || activeSlot != GameSlot.STORY_OF_THOR) {
+            return
+        }
+        val now = android.os.SystemClock.uptimeMillis()
+        if (!closeMenu && now - lastDebugRoomStepMs < 200L) {
+            return
+        }
+        lastDebugRoomStepMs = now
+        val (targetId, targetLabel) = viewportView.withEngineLock {
+            val cur = engine.getDebugCurrentRoom()
+            val ids = engine.getDebugZoneIds()
+            val labels = engine.getDebugZoneLabels()
+            if (cur < 0 || ids.isEmpty()) {
+                -1 to ""
+            } else {
+                val curIdx = ids.indexOf(cur).let { if (it >= 0) it else 0 }
+                val nextIdx = (curIdx + delta + ids.size) % ids.size
+                val lbl = if (nextIdx < labels.size) labels[nextIdx] else formatThorZoneId(ids[nextIdx])
+                ids[nextIdx] to lbl
+            }
+        }
+        if (targetId < 0) {
+            Toast.makeText(this, "Inicia o carga una partida primero para saltar de zona.", Toast.LENGTH_SHORT).show()
+            return
+        }
+        val ok = viewportView.withEngineLock { engine.debugWarpRoom(targetId) }
+        if (ok) {
+            lastReportedRoomId = targetId
+            updateTitleWithRoom(targetId)
+            if (closeMenu) {
+                setFullscreen(true)
+            }
+            debugRoomToast?.cancel()
+            debugRoomToast = Toast.makeText(
+                this,
+                "Zona $targetLabel",
+                Toast.LENGTH_SHORT
+            ).also { it.show() }
+        } else {
+            Toast.makeText(this, "Inicia o carga una partida primero para saltar de zona.", Toast.LENGTH_SHORT).show()
+        }
+    }
+
+    private fun warpThorZoneAndResume(roomId: Int) {
+        val ok = viewportView.withEngineLock { engine.debugWarpRoom(roomId) }
+        if (ok) {
+            lastReportedRoomId = roomId
+            updateTitleWithRoom(roomId)
+            setFullscreen(true)
+            Toast.makeText(
+                this,
+                "Viajando a zona ${formatThorZoneId(roomId)}...",
                 Toast.LENGTH_SHORT
             ).show()
         } else {
@@ -1568,7 +1748,13 @@ class MainActivity : Activity() {
 
     private fun updateTitleWithRoom(roomId: Int) {
         titleView.text = if (DEBUG_TOOLS_ENABLED) {
-            if (roomId >= 0) {
+            if (activeSlot == GameSlot.STORY_OF_THOR) {
+                if (roomId >= 0) {
+                    "${activeSlot.shortTitle} · Zona ${formatThorZoneId(roomId)}"
+                } else {
+                    "${activeSlot.shortTitle} · Zona --"
+                }
+            } else if (roomId >= 0) {
                 String.format("%s · Sala 0x%02X (%d)", activeSlot.shortTitle, roomId, roomId)
             } else {
                 "${activeSlot.shortTitle} · Sala --"
@@ -1722,6 +1908,38 @@ class MainActivity : Activity() {
             SoleilWarpTarget(0x81, "Jefe Corazón / Madre Monstruo"),
             SoleilWarpTarget(0x27, "Zona de agua / playa"),
             SoleilWarpTarget(0x41, "Castillo / torre")
+        )
+
+        private val THOR_CURATED_ZONES = listOf(
+            SoleilWarpTarget(0x001B, "Playa inicial (BEACH)"),
+            SoleilWarpTarget(0x0001, "Pueblo inicial (VILLAGE)"),
+            SoleilWarpTarget(0x0002, "Capital y Castillo (CAPITAL)"),
+            SoleilWarpTarget(0x0003, "Puerto (HARBOR)"),
+            SoleilWarpTarget(0x0006, "Río (RIVER)"),
+            SoleilWarpTarget(0x0008, "Ruinas (RUINS)"),
+            SoleilWarpTarget(0x0009, "Cascadas / Santuario Agua (FALLS)"),
+            SoleilWarpTarget(0x000A, "Pantano (MARSHY1)"),
+            SoleilWarpTarget(0x000E, "Bosque (WOODS1)"),
+            SoleilWarpTarget(0x0011, "Montaña (MOUNT.1)"),
+            SoleilWarpTarget(0x0017, "Cráter / Volcán (CRATER)"),
+            SoleilWarpTarget(0x0018, "Acantilado (CLIFF)"),
+            SoleilWarpTarget(0x0019, "Ermitaño (HERMIT)"),
+            SoleilWarpTarget(0x001A, "Puente (B.BRIDGE)"),
+            SoleilWarpTarget(0x0100, "Mazmorra 01 — Santuario Dytto"),
+            SoleilWarpTarget(0x0105, "Jefe 01-05 BOSS"),
+            SoleilWarpTarget(0x0200, "Mazmorra 02 — Santuario Efreet"),
+            SoleilWarpTarget(0x0205, "Jefe 02-05 BOSS"),
+            SoleilWarpTarget(0x050A, "Jefe 05-10 BOSS"),
+            SoleilWarpTarget(0x0704, "Jefe 07-04 BOSS"),
+            SoleilWarpTarget(0x0804, "Jefe 08-04 BOSS"),
+            SoleilWarpTarget(0x0A0F, "Jefe 10-15 BOSS"),
+            SoleilWarpTarget(0x0B0F, "Jefe 11-15 BOSS"),
+            SoleilWarpTarget(0x0C14, "Jefe Final 12-20 BOSS"),
+            SoleilWarpTarget(0x0C15, "Jefe Final 12-21 BOSS"),
+            SoleilWarpTarget(0x0E01, "Sala del Rey (14-01 KING)"),
+            SoleilWarpTarget(0x0F00, "Casa del Jefe (CHIEF)"),
+            SoleilWarpTarget(0x1000, "Mazmorra Secreta (ALTET.DUNGEON)"),
+            SoleilWarpTarget(0x1200, "Isla Secreta (UCHI.ISLAND)")
         )
     }
 }

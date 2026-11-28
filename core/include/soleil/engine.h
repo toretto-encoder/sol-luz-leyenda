@@ -41,6 +41,8 @@ public:
     void debugUnlockAll();
     bool debugWarpRoom(int roomId);
     int getDebugCurrentRoom() const;
+    std::vector<int> getDebugZoneIds() const;
+    std::vector<std::string> getDebugZoneLabels() const;
 
     // Persistencia de guardado SRAM (8 KB)
     void importSram(const uint8_t* data, size_t size);

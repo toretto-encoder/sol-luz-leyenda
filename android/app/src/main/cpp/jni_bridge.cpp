@@ -7,6 +7,7 @@
 #include <cstring>
 #include <jni.h>
 #include <string>
+#include <vector>
 
 namespace {
 
@@ -167,6 +168,40 @@ JNIEXPORT jint JNICALL
 Java_com_toretto_soleilrecomp_NativeEngine_nativeGetDebugCurrentRoom(JNIEnv*, jobject, jlong handle) {
     auto* engine = fromHandle(handle);
     return engine != nullptr ? static_cast<jint>(engine->getDebugCurrentRoom()) : -1;
+}
+
+JNIEXPORT jintArray JNICALL
+Java_com_toretto_soleilrecomp_NativeEngine_nativeGetDebugZoneIds(JNIEnv* env, jobject, jlong handle) {
+    auto* engine = fromHandle(handle);
+    if (engine == nullptr) {
+        return env->NewIntArray(0);
+    }
+    const std::vector<int> ids = engine->getDebugZoneIds();
+    jintArray out = env->NewIntArray(static_cast<jsize>(ids.size()));
+    if (out != nullptr && !ids.empty()) {
+        std::vector<jint> tmp(ids.begin(), ids.end());
+        env->SetIntArrayRegion(out, 0, static_cast<jsize>(tmp.size()), tmp.data());
+    }
+    return out;
+}
+
+JNIEXPORT jobjectArray JNICALL
+Java_com_toretto_soleilrecomp_NativeEngine_nativeGetDebugZoneLabels(JNIEnv* env, jobject, jlong handle) {
+    auto* engine = fromHandle(handle);
+    jclass strClass = env->FindClass("java/lang/String");
+    if (engine == nullptr || strClass == nullptr) {
+        return env->NewObjectArray(0, strClass, nullptr);
+    }
+    const std::vector<std::string> labels = engine->getDebugZoneLabels();
+    jobjectArray out = env->NewObjectArray(static_cast<jsize>(labels.size()), strClass, nullptr);
+    if (out != nullptr) {
+        for (size_t i = 0; i < labels.size(); ++i) {
+            jstring s = env->NewStringUTF(labels[i].c_str());
+            env->SetObjectArrayElement(out, static_cast<jsize>(i), s);
+            env->DeleteLocalRef(s);
+        }
+    }
+    return out;
 }
 
 JNIEXPORT jfloat JNICALL

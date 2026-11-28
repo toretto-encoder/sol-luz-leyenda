@@ -65,6 +65,19 @@ public:
     // - Ancla el HUD arriba del todo en 8:7 y 1:1
     void applySoleilRuntimePatches(bool expandSprites, int hudOffsetY);
 
+    // Datos y parches en memoria para The Story of Thor (nunca modifican el archivo en disco):
+    // - Amplia los 9 recortadores de sprites para 16:9, 8:7 y 1:1
+    // - Instala trampolines seguros de camara extendida y salto de zonas Debug
+    struct ThorZoneEntry {
+        uint16_t roomId{0};
+        uint16_t spawnX{160};
+        uint16_t spawnY{144};
+        std::string name;
+    };
+    void applyThorRuntimePatches(bool expandSprites);
+    const std::vector<ThorZoneEntry>& thorZones() const;
+    bool findThorZone(int roomId, ThorZoneEntry& out) const;
+
     std::string summaryLine() const;
 
 private:
@@ -75,6 +88,7 @@ private:
     };
 
     void scanSoleilSpritePatches();
+    void scanThorData();
     void patchWord16(uint32_t address, uint16_t value);
     static bool isSmdFormat(const uint8_t* data, size_t size);
     static std::vector<uint8_t> decodeSmd(const uint8_t* data, size_t size);
@@ -85,6 +99,9 @@ private:
     std::vector<uint8_t> data_;
     size_t sizeMask_{0};
     std::vector<RuntimeWordPatch> soleilSpritePatches_;
+    std::vector<RuntimeWordPatch> thorSpritePatches_;
+    std::vector<ThorZoneEntry> thorZones_;
+    bool thorHooksInstalled_{false};
     RomHeader header_{};
     bool loaded_{false};
 };

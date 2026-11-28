@@ -21,7 +21,7 @@ enum class GameSlot(
     SOLEIL(
         gameId = 1,
         title = "Soleil",
-        shortTitle = "Soleil 5G",
+        shortTitle = "Soleil 6A",
         subtitle = "Nextech · 1994 · 4:3 / 16:9 / 8:7 / 1:1",
         romFileName = "soleil_local_rom.bin",
         sramFileName = "soleil_save.srm",
@@ -30,8 +30,8 @@ enum class GameSlot(
     STORY_OF_THOR(
         gameId = 2,
         title = "The Story of Thor",
-        shortTitle = "Thor 5G",
-        subtitle = "Ancient · 1994 · 6 botones · 60 Hz",
+        shortTitle = "Thor 6A",
+        subtitle = "Ancient · 1994 · 6 botones · 4:3 / 16:9 / 8:7 / 1:1",
         romFileName = "thor_local_rom.bin",
         sramFileName = "thor_save.srm",
         accentHex = "#38BDF8"
@@ -39,7 +39,7 @@ enum class GameSlot(
     LIGHT_CRUSADER(
         gameId = 3,
         title = "Light Crusader",
-        shortTitle = "Light 5G",
+        shortTitle = "Light 6A",
         subtitle = "Treasure · 1995 · Isométrico · 60 Hz",
         romFileName = "lightcrusader_local_rom.bin",
         sramFileName = "lightcrusader_save.srm",
@@ -118,6 +118,12 @@ class NativeEngine {
 
     fun getDebugCurrentRoom(): Int =
         if (nativeHandle != 0L) nativeGetDebugCurrentRoom(nativeHandle) else -1
+
+    fun getDebugZoneIds(): IntArray =
+        if (nativeHandle != 0L) nativeGetDebugZoneIds(nativeHandle) else IntArray(0)
+
+    fun getDebugZoneLabels(): Array<String> =
+        if (nativeHandle != 0L) nativeGetDebugZoneLabels(nativeHandle) else emptyArray()
 
     fun getTargetFps(): Float =
         if (nativeHandle != 0L) nativeGetTargetFps(nativeHandle) else 60.0f
@@ -200,6 +206,8 @@ class NativeEngine {
     private external fun nativeDebugUnlockAll(handle: Long)
     private external fun nativeDebugWarpRoom(handle: Long, roomId: Int): Boolean
     private external fun nativeGetDebugCurrentRoom(handle: Long): Int
+    private external fun nativeGetDebugZoneIds(handle: Long): IntArray
+    private external fun nativeGetDebugZoneLabels(handle: Long): Array<String>
     private external fun nativeGetTargetFps(handle: Long): Float
     private external fun nativeSetPad1State(handle: Long, buttonsMask: Int)
     private external fun nativeImportSram(handle: Long, sramBytes: ByteArray)

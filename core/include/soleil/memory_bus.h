@@ -47,11 +47,20 @@ public:
     // (evita que la camara salga del borde real del mapa en 16:9, 8:7 y 1:1)
     void setSoleilCameraPadding(int padX, int padY);
 
+    // Margen de recorte de camara para The Story of Thor (leido por el trampolin $A130E8/$A130EA)
+    void setThorCameraPadding(int padX, int padY);
+
     // Herramientas temporales de depuracion ("Modo Dios") para verificar mapas rapidamente
     void applySoleilGodModeFrame();
     void applySoleilDebugUnlockAll();
     bool warpSoleilRoom(int roomId);
     int getSoleilCurrentRoomId() const;
+
+    void applyThorGodModeFrame();
+    void applyThorDebugUnlockAll();
+    bool warpThorRoom(int roomId);
+    int getThorCurrentRoomId() const;
+
     int getCurrentRoomId() const;
 
     // Acceso de solo lectura a la RAM principal del 68000 (64 KB) para extension de mapa
@@ -78,6 +87,7 @@ private:
     bool romHasSram_{false};
     bool romIsPal_{true};
     bool romIsSoleil_{false};
+    GameId romGameId_{GameId::Unknown};
     uint32_t sramStart_{0};
     uint32_t sramEnd_{0};
 
@@ -86,6 +96,12 @@ private:
 
     int soleilCamPadX_{0};
     int soleilCamPadY_{0};
+    uint16_t thorCamPadX_{0};
+    uint16_t thorCamPadY_{0};
+    bool thorWarpPending_{false};
+    uint16_t thorWarpRoomId_{0};
+    uint16_t thorWarpSpawnX_{160};
+    uint16_t thorWarpSpawnY_{144};
 
     std::array<uint8_t, 65536> workRam_{};
     std::array<uint8_t, 8192> sram_{};

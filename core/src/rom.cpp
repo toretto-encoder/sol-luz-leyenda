@@ -182,6 +182,8 @@ bool RomImage::loadFromBytes(const uint8_t* data, size_t size, std::string& erro
     loaded_ = true;
     if (header_.isSoleil) {
         scanSoleilSpritePatches();
+    } else if (header_.gameId == GameId::StoryOfThor) {
+        scanThorData();
     }
     errorOut.clear();
     return true;
@@ -191,6 +193,9 @@ void RomImage::clear() {
     data_.clear();
     sizeMask_ = 0;
     soleilSpritePatches_.clear();
+    thorSpritePatches_.clear();
+    thorZones_.clear();
+    thorHooksInstalled_ = false;
     header_ = RomHeader{};
     loaded_ = false;
 }
@@ -442,6 +447,245 @@ void RomImage::applySoleilRuntimePatches(bool expandSprites, int hudOffsetY) {
             patchWord16(entry.immAddr, static_cast<uint16_t>(entry.origY - shiftY));
         }
     }
+}
+
+void RomImage::scanThorData() {
+    thorSpritePatches_.clear();
+    thorZones_.clear();
+    thorHooksInstalled_ = false;
+    if (!loaded_ || header_.gameId != GameId::StoryOfThor || data_.size() < 0x60000U) {
+        return;
+    }
+
+    // 1) Escanear los 9 recortadores de sprites de The Story of Thor (0x00AD00..0x00B940):
+    //    Y: subi.w #$0060,dN; cmpi.w #$0110,dN -> ampliar a #$0030 / #$0170 (-80..+288 px)
+    //    X: subi.w #$0060,dN; cmpi.w #$0160,dN -> ampliar a #$0024 / #$01D8 (-92..+380 px, >0 y <512)
+    const uint32_t scanEnd = static_cast<uint32_t>(std::min<size_t>(data_.size(), 0x20000U));
+    for (uint32_t addr = 0x008000U; addr + 10U <= scanEnd; addr += 2U) {
+        const uint16_t opSub = read16(addr);
+        const uint16_t immSub = read16(addr + 2U);
+        const uint16_t opCmp = read16(addr + 4U);
+        const uint16_t immCmp = read16(addr + 6U);
+        const uint16_t opBr = read16(addr + 8U);
+        if ((opSub & 0xFFF8U) == 0x0440U &&
+            immSub == 0x0060U &&
+            opCmp == static_cast<uint16_t>(0x0C40U | (opSub & 0x0007U)) &&
+            (opBr & 0xFF00U) == 0x6200U) {
+            if (immCmp == 0x0110U) {
+                thorSpritePatches_.push_back(RuntimeWordPatch{addr + 2U, 0x0060U, 0x0030U});
+                thorSpritePatches_.push_back(RuntimeWordPatch{addr + 6U, 0x0110U, 0x0170U});
+            } else if (immCmp == 0x0160U) {
+                thorSpritePatches_.push_back(RuntimeWordPatch{addr + 2U, 0x0060U, 0x0024U});
+                thorSpritePatches_.push_back(RuntimeWordPatch{addr + 6U, 0x0160U, 0x01D8U});
+            }
+        }
+    }
+
+    // 2) Leer la tabla oficial de zonas del selector de desarrollo (referenciada en 0x004EEC / 0x004F5E):
+    //    En la ROM europea/espanola reside en 0x05D918; buscar la instruccion lea ($05D918).l,a0 para robustez.
+    uint32_t areaTableAddr = 0U;
+    if (read16(0x004EECU) == 0x41F9U) {
+        areaTableAddr = read32(0x004EEEU);
+    }
+    if (areaTableAddr < 0x10000U || areaTableAddr + 64U >= data_.size()) {
+        return;
+    }
+
+    for (uint32_t area = 0U; area < 0x18U; ++area) {
+        const uint32_t entryPtr = areaTableAddr + area * 2U;
+        if (entryPtr + 2U > data_.size()) {
+            break;
+        }
+        const int16_t areaOff = static_cast<int16_t>(read16(entryPtr));
+        if (areaOff <= 0 || areaOff > 0x4000) {
+            continue;
+        }
+        const uint32_t areaBase = entryPtr + static_cast<uint32_t>(areaOff);
+        if (areaBase + 4U > data_.size()) {
+            continue;
+        }
+        const uint16_t maxRoom = read16(areaBase);
+        if (maxRoom > 64U) {
+            continue;
+        }
+        for (uint32_t r = 0U; r <= maxRoom; ++r) {
+            const uint32_t roomSlot = areaBase + 2U + r * 2U;
+            if (roomSlot + 2U > data_.size()) {
+                break;
+            }
+            const int16_t roomOff = static_cast<int16_t>(read16(roomSlot));
+            if (roomOff <= 0 || roomOff > 0x2000) {
+                continue;
+            }
+            const uint32_t rPtr = roomSlot + static_cast<uint32_t>(roomOff);
+            if (rPtr + 3U > data_.size()) {
+                continue;
+            }
+            ThorZoneEntry z{};
+            z.roomId = static_cast<uint16_t>((area << 8) | r);
+            z.spawnX = static_cast<uint16_t>(static_cast<uint16_t>(data_[rPtr]) << 3);
+            z.spawnY = static_cast<uint16_t>(static_cast<uint16_t>(data_[rPtr + 1U]) << 3);
+            for (uint32_t k = 2U; k < 24U && (rPtr + k) < data_.size(); ++k) {
+                const uint8_t ch = data_[rPtr + k];
+                if (ch == 0U || ch == 0xFFU) {
+                    break;
+                }
+                if (ch >= 32U && ch <= 126U) {
+                    z.name.push_back(static_cast<char>(ch));
+                }
+            }
+            if (z.name.empty()) {
+                char buf[16];
+                std::snprintf(buf, sizeof(buf), "%02X-%02X", area, r);
+                z.name = buf;
+            }
+            thorZones_.push_back(std::move(z));
+        }
+    }
+}
+
+void RomImage::applyThorRuntimePatches(bool expandSprites) {
+    if (!loaded_ || header_.gameId != GameId::StoryOfThor || data_.size() < 0x300000U) {
+        return;
+    }
+
+    // 1) Evitar la pantalla roja de checksum en arranque al cambiar relacion de aspecto en vivo
+    //    (0x00034E: tst.w ($00018E).l; beq.w $0003C6 -> bra.w $0003C6).
+    if (read16(0x00034EU) == 0x4A79U &&
+        read16(0x000350U) == 0x0000U &&
+        read16(0x000352U) == 0x018EU &&
+        read16(0x000354U) == 0x6700U) {
+        patchWord16(0x000354U, 0x6000U);
+    }
+
+    // 2) Instalar trampolines en espacio libre al final de la ROM (0x2FFC00..0x2FFCE0, fuera de SRAM):
+    //    - 0x2FFC00 (hook en 0x008D22): salto seguro de zonas Debug via $A130E0..$A130E7 -> $00CBB8
+    //    - 0x2FFC60 (hook en 0x00D250): recorte suave de camara para 16:9, 8:7 y 1:1 via $A130E8..$A130EB
+    if (!thorHooksInstalled_) {
+        bool tailFree = true;
+        for (uint32_t a = 0x2FFC00U; a < 0x2FFCE0U; ++a) {
+            if (data_[a] != 0xFFU && data_[a] != 0x00U) {
+                tailFree = false;
+                break;
+            }
+        }
+        if (tailFree) {
+            if (read16(0x008D22U) == 0x1039U &&
+                read16(0x008D24U) == 0x00FFU &&
+                read16(0x008D26U) == 0x1864U) {
+                static constexpr uint16_t kWarpStub[] = {
+                    0x4A79U, 0x00A1U, 0x30E0U,          // tst.w ($A130E0).l
+                    0x660CU,                             // bne.s +12 (0x2FFC14)
+                    0x1039U, 0x00FFU, 0x1864U,          // move.b ($FF1864).l,d0
+                    0x4EF9U, 0x0000U, 0x8D28U,          // jmp ($00008D28).l
+                    // do_warp (0x2FFC14):
+                    0x4279U, 0x00A1U, 0x30E0U,          // clr.w ($A130E0).l
+                    0x4EB9U, 0x0000U, 0xCB46U,          // jsr ($0000CB46).l
+                    0x4279U, 0x00FFU, 0x16EAU,          // clr.w ($FF16EA).l
+                    0x33FCU, 0x0002U, 0x00FFU, 0x19E8U, // move.w #$0002,($FF19E8).l
+                    0x51F9U, 0x00FFU, 0x185DU,          // sf ($FF185D).l
+                    0x3039U, 0x00A1U, 0x30E2U,          // move.w ($A130E2).l,d0
+                    0x3639U, 0x00A1U, 0x30E4U,          // move.w ($A130E4).l,d3
+                    0x3839U, 0x00A1U, 0x30E6U,          // move.w ($A130E6).l,d4
+                    0x4EF9U, 0x0000U, 0xCBB8U           // jmp ($0000CBB8).l
+                };
+                for (size_t i = 0; i < sizeof(kWarpStub) / sizeof(kWarpStub[0]); ++i) {
+                    patchWord16(0x2FFC00U + static_cast<uint32_t>(i * 2U), kWarpStub[i]);
+                }
+                patchWord16(0x008D22U, 0x4EF9U);
+                patchWord16(0x008D24U, 0x002FU);
+                patchWord16(0x008D26U, 0xFC00U);
+            }
+
+            if (read16(0x00D250U) == 0x6100U &&
+                read16(0x00D252U) == 0x00CAU &&
+                read16(0x00D254U) == 0x6000U &&
+                read16(0x00D256U) == 0x01F2U) {
+                static constexpr uint16_t kCamClampStub[] = {
+                    0x48E7U, 0x1800U,                   // movem.l d3-d4,-(a7)
+                    // X clamp:
+                    0x3639U, 0x00A1U, 0x30E8U,          // move.w ($A130E8).l,d3 (padX)
+                    0x6F22U,                             // ble.s skip_x (0x2FFC8E)
+                    0x3839U, 0x00FFU, 0x177AU,          // move.w ($FF177A).l,d4 (maxX)
+                    0x6F1AU,                             // ble.s skip_x (0x2FFC8E)
+                    0x3004U,                             // move.w d4,d0
+                    0x9043U,                             // sub.w d3,d0 (effMaxX = maxX - padX)
+                    0xB043U,                             // cmp.w d3,d0
+                    0x6C06U,                             // bge.s x_clamp_range (0x2FFC82)
+                    0xE24CU,                             // lsr.w #1,d4
+                    0x3204U,                             // move.w d4,d1
+                    0x600CU,                             // bra.s skip_x (0x2FFC8E)
+                    // x_clamp_range (0x2FFC82):
+                    0xB243U,                             // cmp.w d3,d1
+                    0x6C02U,                             // bge.s x_hi (0x2FFC88)
+                    0x3203U,                             // move.w d3,d1
+                    // x_hi (0x2FFC88):
+                    0xB240U,                             // cmp.w d0,d1
+                    0x6F02U,                             // ble.s skip_x (0x2FFC8E)
+                    0x3200U,                             // move.w d0,d1
+                    // skip_x / Y clamp (0x2FFC8E):
+                    0x3639U, 0x00A1U, 0x30EAU,          // move.w ($A130EA).l,d3 (padY)
+                    0x6F32U,                             // ble.s done (0x2FFCC8)
+                    0x3839U, 0x00FFU, 0x177CU,          // move.w ($FF177C).l,d4 (maxY = roomH - 240)
+                    0x6F2AU,                             // ble.s done (0x2FFCC8)
+                    0x3004U,                             // move.w d4,d0
+                    0x0640U, 0x0010U,                   // addi.w #$0010,d0 (maxY + 16)
+                    0x9043U,                             // sub.w d3,d0 (effMaxY = maxY + 16 - padY)
+                    0xB043U,                             // cmp.w d3,d0
+                    0x6C12U,                             // bge.s y_clamp_range (0x2FFCBC)
+                    0x3004U,                             // move.w d4,d0
+                    0x0640U, 0x0010U,                   // addi.w #$0010,d0
+                    0xE248U,                             // lsr.w #1,d0
+                    0xB044U,                             // cmp.w d4,d0
+                    0x6F02U,                             // ble.s y_mid_ok (0x2FFCB8)
+                    0x3004U,                             // move.w d4,d0
+                    // y_mid_ok (0x2FFCB8):
+                    0x3400U,                             // move.w d0,d2
+                    0x600CU,                             // bra.s done (0x2FFCC8)
+                    // y_clamp_range (0x2FFCBC):
+                    0xB443U,                             // cmp.w d3,d2
+                    0x6C02U,                             // bge.s y_hi (0x2FFCC2)
+                    0x3403U,                             // move.w d3,d2
+                    // y_hi (0x2FFCC2):
+                    0xB440U,                             // cmp.w d0,d2
+                    0x6F02U,                             // ble.s done (0x2FFCC8)
+                    0x3400U,                             // move.w d0,d2
+                    // done (0x2FFCC8):
+                    0x4CDFU, 0x0018U,                   // movem.l (a7)+,d3-d4
+                    0x4EB9U, 0x0000U, 0xD31CU,          // jsr ($0000D31C).l
+                    0x4EF9U, 0x0000U, 0xD448U           // jmp ($0000D448).l
+                };
+                for (size_t i = 0; i < sizeof(kCamClampStub) / sizeof(kCamClampStub[0]); ++i) {
+                    patchWord16(0x2FFC60U + static_cast<uint32_t>(i * 2U), kCamClampStub[i]);
+                }
+                patchWord16(0x00D250U, 0x4EF9U);
+                patchWord16(0x00D252U, 0x002FU);
+                patchWord16(0x00D254U, 0xFC60U);
+                patchWord16(0x00D256U, 0x4E71U);
+            }
+            thorHooksInstalled_ = true;
+        }
+    }
+
+    // 3) Ampliar o restaurar los 9 recortadores de sprites segun relacion de aspecto
+    for (const auto& patch : thorSpritePatches_) {
+        patchWord16(patch.address, expandSprites ? patch.extendedValue : patch.originalValue);
+    }
+}
+
+const std::vector<RomImage::ThorZoneEntry>& RomImage::thorZones() const {
+    return thorZones_;
+}
+
+bool RomImage::findThorZone(int roomId, ThorZoneEntry& out) const {
+    const uint16_t target = static_cast<uint16_t>(roomId & 0xFFFF);
+    for (const auto& z : thorZones_) {
+        if (z.roomId == target) {
+            out = z;
+            return true;
+        }
+    }
+    return false;
 }
 
 std::string RomImage::summaryLine() const {

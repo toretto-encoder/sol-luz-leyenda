@@ -2,6 +2,7 @@
 
 #include <algorithm>
 #include <cmath>
+#include <cstdio>
 
 namespace soleil {
 
@@ -76,17 +77,26 @@ void Engine::updateRuntimePatches() {
     if (!rom_.isLoaded()) {
         return;
     }
-    if (!rom_.header().isSoleil) {
-        bus_.setSoleilCameraPadding(0, 0);
-        return;
-    }
     const bool expandSprites = (aspectMode_ != AspectRatioMode::Ratio4_3);
     const FrameConfig cfg = getFrameConfig(aspectMode_, true);
-    const int hudOffsetY = (cfg.internalHeight - 224) / 2;
     const int camPadX = (cfg.internalWidth - 320) / 2;
     const int camPadY = (cfg.internalHeight - 224) / 2;
-    rom_.applySoleilRuntimePatches(expandSprites, hudOffsetY);
-    bus_.setSoleilCameraPadding(camPadX, camPadY);
+
+    if (rom_.header().isSoleil) {
+        const int hudOffsetY = (cfg.internalHeight - 224) / 2;
+        rom_.applySoleilRuntimePatches(expandSprites, hudOffsetY);
+        bus_.setSoleilCameraPadding(camPadX, camPadY);
+        bus_.setThorCameraPadding(0, 0);
+        return;
+    }
+    bus_.setSoleilCameraPadding(0, 0);
+
+    if (rom_.header().gameId == GameId::StoryOfThor) {
+        rom_.applyThorRuntimePatches(expandSprites);
+        bus_.setThorCameraPadding(camPadX, camPadY);
+    } else {
+        bus_.setThorCameraPadding(0, 0);
+    }
 }
 
 void Engine::setPad1State(uint16_t buttonsMask) {
@@ -110,14 +120,25 @@ bool Engine::isDebugGodMode() const {
 }
 
 void Engine::debugUnlockAll() {
-    if (rom_.isLoaded() && rom_.header().isSoleil) {
+    if (!rom_.isLoaded()) {
+        return;
+    }
+    if (rom_.header().isSoleil) {
         bus_.applySoleilDebugUnlockAll();
+    } else if (rom_.header().gameId == GameId::StoryOfThor) {
+        bus_.applyThorDebugUnlockAll();
     }
 }
 
 bool Engine::debugWarpRoom(int roomId) {
-    if (rom_.isLoaded() && rom_.header().isSoleil) {
+    if (!rom_.isLoaded()) {
+        return false;
+    }
+    if (rom_.header().isSoleil) {
         return bus_.warpSoleilRoom(roomId);
+    }
+    if (rom_.header().gameId == GameId::StoryOfThor) {
+        return bus_.warpThorRoom(roomId);
     }
     return false;
 }
@@ -127,6 +148,33 @@ int Engine::getDebugCurrentRoom() const {
         return bus_.getCurrentRoomId();
     }
     return -1;
+}
+
+std::vector<int> Engine::getDebugZoneIds() const {
+    std::vector<int> out;
+    if (rom_.isLoaded() && rom_.header().gameId == GameId::StoryOfThor) {
+        const auto& zones = rom_.thorZones();
+        out.reserve(zones.size());
+        for (const auto& z : zones) {
+            out.push_back(static_cast<int>(z.roomId));
+        }
+    }
+    return out;
+}
+
+std::vector<std::string> Engine::getDebugZoneLabels() const {
+    std::vector<std::string> out;
+    if (rom_.isLoaded() && rom_.header().gameId == GameId::StoryOfThor) {
+        const auto& zones = rom_.thorZones();
+        out.reserve(zones.size());
+        for (const auto& z : zones) {
+            char buf[64];
+            std::snprintf(buf, sizeof(buf), "%02X-%02X — %s",
+                          (z.roomId >> 8) & 0xFFU, z.roomId & 0xFFU, z.name.c_str());
+            out.emplace_back(buf);
+        }
+    }
+    return out;
 }
 
 void Engine::importSram(const uint8_t* data, size_t size) {
@@ -214,7 +262,11 @@ void Engine::runMegaDriveFrame() {
     };
 
     if (debugGodMode_) {
-        bus_.applySoleilGodModeFrame();
+        if (rom_.header().isSoleil) {
+            bus_.applySoleilGodModeFrame();
+        } else if (rom_.header().gameId == GameId::StoryOfThor) {
+            bus_.applyThorGodModeFrame();
+        }
     }
 
     vdp_.onFrameStart(framebuffer_.data(), w, h);

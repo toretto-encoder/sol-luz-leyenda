@@ -21,6 +21,7 @@ void MemoryBus::refreshRomCache() {
         romHasSram_ = h.hasSram;
         romIsPal_ = h.isPal;
         romIsSoleil_ = h.isSoleil;
+        romGameId_ = h.gameId;
         pad1SixButtonMode_ = h.hasSixButton;
         sramStart_ = h.sramStart;
         sramEnd_ = h.sramEnd;
@@ -31,6 +32,7 @@ void MemoryBus::refreshRomCache() {
         romHasSram_ = false;
         romIsPal_ = true;
         romIsSoleil_ = false;
+        romGameId_ = GameId::Unknown;
         pad1SixButtonMode_ = false;
         sramStart_ = 0;
         sramEnd_ = 0;
@@ -75,6 +77,7 @@ void MemoryBus::reset(bool clearSram) {
     pad1Buttons_ = 0;
     pad1ThCounter_ = 0;
     pad1IdleLines_ = 0;
+    thorWarpPending_ = false;
 }
 
 void MemoryBus::setPad1State(uint16_t buttonsMask) {
@@ -142,6 +145,94 @@ int MemoryBus::getSoleilCurrentRoomId() const {
     return static_cast<int>(readWramWord(0xFE76U));
 }
 
+void MemoryBus::setThorCameraPadding(int padX, int padY) {
+    thorCamPadX_ = static_cast<uint16_t>(std::clamp(padX, 0, 128));
+    thorCamPadY_ = static_cast<uint16_t>(std::clamp(padY, 0, 96));
+}
+
+void MemoryBus::applyThorGodModeFrame() {
+    if (romGameId_ != GameId::StoryOfThor) {
+        return;
+    }
+    const uint16_t state = readWramWord(0x10AEU);
+    if (state != 0x0008U && state != 0x000CU) {
+        return;
+    }
+    // Actuar solo con partida iniciada (Max HP valido en $FF1A70)
+    const uint16_t maxHp = readWramWord(0x1A70U);
+    if (maxHp >= 0x0040U && maxHp <= 0x03E7U) {
+        if (readWramWord(0x1A72U) < maxHp) {
+            writeWramWord(0x1A72U, maxHp);
+        }
+    }
+    const uint16_t maxSp = readWramWord(0x1A74U);
+    if (maxSp >= 0x0020U && maxSp <= 0x03E7U) {
+        if (readWramWord(0x1A76U) < maxSp) {
+            writeWramWord(0x1A76U, maxSp);
+        }
+    }
+}
+
+void MemoryBus::applyThorDebugUnlockAll() {
+    if (romGameId_ != GameId::StoryOfThor) {
+        return;
+    }
+    // Preset oficial de desarrollo de The Story of Thor (0x001450..0x00150E):
+    // Vida/Espiritu al maximo legal, 7 armas con usos infinitos (0xFE), 16 objetos,
+    // gemas/llaves al maximo y los 4 espiritus (Dytto, Efreet, Shade, Bow) + bit 7 Debug Area Select.
+    writeWramWord(0x1A70U, 0x0116U); // Max HP
+    writeWramWord(0x1A72U, 0x0116U); // Cur HP
+    writeWramWord(0x1A74U, 0x0104U); // Max SP
+    writeWramWord(0x1A76U, 0x0104U); // Cur SP
+
+    static constexpr uint16_t kWeapons[7] = {
+        0x05FEU, 0x07FEU, 0x08FEU, 0x0CFEU, 0x09FEU, 0x0AFEU, 0x0BFEU
+    };
+    for (int i = 0; i < 7; ++i) {
+        writeWramWord(static_cast<uint16_t>(0x0D82U + i * 2), kWeapons[i]);
+    }
+    for (int i = 0; i < 15; ++i) {
+        workRam_[static_cast<uint16_t>(0x0D90U + i * 2)] = static_cast<uint8_t>(0x1AU + i);
+    }
+    workRam_[0x0DAEU] = 0x2AU;
+    workRam_[0x0DB6U] = 0x0FU;
+    workRam_[0x0DB7U] = 0x0FU;
+    workRam_[0x0DB8U] = 0x0FU;
+    workRam_[0x0DB9U] = 0x0FU;
+    workRam_[0x0DBAU] = 0x0FU;
+    workRam_[0x0D7AU] = 0x8FU; // 4 espiritus (0x0F) + Area Select oficial (0x80)
+}
+
+bool MemoryBus::warpThorRoom(int roomId) {
+    if (romGameId_ != GameId::StoryOfThor || rom_ == nullptr || !rom_->isLoaded()) {
+        return false;
+    }
+    const uint16_t state = readWramWord(0x10AEU);
+    if ((state != 0x0008U && state != 0x000CU) || workRam_[0x1996U] != 0U || readWramWord(0x1A70U) == 0U) {
+        return false;
+    }
+    RomImage::ThorZoneEntry entry{};
+    if (!rom_->findThorZone(roomId, entry)) {
+        return false;
+    }
+    thorWarpRoomId_ = entry.roomId;
+    thorWarpSpawnX_ = entry.spawnX;
+    thorWarpSpawnY_ = entry.spawnY;
+    thorWarpPending_ = true;
+    return true;
+}
+
+int MemoryBus::getThorCurrentRoomId() const {
+    if (romGameId_ != GameId::StoryOfThor) {
+        return -1;
+    }
+    const uint16_t state = readWramWord(0x10AEU);
+    if ((state != 0x0008U && state != 0x000CU) || readWramWord(0x1A70U) == 0U) {
+        return -1;
+    }
+    return static_cast<int>(readWramWord(0x0E40U));
+}
+
 int MemoryBus::getCurrentRoomId() const {
     if (rom_ == nullptr || !rom_->isLoaded()) {
         return -1;
@@ -150,8 +241,7 @@ int MemoryBus::getCurrentRoomId() const {
         case GameId::Soleil:
             return getSoleilCurrentRoomId();
         case GameId::StoryOfThor:
-            // Se conectara al registro de zona/sala de The Story of Thor en Fase 6
-            return -1;
+            return getThorCurrentRoomId();
         case GameId::LightCrusader:
             // Se conectara al registro de planta/sala de Light Crusader en Fase 7
             return -1;
@@ -374,6 +464,22 @@ uint8_t MemoryBus::read8(uint32_t address) const {
         return 0x00U;
     }
 
+    // 0xA130E0 - 0xA130EB: Registros virtuales de soporte para The Story of Thor (salto de zona y camara)
+    if (romGameId_ == GameId::StoryOfThor && addr >= 0xA130E0U && addr <= 0xA130EBU) {
+        uint16_t word = 0U;
+        switch (addr & 0x0EU) {
+            case 0x00U: word = thorWarpPending_ ? 0x0001U : 0x0000U; break;
+            case 0x02U: word = thorWarpRoomId_; break;
+            case 0x04U: word = thorWarpSpawnX_; break;
+            case 0x06U: word = thorWarpSpawnY_; break;
+            case 0x08U: word = thorCamPadX_; break;
+            case 0x0AU: word = thorCamPadY_; break;
+            default: break;
+        }
+        return ((addr & 1U) == 0U) ? static_cast<uint8_t>(word >> 8)
+                                   : static_cast<uint8_t>(word & 0xFFU);
+    }
+
     // 0xC00000 - 0xC0001F: Puertos VDP
     if (addr >= 0xC00000U && addr <= 0xC0001FU && vdp_ != nullptr) {
         const uint16_t word = read16(addr & ~1U);
@@ -547,6 +653,12 @@ void MemoryBus::write8(uint32_t address, uint8_t value) {
         if (audio_ != nullptr) {
             audio_->setZ80Reset((value & 0x01U) == 0U);
         }
+        return;
+    }
+
+    // Acuse de salto de zona en The Story of Thor (0xA130E0..0xA130E1)
+    if (romGameId_ == GameId::StoryOfThor && (addr == 0xA130E0U || addr == 0xA130E1U)) {
+        thorWarpPending_ = false;
         return;
     }
 
