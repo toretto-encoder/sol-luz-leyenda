@@ -1,6 +1,6 @@
 # Estado del Proyecto — Sol, Luz y Leyenda (Trilogía RPG Mega Drive para Android)
 
-> Última actualización: **Fase 6A (*The Story of Thor*) — Análisis de ROM completado, Modo Debug con número de zona en vivo y salto a las 186 zonas (`L2`/`R2`), y primera versión jugable en pantalla extendida (`16:9`, `8:7` y `1:1`) sin tocar *Soleil*** (APK `sol-luz-leyenda-fase6a-debug.apk`, pendiente de verificación en Android). Siguiente paso: probar *The Story of Thor* en `16:9`, `8:7` y `1:1` y pulir detalles visuales/HUD/zonas especiales en Fase 6B.
+> Última actualización: **Fase 6B (*The Story of Thor*) — Eliminación total de glitches post-cabaña (planos desactivados `$FF173D`/`$FF1765`), HUD anclado a extremos en `16:9` y fundido suave superior/inferior en pantallas de título/intro en `1:1` y `8:7` (*Soleil* intacto)** (APK `sol-luz-leyenda-fase6b-debug.apk`, pendiente de verificación en Android). Siguiente paso: probar *The Story of Thor* en `16:9`, `8:7` y `1:1` para verificar correcciones y revisar el resto de zonas/jefes.
 
 ## 1. ROMs locales analizadas (NUNCA suben a GitHub — bloqueadas en `.gitignore`)
 - **`rom_local/Soleil (Spain).md`**: `2 MB` (`GM MK-01182-00`, oct 1994), binario directo, Región `'E'` (PAL → motor a 60 Hz), 3 botones (`'J'`), SRAM `8 KB` (`0x200001–0x203FFF`), checksum `0x9878`.
@@ -147,6 +147,16 @@
      - Recorte suave de cámara en `16:9`, `8:7` y `1:1` (trampolín en memoria en `$00D250`) y ampliación de los 9 recortadores de sprites (cero popping lateral/vertical) + omisión segura del bucle de checksum en arranque (`0x000354`).
   4. **APK etiquetada con Fase 6A (`build.gradle.kts`, `android-apk.yml`, `NativeEngine.kt`, `MainActivity.kt`):**
      - Artefacto `sol-luz-leyenda-fase6a-debug.apk` (`versionCode = 27`, `versionName = "0.7.0-fase6a"`).
+- **Fase 6B (en verificación en Android — corrección de glitches post-cabaña, HUD en extremos `16:9` y bordes suaves en título/intro `1:1`, *Soleil* 100 % intacto):**
+  1. **Eliminación definitiva de los glitches laterales (`16:9`) y superiores/inferiores (`8:7` y `1:1`) tras entrar en interiores como la casa del anciano (`0F-00`) (`vdp.h`, `vdp.cpp`):**
+     - Al cargar las 133 zonas de *The Story of Thor* que desactivan uno de los dos planos (`(WRAM $FF173D & 1) == 0` para Plane A o `(WRAM $FF1765 & 1) == 0` para Plane B), la rutina original `$00DAF2` solo limpia `41×31` tiles de VRAM con `$0780`, dejando restos de la habitación anterior en las columnas `41..63` y la fila `31`.
+     - Ahora `ThorMapContext` detecta `planeADisabled` / `planeBDisabled` y omite por completo el plano desactivado en `renderScanline` (además de bloquear lecturas fuera del área activa en planos secundarios no verificados y aceptar capas secundarias mayormente transparentes), eliminando las franjas repetidas en `16:9` y los rectángulos verdes arriba (`8:7`/`1:1`) y abajo (`1:1`).
+  2. **HUD vertical anclado a los extremos reales en `16:9` (`vdp.cpp`):**
+     - Solo en `16:9` (`renderW > activeW`), las barras verticales de vida/espíritu + icono de arma/espíritu (`0x0781..0x079A`, `0x05C7`) y la barra de vida del jefe/enemigo (`0x079B..0x07A7`) se desplazan de forma suave y sincronizada con `$FF185A` hasta los bordes izquierdo y derecho de `426 px` (margen limpio de `8 px` a cada lado). `4:3`, `8:7` y `1:1` quedan exactamente como estaban.
+  3. **Disolución suave en los bordes superior e inferior de título e intro en `1:1` y `8:7` (`vdp.cpp`):**
+     - En pantallas estáticas de *The Story of Thor* fuera de partida, los `16 px` contiguos arriba y abajo se funden cuadráticamente hacia el color de borde sin tocar ni un píxel de la imagen original `320×224`, eliminando el corte horizontal brusco en el foco dorado del título y las llamas rojas de la intro.
+  4. **APK etiquetada con Fase 6B (`build.gradle.kts`, `android-apk.yml`, `NativeEngine.kt`, `MainActivity.kt`):**
+     - Artefacto `sol-luz-leyenda-fase6b-debug.apk` (`versionCode = 28`, `versionName = "0.7.1-fase6b"`).
 
 ## 3. Resumen del estado actual y hoja de ruta
 - **Launcher y juegos:** Pantalla **«Sol, Luz y Leyenda»** con *Soleil*, *The Story of Thor* y *Light Crusader* funcionando a 60 Hz, ROM y guardado SRAM independientes por juego (`soleil_save.srm`, `thor_save.srm`, `lightcrusader_save.srm`).

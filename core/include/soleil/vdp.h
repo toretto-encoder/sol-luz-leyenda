@@ -123,6 +123,10 @@ private:
     struct ThorMapContext {
         bool active{false};
         bool primaryIsPlaneB{false};
+        bool planeADisabled{false};
+        bool planeBDisabled{false};
+        bool planeAStaticWrap{false};
+        bool planeBStaticWrap{false};
         int viewMinX{0};
         int viewMaxX{0};
         int viewMinY{0};
@@ -147,7 +151,8 @@ private:
                                  int candCamY,
                                  uint16_t planeBase,
                                  int actualHScroll,
-                                 int actualVScroll) const;
+                                 int actualVScroll,
+                                 bool allowBlankOnly) const;
     bool tryActivateThorPlane(uint16_t structAddr,
                               uint16_t planeBase,
                               int actualHScroll,
