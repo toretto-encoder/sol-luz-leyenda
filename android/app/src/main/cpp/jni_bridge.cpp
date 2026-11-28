@@ -107,6 +107,25 @@ Java_com_toretto_soleilrecomp_NativeEngine_nativeHasSixButton(JNIEnv*, jobject, 
 }
 
 JNIEXPORT void JNICALL
+Java_com_toretto_soleilrecomp_NativeEngine_nativeSetOverclock68k(
+    JNIEnv*,
+    jobject,
+    jlong handle,
+    jboolean enabled
+) {
+    auto* engine = fromHandle(handle);
+    if (engine != nullptr) {
+        engine->setOverclock68k(enabled == JNI_TRUE);
+    }
+}
+
+JNIEXPORT jboolean JNICALL
+Java_com_toretto_soleilrecomp_NativeEngine_nativeIsOverclock68k(JNIEnv*, jobject, jlong handle) {
+    auto* engine = fromHandle(handle);
+    return (engine != nullptr && engine->isOverclock68k()) ? JNI_TRUE : JNI_FALSE;
+}
+
+JNIEXPORT void JNICALL
 Java_com_toretto_soleilrecomp_NativeEngine_nativeSetDebugGodMode(
     JNIEnv*,
     jobject,

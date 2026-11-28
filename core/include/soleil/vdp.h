@@ -28,6 +28,7 @@ public:
     void setHBlank(bool active);
     void setScanline(int line);
     bool isH40() const;
+    bool isHIntEnabled() const;
     bool isSoleilMapActive() const;
     bool isSoleilWorldMap() const;
     int soleilMapWidthPx() const;

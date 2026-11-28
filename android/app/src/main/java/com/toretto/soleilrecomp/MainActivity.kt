@@ -185,7 +185,7 @@ class MainActivity : Activity() {
         }
 
         titleView = TextView(this).apply {
-            text = "Soleil 5A"
+            text = "Soleil 5B"
             maxLines = 1
             ellipsize = TextUtils.TruncateAt.END
             setTextColor(Color.parseColor("#F8FAFC"))
@@ -354,7 +354,7 @@ class MainActivity : Activity() {
         }
 
         val appSubtitle = TextView(this).apply {
-            text = "Fase 5A · Trilogía RPG Mega Drive (60 Hz)"
+            text = "Fase 5B · Trilogía RPG Mega Drive (60 Hz)"
             gravity = Gravity.CENTER
             setTextColor(Color.parseColor("#94A3B8"))
             setTextSize(TypedValue.COMPLEX_UNIT_SP, 12f)
@@ -590,6 +590,7 @@ class MainActivity : Activity() {
             engine.getGameId() to engine.hasSixButton()
         }
         currentGameHasSixButton = sixBtn
+        touchControlsView.setSixButtonMode(sixBtn)
         titleView.text = slot.shortTitle
         lastReportedFrameW = -1
 
@@ -1102,25 +1103,38 @@ class MainActivity : Activity() {
         val (gameId, godMode, curRoom) = viewportView.withEngineLock {
             Triple(engine.getGameId(), engine.isDebugGodMode(), engine.getDebugCurrentRoom())
         }
+        val overclockOn = viewportView.withEngineLock { engine.isOverclock68k() }
         val ff = viewportView.fastForwardMultiplier
         val isSoleil = (gameId == GameSlot.SOLEIL.gameId)
 
         if (!isSoleil) {
             val items = arrayOf(
+                "Sin ralentizaciones (Turbo 68K): ${if (overclockOn) "ACTIVO" else "OFF (1x)"}",
                 "Velocidad rápida: ${ff}x (toca para cambiar)",
                 "Nota: Modo Dios específico llegará en la fase de este juego"
             )
             AlertDialog.Builder(this)
                 .setTitle("Depuración · ${activeSlot.title}")
                 .setItems(items) { _, which ->
-                    if (which == 0) {
-                        val nextFf = when (ff) {
-                            1 -> 2
-                            2 -> 3
-                            else -> 1
+                    when (which) {
+                        0 -> {
+                            val nextOc = !overclockOn
+                            viewportView.withEngineLock { engine.setOverclock68k(nextOc) }
+                            Toast.makeText(
+                                this,
+                                if (nextOc) "Turbo 68K ACTIVO (sin ralentizaciones)." else "CPU 68K a velocidad original (1x).",
+                                Toast.LENGTH_SHORT
+                            ).show()
                         }
-                        viewportView.fastForwardMultiplier = nextFf
-                        Toast.makeText(this, "Velocidad: ${nextFf}x", Toast.LENGTH_SHORT).show()
+                        1 -> {
+                            val nextFf = when (ff) {
+                                1 -> 2
+                                2 -> 3
+                                else -> 1
+                            }
+                            viewportView.fastForwardMultiplier = nextFf
+                            Toast.makeText(this, "Velocidad: ${nextFf}x", Toast.LENGTH_SHORT).show()
+                        }
                     }
                 }
                 .setNegativeButton("Cerrar", null)
@@ -1130,6 +1144,7 @@ class MainActivity : Activity() {
 
         val roomHex = if (curRoom >= 0) String.format("0x%02X", curRoom) else "--"
         val items = arrayOf(
+            "Sin ralentizaciones (Turbo 68K): ${if (overclockOn) "ACTIVO" else "OFF (1x)"}",
             "Modo Dios (Vida infinita): ${if (godMode) "ACTIVO" else "OFF"}",
             "Desbloquear todo (8 Manzanas + 9999 Oro + Animales)",
             "Velocidad rápida: ${ff}x (toca para cambiar)",
@@ -1144,6 +1159,15 @@ class MainActivity : Activity() {
             .setItems(items) { _, which ->
                 when (which) {
                     0 -> {
+                        val nextOc = !overclockOn
+                        viewportView.withEngineLock { engine.setOverclock68k(nextOc) }
+                        Toast.makeText(
+                            this,
+                            if (nextOc) "Turbo 68K ACTIVO (sin ralentizaciones)." else "CPU 68K a velocidad original (1x).",
+                            Toast.LENGTH_SHORT
+                        ).show()
+                    }
+                    1 -> {
                         val next = !godMode
                         viewportView.withEngineLock { engine.setDebugGodMode(next) }
                         Toast.makeText(
@@ -1152,7 +1176,7 @@ class MainActivity : Activity() {
                             Toast.LENGTH_SHORT
                         ).show()
                     }
-                    1 -> {
+                    2 -> {
                         viewportView.withEngineLock { engine.debugUnlockAll() }
                         Toast.makeText(
                             this,
@@ -1160,7 +1184,7 @@ class MainActivity : Activity() {
                             Toast.LENGTH_SHORT
                         ).show()
                     }
-                    2 -> {
+                    3 -> {
                         val nextFf = when (ff) {
                             1 -> 2
                             2 -> 3
@@ -1169,16 +1193,16 @@ class MainActivity : Activity() {
                         viewportView.fastForwardMultiplier = nextFf
                         Toast.makeText(this, "Velocidad: ${nextFf}x", Toast.LENGTH_SHORT).show()
                     }
-                    3 -> {
+                    4 -> {
                         val target = if (curRoom > 0) curRoom - 1 else 0x8B
                         warpSoleilRoomAndResume(target)
                     }
-                    4 -> {
+                    5 -> {
                         val target = if (curRoom in 0 until 0x8B) curRoom + 1 else 0
                         warpSoleilRoomAndResume(target)
                     }
-                    5 -> openSoleilCuratedWarpMenu()
-                    6 -> openSoleilAllRoomsWarpMenu(curRoom)
+                    6 -> openSoleilCuratedWarpMenu()
+                    7 -> openSoleilAllRoomsWarpMenu(curRoom)
                 }
             }
             .setNegativeButton("Cerrar", null)

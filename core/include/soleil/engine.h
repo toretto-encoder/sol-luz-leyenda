@@ -29,6 +29,12 @@ public:
 
     void setPad1State(uint16_t buttonsMask);
 
+    // Overclock seguro del 68000 (~17.5 MHz efectivos) para eliminar ralentizaciones originales
+    // (abejas, bolas de fuego, bloques en Soleil; combates densos en Thor y Light Crusader)
+    // manteniendo el audio Z80/YM2612/PSG y los efectos H-Int a velocidad exacta 1x.
+    void setOverclock68k(bool enabled);
+    bool isOverclock68k() const;
+
     // Herramientas temporales de depuracion ("Modo Dios")
     void setDebugGodMode(bool enabled);
     bool isDebugGodMode() const;
@@ -70,6 +76,7 @@ private:
     FrameConfig frameConfig_;
     double z80CycleAccum_{0.0};
     uint64_t frameCounter_;
+    bool overclock68k_{true};
     bool debugGodMode_{false};
     std::vector<uint8_t> framebuffer_;
 

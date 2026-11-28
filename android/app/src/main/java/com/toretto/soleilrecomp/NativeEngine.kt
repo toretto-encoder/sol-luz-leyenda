@@ -21,7 +21,7 @@ enum class GameSlot(
     SOLEIL(
         gameId = 1,
         title = "Soleil",
-        shortTitle = "Soleil 5A",
+        shortTitle = "Soleil 5B",
         subtitle = "Nextech · 1994 · 4:3 / 16:9 / 8:7 / 1:1",
         romFileName = "soleil_local_rom.bin",
         sramFileName = "soleil_save.srm",
@@ -30,7 +30,7 @@ enum class GameSlot(
     STORY_OF_THOR(
         gameId = 2,
         title = "The Story of Thor",
-        shortTitle = "Thor 5A",
+        shortTitle = "Thor 5B",
         subtitle = "Ancient · 1994 · 6 botones · 60 Hz",
         romFileName = "thor_local_rom.bin",
         sramFileName = "thor_save.srm",
@@ -39,7 +39,7 @@ enum class GameSlot(
     LIGHT_CRUSADER(
         gameId = 3,
         title = "Light Crusader",
-        shortTitle = "Light 5A",
+        shortTitle = "Light 5B",
         subtitle = "Treasure · 1995 · Isométrico · 60 Hz",
         romFileName = "lightcrusader_local_rom.bin",
         sramFileName = "lightcrusader_save.srm",
@@ -88,6 +88,15 @@ class NativeEngine {
 
     fun hasSixButton(): Boolean =
         if (nativeHandle != 0L) nativeHasSixButton(nativeHandle) else false
+
+    fun setOverclock68k(enabled: Boolean) {
+        if (nativeHandle != 0L) {
+            nativeSetOverclock68k(nativeHandle, enabled)
+        }
+    }
+
+    fun isOverclock68k(): Boolean =
+        if (nativeHandle != 0L) nativeIsOverclock68k(nativeHandle) else true
 
     fun setDebugGodMode(enabled: Boolean) {
         if (nativeHandle != 0L) {
@@ -184,6 +193,8 @@ class NativeEngine {
     private external fun nativeIsRomLoaded(handle: Long): Boolean
     private external fun nativeGetGameId(handle: Long): Int
     private external fun nativeHasSixButton(handle: Long): Boolean
+    private external fun nativeSetOverclock68k(handle: Long, enabled: Boolean)
+    private external fun nativeIsOverclock68k(handle: Long): Boolean
     private external fun nativeSetDebugGodMode(handle: Long, enabled: Boolean)
     private external fun nativeIsDebugGodMode(handle: Long): Boolean
     private external fun nativeDebugUnlockAll(handle: Long)

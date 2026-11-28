@@ -1,6 +1,6 @@
 # Estado del Proyecto — Sol, Luz y Leyenda (Trilogía RPG Mega Drive para Android)
 
-> Última actualización: **Fase 5A compilada (pendiente de verificar en Android)** (APK `sol-luz-leyenda-fase5a-debug.apk`) — Launcher de la trilogía (*Soleil*, *The Story of Thor*, *Light Crusader*), compatibilidad 3 MB SRAM + PAL `'8'`/`'A'` + mando real de 6 botones, y **Modo Depuración («Modo Dios»)** para *Soleil*.
+> Última actualización: **Fase 5B compilada (pendiente de verificar en Android)** (APK `sol-luz-leyenda-fase5b-debug.apk`) — Fase 5A verificada con las 3 ROMs funcionando y 6 botones OK en *Story of Thor*; añadidos **overclock seguro del 68000 (anti-ralentizaciones)** para abejas/fuego/bloques en *Soleil* y **mando táctil de 6 botones (`X/Y/Z/Mode`)** para *The Story of Thor*.
 
 ## 1. ROMs locales analizadas (NUNCA suben a GitHub — bloqueadas en `.gitignore`)
 - **`rom_local/Soleil (Spain).md`**: `2 MB` (`GM MK-01182-00`, oct 1994), binario directo, Región `'E'` (PAL → motor a 60 Hz), 3 botones (`'J'`), SRAM `8 KB` (`0x200001–0x203FFF`), checksum `0x9878`.
@@ -74,7 +74,7 @@
      - En ambos extremos (izquierdo y derecho), los árboles laterales quedan exactamente en el mismo límite sobre el área jugable que en `4:3`, eliminando el árbol envuelto en el borde izquierdo y la invasión extra en el derecho (OK). `4:3`, `8:7` y `1:1` no se modifican (OK).
   2. **Cabecera y APK etiquetadas con Fase 4P (`MainActivity.kt`, `android-apk.yml`, `build.gradle.kts`):**
      - Título visible `Soleil 4P` y artefacto `soleil-recomp-fase4p-debug.apk` (`versionCode = 19`, `versionName = "0.5.16-fase4p"`).
-- **Fase 5A (pendiente de prueba en Android — *Sol, Luz y Leyenda*):**
+- **Fase 5A (commit `77d091d`, probada y verificada en Android — las 3 ROMs cargando, launcher OK, Debug OK, 6 botones de *Story of Thor* OK en Retroid Pocket Classic):**
   1. **Launcher funcional de la trilogía (`MainActivity.kt`, `NativeEngine.kt`, `strings.xml`):**
      - Pantalla inicial **«Sol, Luz y Leyenda»** con 3 tarjetas independientes (*Soleil*, *The Story of Thor*, *Light Crusader*), navegable con cruceta + A/Start o táctil, ROM y archivo `.srm` propios por juego (heredando automáticamente `soleil_local_rom.bin` y `soleil_save.srm`).
      - Botón **`Juegos`** en la barra de menú para guardar SRAM y volver al launcher.
@@ -86,6 +86,13 @@
      - Botón **`Debug`** controlado por `DEBUG_TOOLS_ENABLED`: velocidad rápida (`1x`/`2x`/`3x`) para los 3 juegos, y en *Soleil* Modo Dios (vida infinita), Desbloquear todo (8 manzanas + 9999 oro + todos los animales), navegación de salas (`-1`/`+1`) y teletransporte a zonas destacadas o a cualquiera de las 140 salas (`0x00..0x8B`).
   4. **APK etiquetada con Fase 5A (`build.gradle.kts`, `android-apk.yml`):**
      - Nombre de app `Sol, Luz y Leyenda`, artefacto `sol-luz-leyenda-fase5a-debug.apk` (`versionCode = 20`, `versionName = "0.6.0-fase5a"`).
+- **Fase 5B (pendiente de prueba en Android):**
+  1. **Eliminación de ralentizaciones originales de Mega Drive — Overclock seguro del 68000 (`vdp.h/cpp`, `engine.h/cpp`, `jni_bridge.cpp`, `NativeEngine.kt`, `MainActivity.kt`):**
+     - Activo por defecto (y conmutable desde **`Debug`** como `Sin ralentizaciones (Turbo 68K)` para comparar en vivo): duplica los ciclos del 68000 en scanlines activas cuando H-Int está inactivo y cuadruplica los ciclos en VBlank (`~17,5 MHz` efectivos, `~2,3×` la CPU original) manteniendo el audio Z80/YM2612/PSG y los efectos H-Int a velocidad exacta `1×`. Elimina las caídas a 30 fps por acumulación de abejas, bolas de fuego o bloques en *Soleil* (y combates densos en *Story of Thor* y *Light Crusader*).
+  2. **Controles táctiles de 6 botones para *The Story of Thor* (`TouchControlsView.kt`, `MainActivity.kt`):**
+     - Cuando el juego soporta 6 botones (`hasSixButton`), el mando táctil cambia automáticamente a disposición clásica de 6 botones (`A/B/C` abajo, `X/Y/Z` arriba + `MODE` y `START`); en *Soleil* y *Light Crusader* conserva el diseño limpio de 3 botones.
+  3. **APK etiquetada con Fase 5B (`build.gradle.kts`, `android-apk.yml`, `NativeEngine.kt`, `MainActivity.kt`):**
+     - Artefacto `sol-luz-leyenda-fase5b-debug.apk` (`versionCode = 21`, `versionName = "0.6.1-fase5b"`).
 
 ## 3. Resumen del estado actual (listo para continuar mañana)
 - **Vídeo y proporciones:** `4:3`, `16:9`, `8:7` y `1:1` exactos sin deformación, detección automática de pantalla de la consola y arranque directo en Pantalla Completa (`Full`).

@@ -93,6 +93,14 @@ void Engine::setPad1State(uint16_t buttonsMask) {
     bus_.setPad1State(buttonsMask);
 }
 
+void Engine::setOverclock68k(bool enabled) {
+    overclock68k_ = enabled;
+}
+
+bool Engine::isOverclock68k() const {
+    return overclock68k_;
+}
+
 void Engine::setDebugGodMode(bool enabled) {
     debugGodMode_ = enabled;
 }
@@ -218,7 +226,11 @@ void Engine::runMegaDriveFrame() {
         vdp_.setVBlank(false);
         vdp_.setHBlank(false);
 
-        cpu_.execute(kActiveCycles68k);
+        const bool ocLine = overclock68k_ && !vdp_.isHIntEnabled();
+        const int activeCycles = ocLine ? (kActiveCycles68k * 2) : kActiveCycles68k;
+        const int hblankCycles = ocLine ? (kHBlankCycles68k * 2) : kHBlankCycles68k;
+
+        cpu_.execute(activeCycles);
 
         if (line == 0) {
             const bool currentH40 = vdp_.isH40();
@@ -249,7 +261,7 @@ void Engine::runMegaDriveFrame() {
 
         vdp_.setHBlank(true);
         vdp_.onActiveScanlineEnd(line);
-        cpu_.execute(kHBlankCycles68k);
+        cpu_.execute(hblankCycles);
         stepAudioLine();
     }
 
@@ -259,14 +271,15 @@ void Engine::runMegaDriveFrame() {
     vdp_.setHBlank(false);
     vdp_.onVBlankStart();
     audio_.triggerVBlankInterrupt();
-    cpu_.execute(kLineCycles68k);
+    cpu_.execute(overclock68k_ ? (kLineCycles68k * 2) : kLineCycles68k);
     stepAudioLine();
 
-    // Resto de lineas de VBlank
+    // Resto de lineas de VBlank (overclock 4x seguro sin efectos raster/H-Int)
+    const int vblankLineCycles = overclock68k_ ? (kLineCycles68k * 4) : kLineCycles68k;
     for (int line = 225; line < totalLines; ++line) {
         bus_.onScanline();
         vdp_.setScanline(line);
-        cpu_.execute(kLineCycles68k);
+        cpu_.execute(vblankLineCycles);
         stepAudioLine();
     }
 }

@@ -29,6 +29,8 @@ class TouchControlsView(
         isFakeBoldText = true
     }
 
+    private var sixButtonMode = false
+
     private var dpadCx = 0f
     private var dpadCy = 0f
     private var dpadRadius = 0f
@@ -41,8 +43,29 @@ class TouchControlsView(
     private var btnCy = 0f
     private var btnRadius = 0f
 
+    private var btnXx = 0f
+    private var btnXy = 0f
+    private var btnYx = 0f
+    private var btnYy = 0f
+    private var btnZx = 0f
+    private var btnZy = 0f
+    private var topBtnRadius = 0f
+
     private val startRect = RectF()
+    private val modeRect = RectF()
     private var currentMask = 0
+
+    fun setSixButtonMode(enabled: Boolean) {
+        if (sixButtonMode == enabled) {
+            return
+        }
+        sixButtonMode = enabled
+        currentMask = 0
+        if (width > 0 && height > 0) {
+            recomputeLayout(width, height)
+        }
+        invalidate()
+    }
 
     fun clearTouchState() {
         if (currentMask != 0) {
@@ -53,35 +76,87 @@ class TouchControlsView(
 
     override fun onSizeChanged(w: Int, h: Int, oldw: Int, oldh: Int) {
         super.onSizeChanged(w, h, oldw, oldh)
+        recomputeLayout(w, h)
+    }
+
+    private fun recomputeLayout(w: Int, h: Int) {
         val unit = min(w, h).toFloat()
 
-        dpadRadius = (unit * 0.22f).coerceIn(90f, 175f)
-        dpadCx = dpadRadius + unit * 0.06f
-        dpadCy = h - dpadRadius - unit * 0.06f
+        if (sixButtonMode) {
+            dpadRadius = (unit * 0.21f).coerceIn(84f, 170f)
+            dpadCx = dpadRadius + unit * 0.05f
+            dpadCy = h - dpadRadius - unit * 0.06f
 
-        btnRadius = (unit * 0.095f).coerceIn(42f, 76f)
-        val rightEdge = w - btnRadius - unit * 0.05f
-        val baseY = h - btnRadius - unit * 0.09f
+            btnRadius = (unit * 0.080f).coerceIn(36f, 64f)
+            topBtnRadius = btnRadius * 0.86f
+            val rightEdge = w - btnRadius - unit * 0.04f
+            val baseY = h - btnRadius - unit * 0.09f
 
-        btnCx = rightEdge
-        btnCy = baseY - btnRadius * 0.75f
+            btnCx = rightEdge
+            btnCy = baseY - btnRadius * 0.55f
 
-        btnBx = rightEdge - btnRadius * 1.9f
-        btnBy = baseY - btnRadius * 0.2f
+            btnBx = rightEdge - btnRadius * 1.95f
+            btnBy = baseY - btnRadius * 0.10f
 
-        btnAx = rightEdge - btnRadius * 3.8f
-        btnAy = baseY + btnRadius * 0.35f
+            btnAx = rightEdge - btnRadius * 3.90f
+            btnAy = baseY + btnRadius * 0.35f
 
-        val startW = (btnRadius * 2.4f).coerceAtLeast(110f)
-        val startH = (btnRadius * 0.9f).coerceAtLeast(44f)
-        startRect.set(
-            w * 0.5f - startW * 0.5f,
-            h - startH - unit * 0.03f,
-            w * 0.5f + startW * 0.5f,
-            h - unit * 0.03f
-        )
+            val rowGap = btnRadius * 2.10f
+            btnZx = btnCx
+            btnZy = btnCy - rowGap
+            btnYx = btnBx
+            btnYy = btnBy - rowGap
+            btnXx = btnAx
+            btnXy = btnAy - rowGap
 
-        textPaint.textSize = btnRadius * 0.7f
+            val pillW = (btnRadius * 1.95f).coerceAtLeast(88f)
+            val pillH = (btnRadius * 0.88f).coerceAtLeast(40f)
+            val gap = btnRadius * 0.28f
+            val bottomY = h - unit * 0.025f
+            val topY = bottomY - pillH
+            modeRect.set(
+                w * 0.5f - pillW - gap * 0.5f,
+                topY,
+                w * 0.5f - gap * 0.5f,
+                bottomY
+            )
+            startRect.set(
+                w * 0.5f + gap * 0.5f,
+                topY,
+                w * 0.5f + pillW + gap * 0.5f,
+                bottomY
+            )
+        } else {
+            dpadRadius = (unit * 0.22f).coerceIn(90f, 175f)
+            dpadCx = dpadRadius + unit * 0.06f
+            dpadCy = h - dpadRadius - unit * 0.06f
+
+            btnRadius = (unit * 0.095f).coerceIn(42f, 76f)
+            topBtnRadius = 0f
+            val rightEdge = w - btnRadius - unit * 0.05f
+            val baseY = h - btnRadius - unit * 0.09f
+
+            btnCx = rightEdge
+            btnCy = baseY - btnRadius * 0.75f
+
+            btnBx = rightEdge - btnRadius * 1.9f
+            btnBy = baseY - btnRadius * 0.2f
+
+            btnAx = rightEdge - btnRadius * 3.8f
+            btnAy = baseY + btnRadius * 0.35f
+
+            val startW = (btnRadius * 2.4f).coerceAtLeast(110f)
+            val startH = (btnRadius * 0.9f).coerceAtLeast(44f)
+            modeRect.setEmpty()
+            startRect.set(
+                w * 0.5f - startW * 0.5f,
+                h - startH - unit * 0.03f,
+                w * 0.5f + startW * 0.5f,
+                h - unit * 0.03f
+            )
+        }
+
+        textPaint.textSize = btnRadius * 0.68f
     }
 
     override fun onTouchEvent(event: MotionEvent): Boolean {
@@ -128,11 +203,20 @@ class TouchControlsView(
             if (dy > dead) mask = mask or PadBits.DOWN
         }
 
-        // Botones A, B, C (zona derecha)
-        val hitR = btnRadius * 1.25f
+        // Botones A, B, C (fila inferior derecha)
+        val hitR = btnRadius * (if (sixButtonMode) 1.15f else 1.25f)
         if (hypot(x - btnAx, y - btnAy) <= hitR) mask = mask or PadBits.A
         if (hypot(x - btnBx, y - btnBy) <= hitR) mask = mask or PadBits.B
         if (hypot(x - btnCx, y - btnCy) <= hitR) mask = mask or PadBits.C
+
+        // Botones X, Y, Z y MODE (solo en modo 6 botones, ej. The Story of Thor)
+        if (sixButtonMode) {
+            val topHitR = topBtnRadius * 1.18f
+            if (hypot(x - btnXx, y - btnXy) <= topHitR) mask = mask or PadBits.X
+            if (hypot(x - btnYx, y - btnYy) <= topHitR) mask = mask or PadBits.Y
+            if (hypot(x - btnZx, y - btnZy) <= topHitR) mask = mask or PadBits.Z
+            if (modeRect.contains(x, y)) mask = mask or PadBits.MODE
+        }
 
         // Boton START
         if (startRect.contains(x, y)) mask = mask or PadBits.START
@@ -154,28 +238,25 @@ class TouchControlsView(
         drawDirRect(canvas, dpadCx - dpadRadius * 0.92f, dpadCy - arm, dpadCx - arm * 0.6f, dpadCy + arm, (currentMask and PadBits.LEFT) != 0)
         drawDirRect(canvas, dpadCx + arm * 0.6f, dpadCy - arm, dpadCx + dpadRadius * 0.92f, dpadCy + arm, (currentMask and PadBits.RIGHT) != 0)
 
-        // Botones A, B, C
-        drawActionButton(canvas, btnAx, btnAy, "A", (currentMask and PadBits.A) != 0)
-        drawActionButton(canvas, btnBx, btnBy, "B", (currentMask and PadBits.B) != 0)
-        drawActionButton(canvas, btnCx, btnCy, "C", (currentMask and PadBits.C) != 0)
+        // Fila inferior A, B, C
+        drawActionButton(canvas, btnAx, btnAy, btnRadius, "A", (currentMask and PadBits.A) != 0)
+        drawActionButton(canvas, btnBx, btnBy, btnRadius, "B", (currentMask and PadBits.B) != 0)
+        drawActionButton(canvas, btnCx, btnCy, btnRadius, "C", (currentMask and PadBits.C) != 0)
+
+        // Fila superior X, Y, Z y boton MODE (modo 6 botones)
+        if (sixButtonMode) {
+            val prevSize = textPaint.textSize
+            textPaint.textSize = topBtnRadius * 0.68f
+            drawActionButton(canvas, btnXx, btnXy, topBtnRadius, "X", (currentMask and PadBits.X) != 0)
+            drawActionButton(canvas, btnYx, btnYy, topBtnRadius, "Y", (currentMask and PadBits.Y) != 0)
+            drawActionButton(canvas, btnZx, btnZy, topBtnRadius, "Z", (currentMask and PadBits.Z) != 0)
+            textPaint.textSize = prevSize
+
+            drawPillButton(canvas, modeRect, "MODE", (currentMask and PadBits.MODE) != 0)
+        }
 
         // Boton START
-        fillPaint.color = if ((currentMask and PadBits.START) != 0) {
-            Color.argb(180, 250, 204, 21)
-        } else {
-            Color.argb(95, 30, 41, 59)
-        }
-        canvas.drawRoundRect(startRect, 18f, 18f, fillPaint)
-        canvas.drawRoundRect(startRect, 18f, 18f, strokePaint)
-        val oldSize = textPaint.textSize
-        textPaint.textSize = startRect.height() * 0.45f
-        canvas.drawText(
-            "START",
-            startRect.centerX(),
-            startRect.centerY() - (textPaint.descent() + textPaint.ascent()) * 0.5f,
-            textPaint
-        )
-        textPaint.textSize = oldSize
+        drawPillButton(canvas, startRect, "START", (currentMask and PadBits.START) != 0)
     }
 
     private fun drawDirRect(canvas: Canvas, l: Float, t: Float, r: Float, b: Float, pressed: Boolean) {
@@ -183,15 +264,37 @@ class TouchControlsView(
         canvas.drawRoundRect(l, t, r, b, 12f, 12f, fillPaint)
     }
 
-    private fun drawActionButton(canvas: Canvas, cx: Float, cy: Float, label: String, pressed: Boolean) {
+    private fun drawActionButton(
+        canvas: Canvas,
+        cx: Float,
+        cy: Float,
+        radius: Float,
+        label: String,
+        pressed: Boolean
+    ) {
         fillPaint.color = if (pressed) Color.argb(190, 250, 204, 21) else Color.argb(100, 30, 41, 59)
-        canvas.drawCircle(cx, cy, btnRadius, fillPaint)
-        canvas.drawCircle(cx, cy, btnRadius, strokePaint)
+        canvas.drawCircle(cx, cy, radius, fillPaint)
+        canvas.drawCircle(cx, cy, radius, strokePaint)
         canvas.drawText(
             label,
             cx,
             cy - (textPaint.descent() + textPaint.ascent()) * 0.5f,
             textPaint
         )
+    }
+
+    private fun drawPillButton(canvas: Canvas, rect: RectF, label: String, pressed: Boolean) {
+        fillPaint.color = if (pressed) Color.argb(180, 250, 204, 21) else Color.argb(95, 30, 41, 59)
+        canvas.drawRoundRect(rect, 18f, 18f, fillPaint)
+        canvas.drawRoundRect(rect, 18f, 18f, strokePaint)
+        val oldSize = textPaint.textSize
+        textPaint.textSize = rect.height() * 0.44f
+        canvas.drawText(
+            label,
+            rect.centerX(),
+            rect.centerY() - (textPaint.descent() + textPaint.ascent()) * 0.5f,
+            textPaint
+        )
+        textPaint.textSize = oldSize
     }
 }

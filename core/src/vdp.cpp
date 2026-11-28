@@ -77,6 +77,10 @@ bool Vdp::isH40() const {
     return (regs_[12] & 0x01U) != 0U;
 }
 
+bool Vdp::isHIntEnabled() const {
+    return (regs_[0] & 0x10U) != 0U;
+}
+
 bool Vdp::isSoleilMapActive() const {
     return mapCtx_.active;
 }
