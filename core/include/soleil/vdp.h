@@ -123,6 +123,7 @@ private:
     struct ThorMapContext {
         bool active{false};
         bool primaryIsPlaneB{false};
+        bool useSavedWram{false};
         bool planeADisabled{false};
         bool planeBDisabled{false};
         bool planeAStaticWrap{false};
@@ -145,14 +146,19 @@ private:
     void writeCramColor(uint8_t index, uint16_t mdColor9Bit);
     uint16_t readWramWord(uint16_t addr) const;
     uint32_t readWramLong(uint16_t addr) const;
-    uint16_t sampleThorPlaneTile(const ThorPlaneState& plane, int worldX, int worldY) const;
+    void snapshotThorPlaneWram(const ThorPlaneState& plane);
+    uint16_t sampleThorPlaneTile(const ThorPlaneState& plane,
+                                 int worldX,
+                                 int worldY,
+                                 const uint8_t* wramSrc) const;
     int verifyThorPlaneCandidate(const ThorPlaneState& plane,
                                  int candCamX,
                                  int candCamY,
                                  uint16_t planeBase,
                                  int actualHScroll,
                                  int actualVScroll,
-                                 bool allowBlankOnly) const;
+                                 bool allowBlankOnly,
+                                 const uint8_t* wramSrc) const;
     bool tryActivateThorPlane(uint16_t structAddr,
                               uint16_t planeBase,
                               int actualHScroll,
@@ -222,6 +228,7 @@ private:
     const RomImage* rom_{nullptr};
     SoleilMapContext mapCtx_{};
     ThorMapContext thorCtx_{};
+    std::array<uint8_t, 65536> thorSavedWram_{};
     MenuWallMode menuWallMode_{MenuWallMode::None};
     bool fileSelectExpandFrame_{false};
     std::array<uint16_t, 4> menuWallTiles_{};

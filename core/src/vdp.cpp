@@ -36,6 +36,7 @@ void Vdp::reset() {
     regs_.fill(0);
     mapCtx_ = {};
     thorCtx_ = {};
+    thorSavedWram_.fill(0);
     menuWallMode_ = MenuWallMode::None;
     fileSelectExpandFrame_ = false;
     menuWallTiles_.fill(0);
@@ -119,8 +120,24 @@ uint32_t Vdp::readWramLong(uint16_t addr) const {
     return (hi << 16) | lo;
 }
 
-uint16_t Vdp::sampleThorPlaneTile(const ThorPlaneState& plane, int worldX, int worldY) const {
-    if (!plane.active || plane.mapWTiles <= 0 || plane.mapHTiles <= 0) {
+void Vdp::snapshotThorPlaneWram(const ThorPlaneState& plane) {
+    if (!plane.active || workRam_ == nullptr || plane.mapHTiles <= 0 ||
+        plane.rowShift < 6 || plane.rowShift > 11) {
+        return;
+    }
+    const uint32_t start = static_cast<uint32_t>(plane.wramOffset);
+    const uint32_t byteLen = static_cast<uint32_t>(plane.mapHTiles) << plane.rowShift;
+    if (start < 0x10000U && byteLen > 0U) {
+        const uint32_t clampedLen = std::min(byteLen, 0x10000U - start);
+        std::memcpy(thorSavedWram_.data() + start, workRam_ + start, clampedLen);
+    }
+}
+
+uint16_t Vdp::sampleThorPlaneTile(const ThorPlaneState& plane,
+                                  int worldX,
+                                  int worldY,
+                                  const uint8_t* wramSrc) const {
+    if (!plane.active || wramSrc == nullptr || plane.mapWTiles <= 0 || plane.mapHTiles <= 0) {
         return 0U;
     }
     auto floorDiv8 = [](int v) -> int {
@@ -148,7 +165,9 @@ uint16_t Vdp::sampleThorPlaneTile(const ThorPlaneState& plane, int worldX, int w
     if (off + 1U >= 0x10000U) {
         return 0U;
     }
-    return readWramWord(static_cast<uint16_t>(off));
+    const uint16_t aligned = static_cast<uint16_t>(off & 0xFFFEU);
+    return static_cast<uint16_t>((static_cast<uint16_t>(wramSrc[aligned]) << 8) |
+                                 wramSrc[static_cast<uint16_t>(aligned + 1U)]);
 }
 
 int Vdp::verifyThorPlaneCandidate(const ThorPlaneState& plane,
@@ -157,7 +176,8 @@ int Vdp::verifyThorPlaneCandidate(const ThorPlaneState& plane,
                                   uint16_t planeBase,
                                   int actualHScroll,
                                   int actualVScroll,
-                                  bool allowBlankOnly) const {
+                                  bool allowBlankOnly,
+                                  const uint8_t* wramSrc) const {
     static constexpr int kSamples[12][2] = {
         {48, 32},  {120, 32},  {200, 32},  {272, 32},
         {48, 96},  {120, 96},  {200, 96},  {272, 96},
@@ -181,7 +201,7 @@ int Vdp::verifyThorPlaneCandidate(const ThorPlaneState& plane,
         const int vramWorldY = static_cast<int>(static_cast<uint32_t>(sy + actualVScroll) & 255U);
         const uint16_t vramEntry = readVramWord(static_cast<uint16_t>(
             planeBase + ((vramWorldY >> 3) * 64 + (vramWorldX >> 3)) * 2));
-        const uint16_t wramEntry = sampleThorPlaneTile(plane, wx, wy);
+        const uint16_t wramEntry = sampleThorPlaneTile(plane, wx, wy, wramSrc);
         if (vramEntry == wramEntry) {
             ++matches;
             const uint16_t tileIdx = vramEntry & 0x07FFU;
@@ -261,7 +281,8 @@ bool Vdp::tryActivateThorPlane(uint16_t structAddr,
     int bestCamY = 0;
 
     auto consider = [&](int cx, int cy) {
-        const int score = verifyThorPlaneCandidate(cand, cx, cy, planeBase, actualHScroll, actualVScroll, !isPrimary);
+        const int score = verifyThorPlaneCandidate(cand, cx, cy, planeBase, actualHScroll, actualVScroll,
+                                                   !isPrimary, workRam_);
         if (score > bestScore) {
             bestScore = score;
             bestCamX = cx;
@@ -284,7 +305,7 @@ bool Vdp::tryActivateThorPlane(uint16_t structAddr,
         if (stepV >= 128) {
             stepV -= 256;
         }
-        if (std::abs(stepH) <= 32 && std::abs(stepV) <= 32) {
+        if (std::abs(stepH) <= 64 && std::abs(stepV) <= 64) {
             consider(prevPlane.baseCamX + stepH, prevPlane.baseCamY + stepV);
         }
     }
@@ -303,7 +324,7 @@ bool Vdp::tryActivateThorPlane(uint16_t structAddr,
         deltaV -= 256;
     }
 
-    if (std::abs(deltaH) <= 64 && std::abs(deltaV) <= 64) {
+    if (std::abs(deltaH) <= 160 && std::abs(deltaV) <= 128) {
         const int primaryX = camX + deltaH;
         const int primaryY = camY + deltaV;
         consider(primaryX, primaryY);
@@ -402,6 +423,65 @@ void Vdp::prepareThorFrameContext(const ThorMapContext& prevThorCtx) {
 
     const bool primaryOk = primaryIsPlaneB ? okB : okA;
     if (!primaryOk) {
+        // Al cambiar de zona, Thor inicia un fade-out asincrono ($002E56) y acto seguido
+        // limpia $FF1716/$FF173E y descomprime los tiles de la nueva zona sobre $FF3FA8+
+        // ($00D604..$00D694) mientras la sala anterior sigue visible en VRAM fundiendose a negro.
+        // Re-verificar la instantanea WRAM de la sala anterior contra la VRAM viva evita
+        // que la imagen se recorte a 4:3 durante todo el fundido de cambio de zona.
+        if (prevThorCtx.active) {
+            auto reverifySavedPlane = [&](const ThorPlaneState& prevP,
+                                          uint16_t planeBase,
+                                          int actualHScroll,
+                                          int actualVScroll,
+                                          bool isPrimary,
+                                          ThorPlaneState& outP) -> bool {
+                outP = {};
+                if (!prevP.active) {
+                    return false;
+                }
+                const int actualH = (-actualHScroll) & 511;
+                const int actualV = actualVScroll & 255;
+                int stepH = (actualH - prevP.baseHScroll) & 511;
+                if (stepH >= 256) {
+                    stepH -= 512;
+                }
+                int stepV = (actualV - prevP.baseVScroll) & 255;
+                if (stepV >= 128) {
+                    stepV -= 256;
+                }
+                if (std::abs(stepH) > 64 || std::abs(stepV) > 64) {
+                    return false;
+                }
+                const int candX = prevP.baseCamX + stepH;
+                const int candY = prevP.baseCamY + stepV;
+                if (verifyThorPlaneCandidate(prevP, candX, candY, planeBase, actualHScroll, actualVScroll,
+                                             !isPrimary, thorSavedWram_.data()) < 0) {
+                    return false;
+                }
+                outP = prevP;
+                outP.baseCamX = candX;
+                outP.baseCamY = candY;
+                outP.baseHScroll = actualH;
+                outP.baseVScroll = actualV;
+                return true;
+            };
+
+            ThorPlaneState savedA{};
+            ThorPlaneState savedB{};
+            const bool savedOkA = !prevThorCtx.planeADisabled &&
+                                  reverifySavedPlane(prevThorCtx.planeA, planeABase, hScrollA, vScrollA,
+                                                     !prevThorCtx.primaryIsPlaneB, savedA);
+            const bool savedOkB = !prevThorCtx.planeBDisabled &&
+                                  reverifySavedPlane(prevThorCtx.planeB, planeBBase, hScrollB, vScrollB,
+                                                     prevThorCtx.primaryIsPlaneB, savedB);
+            if (prevThorCtx.primaryIsPlaneB ? savedOkB : savedOkA) {
+                thorCtx_ = prevThorCtx;
+                thorCtx_.useSavedWram = true;
+                thorCtx_.planeA = savedA;
+                thorCtx_.planeB = savedB;
+                return;
+            }
+        }
         detectUniformBorderColor();
         return;
     }
@@ -412,12 +492,15 @@ void Vdp::prepareThorFrameContext(const ThorMapContext& prevThorCtx) {
 
     thorCtx_.active = true;
     thorCtx_.primaryIsPlaneB = primaryIsPlaneB;
+    thorCtx_.useSavedWram = false;
     thorCtx_.planeADisabled = planeADisabled;
     thorCtx_.planeBDisabled = planeBDisabled;
     thorCtx_.planeAStaticWrap = (flagsA & 0x02U) != 0U;
     thorCtx_.planeBStaticWrap = (flagsB & 0x02U) != 0U;
     thorCtx_.planeA = pA;
     thorCtx_.planeB = pB;
+    snapshotThorPlaneWram(pA);
+    snapshotThorPlaneWram(pB);
     thorCtx_.viewMinX = 0;
     thorCtx_.viewMaxX = std::clamp(maxCamX + 320, 320, primary.mapWidthPx);
     thorCtx_.viewMinY = 0;
@@ -428,7 +511,7 @@ void Vdp::prepareThorFrameContext(const ThorMapContext& prevThorCtx) {
 
     // Si la esquina (0,0) del mapa es un tile de color uniforme (ej. interiores/cuevas con fondo solido),
     // extender ese color en los margenes de salas estrechas para evitar bordes negros abruptos.
-    const uint16_t cornerEntry = sampleThorPlaneTile(primary, 0, 0);
+    const uint16_t cornerEntry = sampleThorPlaneTile(primary, 0, 0, workRam_);
     const uint8_t pal = static_cast<uint8_t>((cornerEntry >> 13) & 0x03U);
     const uint16_t tileIdx = cornerEntry & 0x07FFU;
     const uint32_t tileByteBase = static_cast<uint32_t>(tileIdx) * 32U;
@@ -2075,9 +2158,13 @@ void Vdp::renderScanline(int mdY, uint8_t* rgbaOut, int outW, int outH) const {
                 rowOut[dstX * 4 + 3] = 255;
             }
         } else {
+            // Aplicar la disolucion suave de 16 px SOLO en la intro narrativa del espiritu
+            // ($FF10AE == 0x0010), dejando bordes negros limpios en titulo (0x0004) y diario (0x0008).
             const bool thorSoftEdge = (rom_ != nullptr && rom_->isLoaded() &&
                                        rom_->header().gameId == GameId::StoryOfThor &&
-                                       (regs_[1] & 0x40U) != 0U);
+                                       (regs_[1] & 0x40U) != 0U &&
+                                       workRam_ != nullptr &&
+                                       readWramWord(0x10AEU) == 0x0010U);
             const int edgeDist = (mdY < 0) ? (-mdY) : (mdY - 223);
             if (thorSoftEdge && edgeDist >= 1 && edgeDist <= 16) {
                 const int edgeY = (mdY < 0) ? 0 : 223;
@@ -2218,6 +2305,7 @@ void Vdp::renderScanline(int mdY, uint8_t* rgbaOut, int outW, int outH) const {
     };
 
     // Origenes de mapa WRAM por scanline para The Story of Thor (completamente independiente de Soleil)
+    const uint8_t* const thorWram = thorCtx_.useSavedWram ? thorSavedWram_.data() : workRam_;
     int thorOriginXA = 0;
     int thorWorldYA = 0;
     int thorOriginXB = 0;
@@ -2350,7 +2438,7 @@ void Vdp::renderScanline(int mdY, uint8_t* rgbaOut, int outW, int outH) const {
                 const uint32_t key = 0x60000000U | (static_cast<uint32_t>(wx >> 3) & 0x0FFFFFFFU);
                 if (key != cachedKeyB) {
                     cachedKeyB = key;
-                    cachedEntryB = sampleThorPlaneTile(thorCtx_.planeB, wx, thorWorldYB);
+                    cachedEntryB = sampleThorPlaneTile(thorCtx_.planeB, wx, thorWorldYB, thorWram);
                 }
                 entry = cachedEntryB;
                 fineX = wx & 7;
@@ -2547,7 +2635,7 @@ void Vdp::renderScanline(int mdY, uint8_t* rgbaOut, int outW, int outH) const {
                 const uint32_t key = 0x80000000U | (static_cast<uint32_t>(wx >> 3) & 0x0FFFFFFFU);
                 if (key != cachedKeyA) {
                     cachedKeyA = key;
-                    cachedEntryA = sampleThorPlaneTile(thorCtx_.planeA, wx, thorWorldYA);
+                    cachedEntryA = sampleThorPlaneTile(thorCtx_.planeA, wx, thorWorldYA, thorWram);
                 }
                 entry = cachedEntryA;
                 fineX = wx & 7;
@@ -2712,14 +2800,11 @@ void Vdp::renderScanline(int mdY, uint8_t* rgbaOut, int outW, int outH) const {
     const int maxSpriteDots = isExtended ? (maxSpritesTotal * 32) : activeW;
 
     // En The Story of Thor en 16:9 (renderW > activeW), anclar el HUD vertical (barras HP/SP,
-    // icono de espiritu/arma y barra de jefe) a los extremos izquierdo/derecho respetando su
-    // animacion suave de deslizamiento ($FF185A: 0x0020 izq .. 0x0138 der), sin tocar 8:7 ni 1:1.
-    const bool thorWidenHud = useThorExt && (renderW > activeW) && (offsetX > 0) && (workRam_ != nullptr);
-    int thorHudShiftX = 0;
-    if (thorWidenHud) {
-        const int hudX = std::clamp(static_cast<int>(readWramWord(0x185AU)), 0x0020, 0x0138);
-        thorHudShiftX = ((hudX - 172) * offsetX) / 140;
-    }
+    // icono de espiritu/arma y barra de jefe) a los extremos izquierdo/derecho usando la propia
+    // coordenada X real de cada sprite en SAT (siempre en [-24..16] a la izq o [288..328] a la der).
+    // Evita el desfase de 1 frame con $FF185A en el salto 0x0000 <-> 0x0158 de VBlank ($00239C),
+    // sin tocar 4:3, 8:7 ni 1:1.
+    const bool thorWidenHud = useThorExt && (renderW > activeW) && (offsetX > 0);
 
     int spritesOnLine = 0;
     int spriteDots = 0;
@@ -2763,12 +2848,9 @@ void Vdp::renderScanline(int mdY, uint8_t* rgbaOut, int outW, int outH) const {
                 const bool hFlip = (word2 & 0x0800U) != 0U;
                 const uint16_t baseTile = word2 & 0x07FFU;
 
-                if (thorWidenHud && highPrio) {
-                    if ((baseTile >= 0x0781U && baseTile <= 0x079AU) || baseTile == 0x05C7U) {
-                        sprX += thorHudShiftX;
-                    } else if (baseTile >= 0x079BU && baseTile <= 0x07A7U) {
-                        sprX -= thorHudShiftX;
-                    }
+                if (thorWidenHud && highPrio &&
+                    ((baseTile >= 0x0781U && baseTile <= 0x07A7U) || baseTile == 0x05C7U)) {
+                    sprX += (sprX < 160) ? -offsetX : offsetX;
                 }
 
                 const int sy = mdY - sprY;
