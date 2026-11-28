@@ -1,6 +1,6 @@
 # Estado del Proyecto — Sol, Luz y Leyenda (Trilogía RPG Mega Drive para Android)
 
-> Última actualización: **Fase 5D implementada (pendiente de prueba en Android)** — Verificados en Android el viento de la playa (`0x1C`), interiores y el océano infinito del jefe Baron (`0x78`). En **5D** se sustituyen todas las franjas negras de salas fijas y pasillos estrechos por extensiones continuas con tiles reales en `16:9`/`8:7`/`1:1` (jefes `0x7A..0x7E`, Pulpo `0x39`, Leviatán `0x58`, Jefe Final `0x7F`, Madre Monstruo `0x81`, Altar de cristal `0x11`/`0x03` y bosque morado `0x4E`) y se añaden atajos temporales **L2 / R2** para cambiar de sala sin abrir el menú de depuración.
+> Última actualización: **Fase 5D verificada en Android** (commit `05677cf`, APK `sol-luz-leyenda-fase5d-debug.apk`) — Launcher **«Sol, Luz y Leyenda»** con las 3 ROMs funcionando a 60 Hz sin ralentizaciones (Turbo 68K), mando físico y táctil de 6 botones en *The Story of Thor*, pulido `16:9` de *Soleil* verificado (viento de playa `0x1C`/`0x57`, interiores, Baron `0x78`, Pulpo `0x39`, Jefe Final `0x7F`, bosque morado `0x4E`, jefes `0x7A..0x7E`, Madre Monstruo `0x81`, Altar) y atajo rápido **L2 / R2** para saltar de sala sin menú. Listo para **retoques finales de *Soleil* (Fase 5E)** antes del repaso de `8:7`/`1:1` y Fase 6 (*The Story of Thor*).
 
 ## 1. ROMs locales analizadas (NUNCA suben a GitHub — bloqueadas en `.gitignore`)
 - **`rom_local/Soleil (Spain).md`**: `2 MB` (`GM MK-01182-00`, oct 1994), binario directo, Región `'E'` (PAL → motor a 60 Hz), 3 botones (`'J'`), SRAM `8 KB` (`0x200001–0x203FFF`), checksum `0x9878`.
@@ -97,16 +97,16 @@
   1. **Bruma/viento lateral en Playa Anémona (`0x1C`) y Tormenta (`0x57`) en `16:9` (OK).**
   2. **Arena del jefe Baron (`0x78`) con océano infinito continuo sin parpadeo ni franjas negras (OK).**
   3. **Interiores (casas de piedra, cabañas, árbol del conejo) limpios sin basura a la derecha (OK).**
-- **Fase 5D (en curso — lista para prueba en Android):**
-  1. **Extensión real con tiles y fondos continuos en todas las arenas de jefe y salas estrechas — cero franjas negras en `16:9` (`vdp.h`, `vdp.cpp`):**
+- **Fase 5D (commit `05677cf`, probada y verificada en Android):**
+  1. **Extensión real con tiles y fondos continuos en arenas de jefe y salas estrechas — cero franjas negras en `16:9` (`vdp.h`, `vdp.cpp`):**
      - **Jefes de mazmorra (`0x7A..0x7E` — Ojo, Manos, Nota, Manzanas, Araña):** `FillExteriorMeta` continúa a ambos lados la roca musgosa exterior (`metatile 0x002`).
-     - **Jefe Pulpo (`0x39`):** `PulpoCliff` mantiene cueva azul arriba (`y<=8`) y continúa el acantilado y suelo verde limpio sin duplicar erizos (`cols 1 / 18`) abajo (`y>=9`).
+     - **Jefe Pulpo (`0x39`):** `PulpoCliff` mantiene cueva azul arriba (`y<=8`) y continúa el acantilado y suelo verde limpio sin duplicar erizos (`cols 1 / 18`) abajo (`y>=9`) (OK).
      - **Jefe Leviatán (`0x58` y `0x02`):** `LeviatanPiers` extiende el parapeto superior verde azulado (`y=0..1`) y pilares de piedra adoquinada azul (`metatile 0x130`) enmendando puentes y estanques.
-     - **Jefe Final (`0x7F`):** `FinalBossCosmic` espeja simétricamente los ladrillos cósmicos de Plane B a la izquierda y continúa los octógonos de cristal azul cada `64 px` en Plane A (`y>=10`).
+     - **Jefe Final (`0x7F`):** `FinalBossCosmic` espeja simétricamente los ladrillos cósmicos de Plane B a la izquierda y continúa los octógonos de cristal azul cada `64 px` en Plane A (`y>=10`) (OK).
      - **Madre Monstruo / Corazón (`0x81`) y Altar de Cristal (`0x11` / `0x03`):** detección de perímetro de color sólido real mediante `sampleActiveLayerRgb()` en los 6 puntos exteriores, rellenando sin costuras en morado-azulado y verde azulado oscuro respectivamente.
-     - **Bosque morado (`0x4E`) y resto de pasillos estrechos texturizados:** `RepeatBorder32Px` continúa orgánicamente los 2 metatiles laterales (`32 px`) a izquierda y derecha.
+     - **Bosque morado (`0x4E`) y resto de pasillos estrechos texturizados:** `RepeatBorder32Px` continúa orgánicamente los 2 metatiles laterales (`32 px`) a izquierda y derecha (OK).
   2. **Atajos temporales L2 / R2 de cambio rápido de sala en *Soleil* (`MainActivity.kt`):**
-     - Controlados por `DEBUG_TOOLS_ENABLED` (se retirarán automáticamente en Fase 8) y compatibles tanto con botones digitales (`KEYCODE_BUTTON_L2`/`R2`) como con gatillos analógicos (`AXIS_LTRIGGER`/`BRAKE` y `AXIS_RTRIGGER`/`GAS`), mostrando un aviso instantáneo con la sala actual.
+     - Controlados por `DEBUG_TOOLS_ENABLED` (se retirarán automáticamente en Fase 8) y compatibles con botones digitales y gatillos analógicos (con antirebote de `200 ms`) y aviso instantáneo de sala actual (OK).
   3. **APK etiquetada con Fase 5D (`build.gradle.kts`, `android-apk.yml`, `NativeEngine.kt`, `MainActivity.kt`):**
      - Artefacto `sol-luz-leyenda-fase5d-debug.apk` (`versionCode = 23`, `versionName = "0.6.3-fase5d"`).
 
@@ -115,10 +115,10 @@
 - **Soleil:** `4:3`, `16:9`, `8:7` y `1:1` reales sin deformación, dosel lateral de árboles en `16:9` ajustado al límite de `4:3`, sin ralentizaciones (Turbo 68K), sin popping de sprites y con Modo Depuración (Modo Dios + Desbloquear todo + salto a cualquiera de las 140 salas `0x00..0x8B`).
 - **Controles y rendimiento:** Hilo dedicado acoplado a VSync de 60 Hz, audio FM + PSG a 44.100 Hz estéreo, soporte físico y táctil de 3 y 6 botones (verificado en Retroid Pocket Classic, RG Rotate y DUO), remapeador `A/B/C` + `X/Y/Z/Mode`.
 - **Próximos pasos acordados:**
-  1. **Fase 5C (siguiente):** Revisar las capturas recopiladas por el usuario durante el repaso completo de *Soleil* con el Modo Debug y pulir los detalles visuales encontrados.
+  1. **Fase 5E (siguiente):** Últimos retoques puntuales en `16:9` de *Soleil* a partir de la nueva tanda del usuario y repaso posterior de `8:7` y `1:1`.
   2. **Fase 6:** Perfil extendido de ***The Story of Thor*** (`16:9`, `8:7`, `1:1`, HUD, menús, límites de cámara y Modo Debug).
   3. **Fase 7:** Perfil extendido de ***Light Crusader*** (`16:9`, `8:7`, `1:1` para su motor isométrico, HUD, menús y Modo Debug).
-  4. **Fase 8 — Edición Definitiva («La Trinidad Dorada»):** Retirar `DEBUG_TOOLS_ENABLED`, diseño visual final del launcher y menús, sistema propio de logros offline, filtros visuales (CRT/Scanlines/LCD), soporte de BSO remasterizada local, trucos opcionales y Save States.
+  4. **Fase 8 — Edición Definitiva («La Trinidad Dorada»):** Retirar `DEBUG_TOOLS_ENABLED` (incluyendo atajos L2/R2), diseño visual final del launcher y menús, sistema propio de logros offline, filtros visuales (CRT/Scanlines/LCD), soporte de BSO remasterizada local, trucos opcionales y Save States.
 
 ## 4. Notas técnicas
 - En este PC Windows no hay Java/C++/CMake locales; toda la compilación de APK ocurre en **GitHub Actions** (`ubuntu-latest`).
