@@ -1,6 +1,6 @@
 # Estado del Proyecto — Soleil Recomp (Android)
 
-> Última actualización: **Fase 4O** lista y subida a GitHub para compilación de APK (`soleil-recomp-fase4o-debug.apk`) y pruebas en Android.
+> Última actualización: **Fase 4O verificada en Android** (commit `b13b5d7`, APK `soleil-recomp-fase4o-debug.apk`) — probada en Anbernic RG Rotate (`1:1`), Retroid Pocket Classic (`8:7`) y Retroid Pocket DUO (`16:9`) con resultado perfecto y 60 fps sedosos.
 
 ## 1. ROM local analizada (NO está en GitHub)
 - Archivo local: `rom_local/Soleil (Spain).md` (siempre bloqueada en `.gitignore`).
@@ -62,17 +62,24 @@
   - Interfaz limpia sin botón `Menú` (menú por `Select`), detección automática de resolución por consola, arranque directo en pantalla completa y remapeo de botones A/B/C verificados (OK).
   - Rendimiento y audio ya correctos en todas las consolas, detectándose solo una ligera pérdida puntual de suavidad de movimiento (micro-judder por desfase entre hilo libre y VSync de 60 Hz).
   - La sonda `Diag M1 PB0 R06 A524=0001 A=2102 B=0000 W=2102 Sp=0` reveló al instante la causa exacta del glitch de la casa inicial: `verifySoleilWorldMapPlaneB()` aceptaba `0x0000 == 0x0000` como coincidencia y activaba falsamente el renderizado de caminos del Mapa del Mundo (`isWorldMap = true`) sobre la casa inicial usando restos de `WRAM $FF6C08`.
-- **Fase 4O (pendiente de prueba en Android):**
+- **Fase 4O (commit `b13b5d7`, probada y verificada en Android — RG Rotate, Retroid Pocket Classic y Retroid Pocket DUO):**
   1. **Eliminación 100% definitiva del glitch de las 6 barras en la casa inicial (`vdp.cpp`, `vdp.h`, `engine.cpp`):**
-     - `verifySoleilWorldMapPlaneB()` ahora exige `expected != 0U` (en el mapa del mundo real los tiles de Plane B son siempre `>= 0xE000`) y `prepareFrameMapContext()` solo comprueba el mapa del mundo cuando `WRAM $FFA524 == 0` (Plane B activo).
-     - Retirada la sonda temporal `Diag ...` para dejar la cabecera totalmente limpia.
-  2. **Movimiento 100% fluido sin micro-tirones acoplado a VSync en hilo dedicado (`ViewportView.kt`):**
-     - En pantallas de 60 Hz (Anbernic RG Rotate, Retroid Pocket Classic, Retroid Pocket DUO), `Choreographer` únicamente despierta al hilo dedicado `SoleilEmuThread` en cada VSync (0 trabajo en el hilo UI), logrando fase exacta 1:1 con el refresco de la pantalla sin ningún beat de frecuencia ni saltos de ±1 ms.
-     - En pantallas de alta tasa (90/120 Hz), mantiene el reloj a 60.00 Hz con ajuste ultra-suave (±0,15 ms).
+     - `verifySoleilWorldMapPlaneB()` exige `expected != 0U` y `prepareFrameMapContext()` solo evalúa el mapa del mundo cuando `WRAM $FFA524 == 0` (Plane B activo). Casa inicial 100% limpia desde el primer arranque (OK).
+     - Retirada la sonda temporal `Diag ...` dejando la cabecera limpia (OK).
+  2. **Movimiento 100% fluido y sedoso a 60 fps acoplado a VSync en hilo dedicado (`ViewportView.kt`):**
+     - En pantallas de 60 Hz (`Choreographer` + `Semaphore`), el hilo dedicado `SoleilEmuThread` se sincroniza exactamente 1:1 con cada VSync sin cargar el hilo UI y sin micro-tirones (OK).
+     - En pantallas de 90/120 Hz mantiene el reloj a 60.00 Hz con ajuste ultra-suave (±0,15 ms).
   3. **Cabecera y APK etiquetadas con Fase 4O (`MainActivity.kt`, `android-apk.yml`, `build.gradle.kts`):**
      - Título visible `Soleil 4O` y artefacto `soleil-recomp-fase4o-debug.apk` (`versionCode = 18`, `versionName = "0.5.15-fase4o"`).
 
-## 3. Notas técnicas
+## 3. Resumen del estado actual (listo para continuar mañana)
+- **Vídeo y proporciones:** `4:3`, `16:9`, `8:7` y `1:1` exactos sin deformación, detección automática de pantalla de la consola y arranque directo en Pantalla Completa (`Full`).
+- **Calidad gráfica:** Sin glitches en casa inicial, sin parpadeos, sin franjas verdes en bordes de mapa, sin popping de sprites, HUD anclado arriba en `8:7`/`1:1`, pantalla de título, selector de partida y menús de pausa/inventario/guardar limpios.
+- **Rendimiento y audio:** Emulación en hilo dedicado acoplado a VSync de 60 Hz, audio FM + PSG a 44.100 Hz estéreo sin cortes y movimiento totalmente fluido en Anbernic RG Rotate, Retroid Pocket Classic y Retroid Pocket DUO.
+- **Controles e interfaz:** Menú accesible con **`Select`** (y `Atrás`), sin botón flotante `Menú`, controles táctiles auto-ocultos con mando físico, soporte de 6 botones y remapeador **`Botones`** (`A → B → C`, `Start`, `Menú`) guardado por consola.
+- **Guardado:** SRAM automática (`soleil_save.srm`) y ROM guardada localmente en la app.
+
+## 4. Notas técnicas
 - En este PC Windows no hay Java/C++/CMake locales; toda la compilación de APK ocurre en **GitHub Actions** (`ubuntu-latest`).
 - Git está instalado en `C:\Program Files\Git\cmd\git.exe` y el repositorio apunta a `origin` (`https://github.com/toretto-encoder/soleil-recomp.git`, rama `main`).
 - Mantener siempre `rom_local/` y `third_party/` fuera de Git.
