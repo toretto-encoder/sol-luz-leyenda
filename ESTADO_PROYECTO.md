@@ -1,6 +1,6 @@
 # Estado del Proyecto — Sol, Luz y Leyenda (Trilogía RPG Mega Drive para Android)
 
-> Última actualización: **Fase 5E verificada en Android — `16:9` de *Soleil* 100% finalizado** (commit `45a0189`, APK `sol-luz-leyenda-fase5e-debug.apk`) — Retoques finales `16:9` de *Soleil* verificados (pinchos negros en jefes Manos `0x7B` y Nota Musical `0x7C`; muros laterales tallados verde-azulados en Leviatán `0x58`/`0x02` sin muro invisible), indicador en vivo del **número exacto de sala** en el menú junto a la versión (activo en *Soleil* y preparado a futuro para *The Story of Thor* y *Light Crusader*) y opción **Salir** tanto en partida como en el launcher. Siguiente paso: repaso de **`8:7` y `1:1`** en *Soleil* (Fase 5F si aparece algún detalle) y luego **Fase 6 (*The Story of Thor*)**.
+> Última actualización: **Fase 5F — Pulido vertical `8:7` y `1:1` de *Soleil* listo para probar en Android** (APK `sol-luz-leyenda-fase5f-debug.apk`) — Cielo azul continuo sin franja de hierba en la Torre / jefe Cuerda Roxie (`0x14`/`0x73`) y demás fondos de cielo/horizonte (`0x27`, `0x22`, `0x2F`, `0x34`), enmarcado negro limpio sin espejado en la Cárcel (`0x2C`/`0x88`), reconstrucción superior oficial de estatuas y muro de cueva en Manos (`0x7B`) y Nota Musical (`0x7C`), y transición superior oficial sin corte en Oruga/Ojo (`0x7A`), Manzanas/Corazones (`0x7D`) y Araña (`0x7E`), manteniendo `4:3` y `16:9` intactos al 100%. Siguiente paso: verificar Fase 5F en `8:7` y `1:1` y pasar a **Fase 6 (*The Story of Thor*)**.
 
 ## 1. ROMs locales analizadas (NUNCA suben a GitHub — bloqueadas en `.gitignore`)
 - **`rom_local/Soleil (Spain).md`**: `2 MB` (`GM MK-01182-00`, oct 1994), binario directo, Región `'E'` (PAL → motor a 60 Hz), 3 botones (`'J'`), SRAM `8 KB` (`0x200001–0x203FFF`), checksum `0x9878`.
@@ -120,6 +120,17 @@
      - Botón rojo **`Salir`** en la cabecera del menú en partida (guarda SRAM + confirmación) y botón **`Salir de la app`** en el launcher (OK).
   5. **APK etiquetada con Fase 5E (`build.gradle.kts`, `android-apk.yml`, `NativeEngine.kt`, `MainActivity.kt`):**
      - Artefacto `sol-luz-leyenda-fase5e-debug.apk` (`versionCode = 24`, `versionName = "0.6.4-fase5e"`).
+- **Fase 5F (lista para probar en Android — pulido vertical `8:7` y `1:1` de *Soleil*):**
+  1. **Cielo azul continuo sin envoltorio vertical en Plane B (`vdp.h`, `vdp.cpp`):**
+     - Detección por firma directa de `MapB` en WRAM `$FF6C04` (`0x1B` Torre/Jefe Cuerda Roxie `0x14`/`0x73`, `0x04` Palacio del Cielo `0x27`, `0x2D` Puente `0x22`, `0x3B` Montaña `0x2F`/`0x34`): cuando `mdY < 0` y `mdY + wrappedVScrollB < 0`, `worldY` se fija en `0` (cielo azul continuo en lugar de envolver a la hierba inferior `ty=15`), y abajo en `1:1` continúa `ty=15` sin volver al cielo.
+  2. **Cárcel (`0x2C` y `0x88`) sin espejado superior/inferior (`vdp.cpp`):**
+     - `MapA 0x36` (`512×256`) usa `SoleilOobMode::Black` en lugar de `RepeatBorder32Px`, eliminando las rejas/banderines repetidos arriba y el suelo duplicado abajo en `8:7` y `1:1`.
+  3. **Jefes Manos (`0x7B`) y Nota Musical (`0x7C`) con estatuas completas arriba (`vdp.cpp`):**
+     - En `ty < 0` (`8:7` y `1:1`), `BossSpikes` reconstruye con los metatiles oficiales del propio mapa la parte superior de las dos estatuas demoníacas (`061 062 010 065 066`) y continúa la pared de cueva (`018 → 010 → 008 → 002`) sin cortes ni pinchos bruscos encima; `16:9` y los pinchos inferiores quedan intactos.
+  4. **Jefes Oruga/Ojo (`0x7A`), Manzanas/Corazones (`0x7D`) y Araña (`0x7E`) sin corte superior (`vdp.cpp`):**
+     - En `ty < 0` (`8:7` y `1:1`), `FillExteriorMeta` reconstruye las filas de transición oficiales del techo de cueva (`026/010/027 → 004/008/003 → 002`) leyendo directamente del mapa en WRAM `$FF0000`, además de continuar cada columna inferior del suelo en Pulpo (`0x39`).
+  5. **APK etiquetada con Fase 5F (`build.gradle.kts`, `android-apk.yml`, `NativeEngine.kt`, `MainActivity.kt`):**
+     - Artefacto `sol-luz-leyenda-fase5f-debug.apk` (`versionCode = 25`, `versionName = "0.6.5-fase5f"`), añadiendo accesos directos en Debug a `0x14`, `0x2C` y `0x7A`.
 
 ## 3. Resumen del estado actual y hoja de ruta
 - **Launcher y juegos:** Pantalla **«Sol, Luz y Leyenda»** con *Soleil*, *The Story of Thor* y *Light Crusader* funcionando a 60 Hz, ROM y guardado SRAM independientes por juego (`soleil_save.srm`, `thor_save.srm`, `lightcrusader_save.srm`).

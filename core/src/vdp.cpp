@@ -112,6 +112,16 @@ uint16_t Vdp::readWramWord(uint16_t addr) const {
                                  workRam_[static_cast<uint16_t>(aligned + 1U)]);
 }
 
+uint16_t Vdp::sampleSoleilMetatile(uint16_t metaIdx, int fineX16, int fineY16) const {
+    const uint32_t subX = static_cast<uint32_t>((fineX16 >> 3) & 1);
+    const uint32_t subY = static_cast<uint32_t>((fineY16 >> 3) & 1);
+    const uint32_t tileAddr = static_cast<uint32_t>(metaIdx & 0x03FFU) * 8U + (subY * 2U + subX) * 2U;
+    if (tileAddr + 1U >= 0x2C00U) {
+        return 0;
+    }
+    return readWramWord(static_cast<uint16_t>(tileAddr));
+}
+
 uint16_t Vdp::sampleSoleilMapTile(int worldX,
                                   int worldY,
                                   int mapWidthPx,
@@ -148,16 +158,68 @@ uint16_t Vdp::sampleSoleilOobTile(int worldX, int worldY) const {
     const int fineY16 = worldY & 15;
 
     switch (mapCtx_.oobMode) {
-        case SoleilOobMode::FillExteriorMeta:
-            // Jefes de mazmorra 0x7A, 0x7D y 0x7E (Ojo, Manzanas, Arana): metatile exterior tx=20 (0x002 roca musgosa)
+        case SoleilOobMode::FillExteriorMeta: {
+            // Jefes de mazmorra 0x7A (Oruga/Ojo), 0x7D (Manzanas/Corazones) y 0x7E (Arana):
+            // En los laterales (16:9) y abajo continuan la roca musgosa exterior (0x002).
+            // En la franja superior de 8:7 / 1:1 (ty < 0), reconstruir las filas oficiales del techo
+            // de cueva de la mazmorra (026/010/027 -> 004/008/003 -> 002) eliminando el corte brusco.
+            if (ty < 0) {
+                if (mapCtx_.oobSubMode == 1U && ty == -1 && tx >= 0 && tx < 20) {
+                    // 0x7A (ty=0 es 026 010..010 027): falta la fila de remate 004 008..008 003
+                    const uint16_t m = (tx == 0) ? 0x004U : ((tx == 19) ? 0x003U : 0x008U);
+                    return sampleSoleilMetatile(m, fineX16, fineY16);
+                }
+                if (mapCtx_.oobSubMode == 2U && tx >= 0 && tx < 20) {
+                    // 0x7D (ty=0 es 02E 018..018 02F): faltan las 2 filas 026/010/027 y 004/008/003
+                    if (ty == -1) {
+                        const uint16_t m = (tx == 0) ? 0x026U : ((tx == 19) ? 0x027U : 0x010U);
+                        return sampleSoleilMetatile(m, fineX16, fineY16);
+                    }
+                    if (ty == -2) {
+                        const uint16_t m = (tx == 0) ? 0x004U : ((tx == 19) ? 0x003U : 0x008U);
+                        return sampleSoleilMetatile(m, fineX16, fineY16);
+                    }
+                }
+                if (mapCtx_.oobSubMode == 3U && ty == -1 && tx >= 1 && tx <= 18) {
+                    // 0x7E (ty=0 es 004 010..010 003): completar la transicion 008 sobre 010
+                    return sampleSoleilMetatile(0x008U, fineX16, fineY16);
+                }
+            }
             return sampleSoleilMapTile(320 + fineX16, fineY16,
                                        mapCtx_.mapWidthPx, mapCtx_.mapHeightPx,
                                        mapCtx_.rowStrideBytes, mapCtx_.metatileMask);
+        }
 
         case SoleilOobMode::BossSpikes: {
             // Jefes Manos (0x7B) y Nota Musical (0x7C):
-            // y=0 continua el borde superior oscuro (tx=0, ty=0 -> 0x020);
-            // y!=0 continua los pinchos negros del borde (tx=0, ty=2 -> 0x100) sin textura marron.
+            // - Laterales en 16:9 (ty == 0 -> 0x020; ty >= 1 -> 0x100 pinchos negros) y abajo (ty >= 14 -> 0x100).
+            // - Arriba en 8:7 y 1:1 (ty < 0): completar la parte superior oficial de las dos estatuas
+            //   demoniacas (061 062 010 065 066 en cols 3..7 y 12..16) y continuar el muro de cueva
+            //   (018 -> 010 -> 008 -> 002) sin cortar las estatuas ni meter pinchos bruscos encima.
+            if (ty < 0) {
+                uint16_t m = 0x002U;
+                const bool statueCenter = (tx == 5 || tx == 14);
+                if (ty == -1) {
+                    if (tx == 3 || tx == 12) {
+                        m = 0x061U;
+                    } else if (tx == 4 || tx == 13) {
+                        m = 0x062U;
+                    } else if (statueCenter) {
+                        m = 0x010U;
+                    } else if (tx == 6 || tx == 15) {
+                        m = 0x065U;
+                    } else if (tx == 7 || tx == 16) {
+                        m = 0x066U;
+                    } else {
+                        m = 0x018U;
+                    }
+                } else if (ty == -2) {
+                    m = statueCenter ? 0x008U : 0x010U;
+                } else if (ty == -3) {
+                    m = statueCenter ? 0x002U : 0x008U;
+                }
+                return sampleSoleilMetatile(m, fineX16, fineY16);
+            }
             if (ty == 0) {
                 return sampleSoleilMapTile(fineX16, fineY16,
                                            mapCtx_.mapWidthPx, mapCtx_.mapHeightPx,
@@ -170,13 +232,15 @@ uint16_t Vdp::sampleSoleilOobTile(int worldX, int worldY) const {
 
         case SoleilOobMode::PulpoCliff: {
             // Jefe Pulpo (0x39, MapA 0x46): cueva azul limpia arriba (y<=8) y acantilado/suelo
-            // verde limpio (col 1 / col 18, sin duplicar los erizos/pinchos de col 0/19) abajo (y>=9).
+            // verde limpio (col 1 / col 18 a los lados, columna real abajo en 8:7/1:1) abajo (y>=9).
             if (ty <= 8) {
                 return sampleSoleilMapTile(fineX16, fineY16,
                                            mapCtx_.mapWidthPx, mapCtx_.mapHeightPx,
                                            mapCtx_.rowStrideBytes, mapCtx_.metatileMask);
             }
-            const int srcTx = (worldX < mapCtx_.viewMinX) ? 1 : 18;
+            const int srcTx = (worldX < mapCtx_.viewMinX)
+                                  ? 1
+                                  : ((worldX >= mapCtx_.viewMaxX) ? 18 : tx);
             const int srcTy = std::clamp(ty, 9, 13);
             return sampleSoleilMapTile(srcTx * 16 + fineX16, srcTy * 16 + fineY16,
                                        mapCtx_.mapWidthPx, mapCtx_.mapHeightPx,
@@ -233,7 +297,7 @@ uint16_t Vdp::sampleSoleilOobTile(int worldX, int worldY) const {
 
             int srcTy = ty;
             if (ty < minTy) {
-                srcTy = minTy + ((ty - minTy) & 1);
+                srcTy = mapCtx_.clampPlaneBVertical ? minTy : (minTy + ((ty - minTy) & 1));
             } else if (ty >= maxTy) {
                 srcTy = maxTy - 2 + ((ty - maxTy) & 1);
             }
@@ -427,11 +491,13 @@ void Vdp::computeSoleilOobStyle(uint16_t roomId,
                                 int viewMaxY,
                                 bool isWorldMap,
                                 SoleilOobMode& outMode,
+                                uint8_t& outSubMode,
                                 uint8_t& outColorIdx,
                                 bool& outHighPrio,
                                 bool& outUseSolidRgba,
                                 uint32_t& outSolidRgba) const {
     outMode = SoleilOobMode::Black;
+    outSubMode = 0;
     outColorIdx = regs_[7] & 0x3FU;
     outHighPrio = false;
     outUseSolidRgba = false;
@@ -441,13 +507,44 @@ void Vdp::computeSoleilOobStyle(uint16_t roomId,
         return;
     }
 
-    // 1) Perfiles arquitectonicos a medida para arenas de jefe especiales en 16:9 / 8:7 / 1:1
-    if (roomId == 0x007BU || roomId == 0x007CU) {
+    auto readMapMeta = [&](int tx, int ty) -> uint16_t {
+        const uint32_t off = 0x2C04U + static_cast<uint32_t>(ty * rowStrideBytes + tx * 2);
+        if (off + 1U >= 0x6C04U) {
+            return 0U;
+        }
+        return readWramWord(static_cast<uint16_t>(off)) & metatileMask;
+    };
+
+    const bool is2x1Map = (mapWidthPx == 512 && mapHeightPx == 256);
+    const uint16_t m00 = is2x1Map ? readMapMeta(0, 0) : 0U;
+    const uint16_t m10 = is2x1Map ? readMapMeta(1, 0) : 0U;
+    const uint16_t m20 = is2x1Map ? readMapMeta(2, 0) : 0U;
+    const uint16_t m30 = is2x1Map ? readMapMeta(3, 0) : 0U;
+    const uint16_t m20_0 = is2x1Map ? readMapMeta(20, 0) : 0U;
+
+    // 1) Perfiles arquitectonicos a medida para arenas de jefe y salas cerradas en 16:9 / 8:7 / 1:1
+    if (roomId == 0x002CU || roomId == 0x0088U ||
+        (is2x1Map && m00 == 0x001U && m10 == 0x003U && m20 == 0x052U)) {
+        // Sala de la carcel (MapA 0x36, 512x256): interior cerrado por muros de piedra;
+        // enmarcar con negro limpio arriba y abajo en 8:7 / 1:1 sin espejar las rejas.
+        outMode = SoleilOobMode::Black;
+        return;
+    }
+    if (roomId == 0x007BU || roomId == 0x007CU ||
+        (is2x1Map && m00 == 0x020U && m30 == 0x069U && m20_0 == 0x002U)) {
         outMode = SoleilOobMode::BossSpikes;
         return;
     }
-    if (roomId >= 0x007AU && roomId <= 0x007EU) {
+    if ((roomId >= 0x007AU && roomId <= 0x007EU) ||
+        (is2x1Map && m20_0 == 0x002U && (m10 == 0x010U || m10 == 0x018U))) {
         outMode = SoleilOobMode::FillExteriorMeta;
+        if (m00 == 0x026U && m10 == 0x010U) {
+            outSubMode = 1U; // 0x7A (Oruga/Ojo)
+        } else if (m00 == 0x02EU && m10 == 0x018U) {
+            outSubMode = 2U; // 0x7D (Manzanas/Corazones)
+        } else if (m00 == 0x004U && m10 == 0x010U) {
+            outSubMode = 3U; // 0x7E (Arana)
+        }
         return;
     }
     if (roomId == 0x0039U) {
@@ -636,6 +733,24 @@ bool Vdp::tryActivateSoleilMap(int mapWidthPx,
     mapCtx_.planeBDisabled = (!isWorldMap && !targetPlaneB &&
                               rom_ != nullptr && rom_->isLoaded() && rom_->header().isSoleil &&
                               readWramWord(0xA524U) == 0x0001U);
+    // Fondos de cielo/horizonte no envolventes en Plane B (2x1 chunks cargados en WRAM $FF6C04):
+    // evita que en 8:7 / 1:1 (mdY < 0) el envoltorio de 256px muestre hierba o suelo arriba del cielo.
+    // - MapB 0x1B (Salas 0x14/0x73, Torre/Jefe Cuerda Roxie): ty=0 cielo 0x102, ty=15 hierba 0x108
+    // - MapB 0x04 (Sala 0x27, Palacio del Cielo): ty=0 cielo 0x3C0, ty=15 hierba 0x3F0
+    // - MapB 0x2D (Sala 0x22, Puente celeste): ty=0 cielo 0x004, ty=15 mar/suelo 0x043
+    // - MapB 0x3B (Salas 0x2F/0x34, Cielo montana): ty=0 cielo 0x100, ty=15 vacio 0x000
+    mapCtx_.clampPlaneBVertical = false;
+    if (!isWorldMap && !targetPlaneB && !mapCtx_.planeBDisabled &&
+        rom_ != nullptr && rom_->isLoaded() && rom_->header().isSoleil &&
+        workRam_ != nullptr && workRam_[0x6C04U] == 2U && workRam_[0x6C05U] == 1U) {
+        const uint16_t topMeta = readWramWord(0x6C08U) & 0x03FFU;
+        const uint16_t botMeta = readWramWord(0x6FC8U) & 0x03FFU;
+        mapCtx_.clampPlaneBVertical =
+            (topMeta == 0x0102U && botMeta == 0x0108U) ||
+            (topMeta == 0x03C0U && botMeta == 0x03F0U) ||
+            (topMeta == 0x0004U && botMeta == 0x0043U) ||
+            (topMeta == 0x0100U && botMeta == 0x0000U);
+    }
     // En mapas de bosque con dosel de arboles laterales en Plane A (swapped=1, modo parallax
     // $FFA54A=2, como el Campo de Entrenamiento Rafresa y bosques con Map 1F):
     // Plane A mide 512px (96px arbol izq + 320px hueco central transparente + 96px arbol der)
@@ -722,7 +837,7 @@ bool Vdp::tryActivateSoleilMap(int mapWidthPx,
     computeSoleilOobStyle(roomId, mapWidthPx, mapHeightPx, rowStrideBytes, metatileMask,
                           mapCtx_.viewMinX, mapCtx_.viewMaxX, mapCtx_.viewMinY, mapCtx_.viewMaxY,
                           isWorldMap,
-                          mapCtx_.oobMode, mapCtx_.oobColorIdx, mapCtx_.oobHighPrio,
+                          mapCtx_.oobMode, mapCtx_.oobSubMode, mapCtx_.oobColorIdx, mapCtx_.oobHighPrio,
                           mapCtx_.oobUseSolidRgba, mapCtx_.oobSolidRgba);
     return true;
 }
@@ -1765,7 +1880,8 @@ void Vdp::renderScanline(int mdY, uint8_t* rgbaOut, int outW, int outH) const {
 
             const bool inActiveArea = inActiveX && inActiveY;
             const bool oobPixel = !inActiveArea && isOutsideSoleilMap(mdX);
-            if (oobPixel && !oobIsFinalBoss && !(oobHasTiles && mapCtx_.targetPlaneB)) {
+            const bool oobAllowSkyB = oobPixel && mapCtx_.clampPlaneBVertical && (soleilWorldY < mapCtx_.viewMinY);
+            if (oobPixel && !oobIsFinalBoss && !oobAllowSkyB && !(oobHasTiles && mapCtx_.targetPlaneB)) {
                 continue;
             }
 
@@ -1839,7 +1955,18 @@ void Vdp::renderScanline(int mdY, uint8_t* rgbaOut, int outW, int outH) const {
                                          ? static_cast<int>(vsram_[(std::clamp(mdX >> 4, 0, maxColPair) * 2 + 1) % 40] & 0x03FFU)
                                          : fixedVScrollB;
                 const int worldX = static_cast<int>(static_cast<uint32_t>(mdX - hScrollB) & planeWMask);
-                const int worldY = static_cast<int>(static_cast<uint32_t>(mdY + vScrollB) & planeHMask);
+                int worldY = static_cast<int>(static_cast<uint32_t>(mdY + vScrollB) & planeHMask);
+                if (mapCtx_.clampPlaneBVertical) {
+                    const int wrappedVScrollB = vScrollB & static_cast<int>(planeHMask);
+                    const int rawWorldY = mdY + wrappedVScrollB;
+                    if (mdY < 0 && rawWorldY < 0) {
+                        // Continuar el cielo de la fila superior (y=0) sin envolver a la hierba inferior
+                        worldY = 0;
+                    } else if (mdY >= 224 && wrappedVScrollB < 48 && rawWorldY >= planeHPx) {
+                        // Continuar el suelo/hierba inferior (ty=15) sin volver al cielo superior
+                        worldY = (planeHPx - 16) + (rawWorldY & 15);
+                    }
+                }
                 const uint16_t entryAddr = static_cast<uint16_t>(
                     planeBBase + ((worldY >> 3) * planeWTiles + (worldX >> 3)) * 2);
 

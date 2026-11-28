@@ -68,10 +68,12 @@ private:
         bool targetPlaneB{false};
         bool isWorldMap{false};
         bool planeBDisabled{false};
+        bool clampPlaneBVertical{false};
         bool extendPlaneBOnly{false};
         bool widenForegroundCanopy{false};
         uint8_t widenWindOverlayMode{0};
         SoleilOobMode oobMode{SoleilOobMode::Black};
+        uint8_t oobSubMode{0};
         int mapWidthPx{0};
         int mapHeightPx{0};
         int viewMinX{0};
@@ -105,6 +107,7 @@ private:
     void writeVramWord(uint16_t addr, uint16_t value);
     void writeCramColor(uint8_t index, uint16_t mdColor9Bit);
     uint16_t readWramWord(uint16_t addr) const;
+    uint16_t sampleSoleilMetatile(uint16_t metaIdx, int fineX16, int fineY16) const;
     uint16_t sampleSoleilMapTile(int worldX,
                                  int worldY,
                                  int mapWidthPx,
@@ -138,6 +141,7 @@ private:
                                int viewMaxY,
                                bool isWorldMap,
                                SoleilOobMode& outMode,
+                               uint8_t& outSubMode,
                                uint8_t& outColorIdx,
                                bool& outHighPrio,
                                bool& outUseSolidRgba,
