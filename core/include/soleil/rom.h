@@ -7,6 +7,13 @@
 
 namespace soleil {
 
+enum class GameId : uint8_t {
+    Unknown = 0,
+    Soleil = 1,
+    StoryOfThor = 2,
+    LightCrusader = 3
+};
+
 struct RomHeader {
     std::string consoleName;
     std::string copyright;
@@ -14,6 +21,7 @@ struct RomHeader {
     std::string overseasTitle;
     std::string serial;
     std::string regionCodes;
+    std::string ioSupport;
 
     uint16_t headerChecksum{0};
     uint16_t calculatedChecksum{0};
@@ -33,6 +41,8 @@ struct RomHeader {
 
     bool isPal{false};
     bool wasSmdInterleaved{false};
+    bool hasSixButton{false};
+    GameId gameId{GameId::Unknown};
     bool isSoleil{false};
     size_t sizeBytes{0};
 };

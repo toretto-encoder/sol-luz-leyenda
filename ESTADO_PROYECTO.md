@@ -1,14 +1,11 @@
-# Estado del Proyecto — Soleil Recomp (Android)
+# Estado del Proyecto — Sol, Luz y Leyenda (Trilogía RPG Mega Drive para Android)
 
-> Última actualización: **Fase 4P verificada en Android** (commit `b823a28`, APK `soleil-recomp-fase4p-debug.apk`) — ajustado en `16:9` el dosel lateral de árboles en primer plano (Campo de entrenamiento Rafresa y bosques con `Map 1F`) con límite idéntico al de `4:3`, manteniendo `8:7` y `1:1` intactos.
+> Última actualización: **Fase 5A compilada (pendiente de verificar en Android)** (APK `sol-luz-leyenda-fase5a-debug.apk`) — Launcher de la trilogía (*Soleil*, *The Story of Thor*, *Light Crusader*), compatibilidad 3 MB SRAM + PAL `'8'`/`'A'` + mando real de 6 botones, y **Modo Depuración («Modo Dios»)** para *Soleil*.
 
-## 1. ROM local analizada (NO está en GitHub)
-- Archivo local: `rom_local/Soleil (Spain).md` (siempre bloqueada en `.gitignore`).
-- Edición oficial de España (`GM MK-01182-00`, octubre 1994), 2 MB exactos (`2048 KB`), formato binario directo (no SMD).
-- Región: **Europa PAL (50 Hz)** (`Region: E`), pero el motor corre **siempre a 60 Hz** dejando `$A10001 = 0xE0` para superar el chequeo PAL de arranque (`0x0003AC`).
-- Checksum oficial verificado: `0x9878` (OK). **Ojo:** el juego ejecuta una autocomprobación de checksum al arrancar (`0x000328–0x000352`) contra `$018E`; `RomImage::patchWord16` actualiza `$018E` en memoria automáticamente.
-- Guardado: **SRAM de 8 KB** en bytes impares (`0x200001–0x203FFF`).
-- Controles: mando estándar de **3 botones** (Cruceta + A, B, C + Start).
+## 1. ROMs locales analizadas (NUNCA suben a GitHub — bloqueadas en `.gitignore`)
+- **`rom_local/Soleil (Spain).md`**: `2 MB` (`GM MK-01182-00`, oct 1994), binario directo, Región `'E'` (PAL → motor a 60 Hz), 3 botones (`'J'`), SRAM `8 KB` (`0x200001–0x203FFF`), checksum `0x9878`.
+- **`rom_local/Story of Thor.bin`**: `3 MB` (`GM MK-1354 -00`, nov 1994), binario directo, Región `'8'` (PAL Europa hex → motor a 60 Hz), mando **6 botones (`'J6'`)**, SRAM `8 KB` en `0x200001–0x203FFF` (comparte dirección con el 3.er MB de ROM, conmutada por `$A130F1`), checksum `0x04B6`.
+- **`rom_local/Light Crusader (Europe) (En,Fr,De,Es).md`**: `2 MB` (`GM MK-01187-00`, mar 1995), binario directo, Región `'A'` (PAL Europa multidioma hex → motor a 60 Hz con selector de español), 3 botones (`'J'`), SRAM `8 KB` (`0x200001–0x203FFF`), checksum `0x8109`.
 
 ## 2. Fases completadas y verificadas en Android
 - **Fase 0:** Base C++20 + Android Kotlin/JNI/NDK 27 + CI automático en GitHub Actions con verificación anti-ROM.
@@ -77,6 +74,18 @@
      - En ambos extremos (izquierdo y derecho), los árboles laterales quedan exactamente en el mismo límite sobre el área jugable que en `4:3`, eliminando el árbol envuelto en el borde izquierdo y la invasión extra en el derecho (OK). `4:3`, `8:7` y `1:1` no se modifican (OK).
   2. **Cabecera y APK etiquetadas con Fase 4P (`MainActivity.kt`, `android-apk.yml`, `build.gradle.kts`):**
      - Título visible `Soleil 4P` y artefacto `soleil-recomp-fase4p-debug.apk` (`versionCode = 19`, `versionName = "0.5.16-fase4p"`).
+- **Fase 5A (pendiente de prueba en Android — *Sol, Luz y Leyenda*):**
+  1. **Launcher funcional de la trilogía (`MainActivity.kt`, `NativeEngine.kt`, `strings.xml`):**
+     - Pantalla inicial **«Sol, Luz y Leyenda»** con 3 tarjetas independientes (*Soleil*, *The Story of Thor*, *Light Crusader*), navegable con cruceta + A/Start o táctil, ROM y archivo `.srm` propios por juego (heredando automáticamente `soleil_local_rom.bin` y `soleil_save.srm`).
+     - Botón **`Juegos`** en la barra de menú para guardar SRAM y volver al launcher.
+  2. **Compatibilidad hardware de la trilogía (`rom.h/cpp`, `memory_bus.h/cpp`, `engine.h/cpp`):**
+     - Detección automática de `GameId` (`Soleil`, `StoryOfThor`, `LightCrusader`) y regiones PAL hexadecimales `'8'` y `'A'` manteniendo ejecución a 60 Hz.
+     - Banco SRAM `$A130F1` iniciando desactivado para cartuchos >2 MB (`Story of Thor`, 3 MB) para no solapar el 3.er MB de ROM.
+     - Protocolo oficial de **mando de 6 botones** (`X/Y/Z/Mode`) en `MemoryBus` + mapeo automático para Retroid Pocket Classic y asistente `X → Y → Z` en **`Botones`**.
+  3. **Modo Depuración («Modo Dios») temporal (`memory_bus.cpp`, `engine.cpp`, `jni_bridge.cpp`, `ViewportView.kt`, `MainActivity.kt`):**
+     - Botón **`Debug`** controlado por `DEBUG_TOOLS_ENABLED`: velocidad rápida (`1x`/`2x`/`3x`) para los 3 juegos, y en *Soleil* Modo Dios (vida infinita), Desbloquear todo (8 manzanas + 9999 oro + todos los animales), navegación de salas (`-1`/`+1`) y teletransporte a zonas destacadas o a cualquiera de las 140 salas (`0x00..0x8B`).
+  4. **APK etiquetada con Fase 5A (`build.gradle.kts`, `android-apk.yml`):**
+     - Nombre de app `Sol, Luz y Leyenda`, artefacto `sol-luz-leyenda-fase5a-debug.apk` (`versionCode = 20`, `versionName = "0.6.0-fase5a"`).
 
 ## 3. Resumen del estado actual (listo para continuar mañana)
 - **Vídeo y proporciones:** `4:3`, `16:9`, `8:7` y `1:1` exactos sin deformación, detección automática de pantalla de la consola y arranque directo en Pantalla Completa (`Full`).

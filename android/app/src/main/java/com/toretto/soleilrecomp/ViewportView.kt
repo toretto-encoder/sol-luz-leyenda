@@ -51,6 +51,9 @@ class ViewportView(
     @Volatile
     private var useVsyncLock = true
 
+    @Volatile
+    var fastForwardMultiplier: Int = 1
+
     private var emuThread: Thread? = null
 
     private val vsyncCallback = object : Choreographer.FrameCallback {
@@ -164,13 +167,19 @@ class ViewportView(
             var aspect = 4f / 3f
             var copiedOk = false
 
+            val steps = fastForwardMultiplier.coerceIn(1, 4)
             synchronized(engineLock) {
                 if (!isRunning) {
                     return@synchronized
                 }
                 engine.setPad1State(pendingPadMask.get())
-                engine.stepFrame()
-                audioCount = engine.drainAudioPcm(pcmBuffer)
+                for (i in 0 until steps) {
+                    engine.stepFrame()
+                    val drained = engine.drainAudioPcm(pcmBuffer)
+                    if (steps == 1) {
+                        audioCount = drained
+                    }
+                }
                 frameW = engine.getFrameWidth()
                 val frameH = engine.getFrameHeight()
                 aspect = engine.getDisplayAspectRatio()

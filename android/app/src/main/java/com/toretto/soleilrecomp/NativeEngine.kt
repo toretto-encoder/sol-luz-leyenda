@@ -9,6 +9,44 @@ enum class AspectMode(val id: Int, val label: String) {
     RATIO_1_1(3, "1:1")
 }
 
+enum class GameSlot(
+    val gameId: Int,
+    val title: String,
+    val shortTitle: String,
+    val subtitle: String,
+    val romFileName: String,
+    val sramFileName: String,
+    val accentHex: String
+) {
+    SOLEIL(
+        gameId = 1,
+        title = "Soleil",
+        shortTitle = "Soleil 5A",
+        subtitle = "Nextech · 1994 · 4:3 / 16:9 / 8:7 / 1:1",
+        romFileName = "soleil_local_rom.bin",
+        sramFileName = "soleil_save.srm",
+        accentHex = "#FACC15"
+    ),
+    STORY_OF_THOR(
+        gameId = 2,
+        title = "The Story of Thor",
+        shortTitle = "Thor 5A",
+        subtitle = "Ancient · 1994 · 6 botones · 60 Hz",
+        romFileName = "thor_local_rom.bin",
+        sramFileName = "thor_save.srm",
+        accentHex = "#38BDF8"
+    ),
+    LIGHT_CRUSADER(
+        gameId = 3,
+        title = "Light Crusader",
+        shortTitle = "Light 5A",
+        subtitle = "Treasure · 1995 · Isométrico · 60 Hz",
+        romFileName = "lightcrusader_local_rom.bin",
+        sramFileName = "lightcrusader_save.srm",
+        accentHex = "#C084FC"
+    )
+}
+
 object PadBits {
     const val UP = 1 shl 0
     const val DOWN = 1 shl 1
@@ -18,6 +56,10 @@ object PadBits {
     const val C = 1 shl 5
     const val A = 1 shl 6
     const val START = 1 shl 7
+    const val Z = 1 shl 8
+    const val Y = 1 shl 9
+    const val X = 1 shl 10
+    const val MODE = 1 shl 11
 }
 
 class NativeEngine {
@@ -40,6 +82,33 @@ class NativeEngine {
 
     fun isRomLoaded(): Boolean =
         if (nativeHandle != 0L) nativeIsRomLoaded(nativeHandle) else false
+
+    fun getGameId(): Int =
+        if (nativeHandle != 0L) nativeGetGameId(nativeHandle) else 0
+
+    fun hasSixButton(): Boolean =
+        if (nativeHandle != 0L) nativeHasSixButton(nativeHandle) else false
+
+    fun setDebugGodMode(enabled: Boolean) {
+        if (nativeHandle != 0L) {
+            nativeSetDebugGodMode(nativeHandle, enabled)
+        }
+    }
+
+    fun isDebugGodMode(): Boolean =
+        if (nativeHandle != 0L) nativeIsDebugGodMode(nativeHandle) else false
+
+    fun debugUnlockAll() {
+        if (nativeHandle != 0L) {
+            nativeDebugUnlockAll(nativeHandle)
+        }
+    }
+
+    fun debugWarpRoom(roomId: Int): Boolean =
+        if (nativeHandle != 0L) nativeDebugWarpRoom(nativeHandle, roomId) else false
+
+    fun getDebugCurrentRoom(): Int =
+        if (nativeHandle != 0L) nativeGetDebugCurrentRoom(nativeHandle) else -1
 
     fun getTargetFps(): Float =
         if (nativeHandle != 0L) nativeGetTargetFps(nativeHandle) else 60.0f
@@ -113,6 +182,13 @@ class NativeEngine {
     private external fun nativeLoadRom(handle: Long, romBytes: ByteArray): String
     private external fun nativeResetGame(handle: Long)
     private external fun nativeIsRomLoaded(handle: Long): Boolean
+    private external fun nativeGetGameId(handle: Long): Int
+    private external fun nativeHasSixButton(handle: Long): Boolean
+    private external fun nativeSetDebugGodMode(handle: Long, enabled: Boolean)
+    private external fun nativeIsDebugGodMode(handle: Long): Boolean
+    private external fun nativeDebugUnlockAll(handle: Long)
+    private external fun nativeDebugWarpRoom(handle: Long, roomId: Int): Boolean
+    private external fun nativeGetDebugCurrentRoom(handle: Long): Int
     private external fun nativeGetTargetFps(handle: Long): Float
     private external fun nativeSetPad1State(handle: Long, buttonsMask: Int)
     private external fun nativeImportSram(handle: Long, sramBytes: ByteArray)

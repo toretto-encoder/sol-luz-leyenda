@@ -884,6 +884,13 @@ void Vdp::prepareFrameMapContext() {
         return;
     }
 
+    if (rom_ == nullptr || !rom_->isLoaded() || !rom_->header().isSoleil) {
+        // En Fase 5A los perfiles de mapa extendido de Story of Thor y Light Crusader aun no
+        // estan activos: renderizar area nativa 4:3 con bordes limpios sin basura de VRAM.
+        detectUniformBorderColor();
+        return;
+    }
+
     if (!isH40()) {
         // Pantallas H32 (titulo, destello inicial, logo SEGA): si los bordes son de un color
         // uniforme (ej. destello blanco/gris o fondo negro), extender ese color a toda la pantalla.

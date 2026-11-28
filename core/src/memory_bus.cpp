@@ -21,6 +21,7 @@ void MemoryBus::refreshRomCache() {
         romHasSram_ = h.hasSram;
         romIsPal_ = h.isPal;
         romIsSoleil_ = h.isSoleil;
+        pad1SixButtonMode_ = h.hasSixButton;
         sramStart_ = h.sramStart;
         sramEnd_ = h.sramEnd;
     } else {
@@ -30,6 +31,7 @@ void MemoryBus::refreshRomCache() {
         romHasSram_ = false;
         romIsPal_ = true;
         romIsSoleil_ = false;
+        pad1SixButtonMode_ = false;
         sramStart_ = 0;
         sramEnd_ = 0;
     }
@@ -55,7 +57,10 @@ void MemoryBus::reset(bool clearSram) {
         sram_.fill(0xFF);
         sramDirty_ = false;
     }
-    sramEnabled_ = true;
+    // Cartuchos <= 2 MB (Soleil, Light Crusader): SRAM en 0x200000 no solapa con ROM.
+    // Cartuchos > 2 MB (The Story of Thor, 3 MB): el tercer megabyte de ROM ocupa 0x200000..0x2FFFFF,
+    // por lo que la SRAM debe arrancar desactivada hasta que el juego escriba en $A130F1.
+    sramEnabled_ = (romSize_ <= 0x200000U);
     sramWritable_ = true;
     tmssRegister_ = 0;
 
@@ -68,10 +73,73 @@ void MemoryBus::reset(bool clearSram) {
     ioCtrl2_ = 0x00;
     ioCtrlExt_ = 0x00;
     pad1Buttons_ = 0;
+    pad1ThCounter_ = 0;
+    pad1IdleLines_ = 0;
 }
 
-void MemoryBus::setPad1State(uint8_t buttonsMask) {
+void MemoryBus::setPad1State(uint16_t buttonsMask) {
     pad1Buttons_ = buttonsMask;
+}
+
+void MemoryBus::onScanline() {
+    if (pad1ThCounter_ != 0U) {
+        if (++pad1IdleLines_ >= 18U) {
+            pad1ThCounter_ = 0;
+            pad1IdleLines_ = 0;
+        }
+    }
+}
+
+void MemoryBus::applySoleilGodModeFrame() {
+    if (!romIsSoleil_) {
+        return;
+    }
+    // Actuar solo con partida iniciada (Max HP >= 8) para no interferir en pantallas de titulo
+    const uint16_t maxHp = readWramWord(0xFE60U);
+    if (maxHp < 8U || maxHp > 0x0040U) {
+        return;
+    }
+    const uint16_t curHp = readWramWord(0xFE62U);
+    if (curHp < maxHp) {
+        writeWramWord(0xFE62U, maxHp);
+    }
+    const int16_t hpDelta = static_cast<int16_t>(readWramWord(0xB100U));
+    if (hpDelta < 0) {
+        writeWramWord(0xB100U, 0x0000U);
+    }
+}
+
+void MemoryBus::applySoleilDebugUnlockAll() {
+    if (!romIsSoleil_) {
+        return;
+    }
+    // 8 manzanas completas (tope legal 0x0040 en 0x0058BC), 9999 Malis y todos los animales (bits 0..18)
+    writeWramWord(0xFE60U, 0x0040U);
+    writeWramWord(0xFE62U, 0x0040U);
+    writeWramWord(0xFE66U, 9999U);
+    writeWramWord(0xFE6AU, 0x0007U);
+    writeWramWord(0xFE6CU, 0xFFFFU);
+    writeWramWord(0xFE6EU, 0x0007U);
+    writeWramWord(0xFE70U, 0xFFFFU);
+}
+
+bool MemoryBus::warpSoleilRoom(int roomId) {
+    if (!romIsSoleil_ || roomId < 0 || roomId > 0x8B) {
+        return false;
+    }
+    // Mecanismo oficial de transicion de sala de Soleil (0x006C0E..0x006C1E):
+    // $FFFE76 = ID de sala, $FFFE78 = entrada 0, $FFA4D6 = 1 dispara carga limpia.
+    writeWramWord(0xFE76U, static_cast<uint16_t>(roomId));
+    writeWramWord(0xFE78U, 0x0000U);
+    writeWramWord(0xA4D6U, 0x0001U);
+    return true;
+}
+
+int MemoryBus::getSoleilCurrentRoomId() const {
+    if (!romIsSoleil_) {
+        return -1;
+    }
+    return static_cast<int>(readWramWord(0xFE76U));
 }
 
 uint16_t MemoryBus::readWramWord(uint16_t addr) const {
@@ -181,25 +249,45 @@ void MemoryBus::clearSramDirty() {
 }
 
 uint8_t MemoryBus::readControllerPort1() const {
-    // Mando estandar de 3 botones de Mega Drive (activo en bajo: 0 = pulsado)
-    // pad1Buttons_: bit0=Up, bit1=Down, bit2=Left, bit3=Right, bit4=B, bit5=C, bit6=A, bit7=Start
+    // Mando de 3 o 6 botones de Sega Mega Drive (activo en bajo: 0 = pulsado)
+    // pad1Buttons_:
+    //   bit0=Up, bit1=Down, bit2=Left, bit3=Right, bit4=B, bit5=C, bit6=A, bit7=Start
+    //   bit8=Z,  bit9=Y,    bit10=X,   bit11=Mode
     const bool thHigh = (ioData1_ & 0x40U) != 0U;
     uint8_t out = 0x3FU;
 
     if (thHigh) {
-        if (pad1Buttons_ & 0x01U) out &= ~0x01U; // Up
-        if (pad1Buttons_ & 0x02U) out &= ~0x02U; // Down
-        if (pad1Buttons_ & 0x04U) out &= ~0x04U; // Left
-        if (pad1Buttons_ & 0x08U) out &= ~0x08U; // Right
-        if (pad1Buttons_ & 0x10U) out &= ~0x10U; // B
-        if (pad1Buttons_ & 0x20U) out &= ~0x20U; // C
+        if (pad1SixButtonMode_ && pad1ThCounter_ == 3U) {
+            // Protocolo oficial 6 botones (fase 6): C, B, Mode, X, Y, Z
+            if (pad1Buttons_ & 0x0100U) out &= ~0x01U; // Z
+            if (pad1Buttons_ & 0x0200U) out &= ~0x02U; // Y
+            if (pad1Buttons_ & 0x0400U) out &= ~0x04U; // X
+            if (pad1Buttons_ & 0x0800U) out &= ~0x08U; // Mode
+            if (pad1Buttons_ & 0x0010U) out &= ~0x10U; // B
+            if (pad1Buttons_ & 0x0020U) out &= ~0x20U; // C
+        } else {
+            if (pad1Buttons_ & 0x0001U) out &= ~0x01U; // Up
+            if (pad1Buttons_ & 0x0002U) out &= ~0x02U; // Down
+            if (pad1Buttons_ & 0x0004U) out &= ~0x04U; // Left
+            if (pad1Buttons_ & 0x0008U) out &= ~0x08U; // Right
+            if (pad1Buttons_ & 0x0010U) out &= ~0x10U; // B
+            if (pad1Buttons_ & 0x0020U) out &= ~0x20U; // C
+        }
         out |= 0x40U;
     } else {
-        if (pad1Buttons_ & 0x01U) out &= ~0x01U; // Up
-        if (pad1Buttons_ & 0x02U) out &= ~0x02U; // Down
-        out &= ~0x0CU;                           // Bits 2 y 3 en 0 identifican mando de 3 botones
-        if (pad1Buttons_ & 0x40U) out &= ~0x10U; // A
-        if (pad1Buttons_ & 0x80U) out &= ~0x20U; // Start
+        if (pad1SixButtonMode_ && pad1ThCounter_ == 3U) {
+            // Fase 5: bits 0..3 en 0 identifican mando de 6 botones
+            out &= ~0x0FU;
+        } else if (pad1SixButtonMode_ && pad1ThCounter_ == 4U) {
+            // Fase 7: bits 0..3 en 1
+            out |= 0x0FU;
+        } else {
+            if (pad1Buttons_ & 0x0001U) out &= ~0x01U; // Up
+            if (pad1Buttons_ & 0x0002U) out &= ~0x02U; // Down
+            out &= ~0x0CU;                             // Bits 2 y 3 en 0 identifican mando
+        }
+        if (pad1Buttons_ & 0x0040U) out &= ~0x10U; // A
+        if (pad1Buttons_ & 0x0080U) out &= ~0x20U; // Start
     }
     return static_cast<uint8_t>((out & ~ioCtrl1_) | (ioData1_ & ioCtrl1_));
 }
@@ -401,7 +489,21 @@ void MemoryBus::write8(uint32_t address, uint8_t value) {
     if (addr >= 0xA10000U && addr <= 0xA1001FU) {
         const uint32_t reg = addr & 0x1EU;
         if (reg == 0x02U) {
+            const bool oldTh = (ioData1_ & 0x40U) != 0U;
+            const bool newTh = (value & 0x40U) != 0U;
             ioData1_ = value;
+            if (pad1SixButtonMode_ && (ioCtrl1_ & 0x40U) != 0U && oldTh != newTh) {
+                pad1IdleLines_ = 0;
+                if (oldTh && !newTh) {
+                    if (pad1ThCounter_ < 4U) {
+                        ++pad1ThCounter_;
+                    }
+                } else if (!oldTh && newTh) {
+                    if (pad1ThCounter_ >= 4U) {
+                        pad1ThCounter_ = 0;
+                    }
+                }
+            }
         } else if (reg == 0x04U) {
             ioData2_ = value;
         } else if (reg == 0x06U) {

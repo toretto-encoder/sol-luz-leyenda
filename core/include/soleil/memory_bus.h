@@ -38,12 +38,20 @@ public:
     void write16(uint32_t address, uint16_t value);
     void write32(uint32_t address, uint32_t value);
 
-    // Estado del mando 1 (bits activos a 1: 0=Up, 1=Down, 2=Left, 3=Right, 4=B, 5=C, 6=A, 7=Start)
-    void setPad1State(uint8_t buttonsMask);
+    // Estado del mando 1 (bits activos a 1:
+    //   0=Up, 1=Down, 2=Left, 3=Right, 4=B, 5=C, 6=A, 7=Start, 8=Z, 9=Y, 10=X, 11=Mode)
+    void setPad1State(uint16_t buttonsMask);
+    void onScanline();
 
     // Margen de recorte de camara para relaciones de aspecto extendidas de Soleil
     // (evita que la camara salga del borde real del mapa en 16:9, 8:7 y 1:1)
     void setSoleilCameraPadding(int padX, int padY);
+
+    // Herramientas temporales de depuracion ("Modo Dios") para verificar mapas rapidamente
+    void applySoleilGodModeFrame();
+    void applySoleilDebugUnlockAll();
+    bool warpSoleilRoom(int roomId);
+    int getSoleilCurrentRoomId() const;
 
     // Acceso de solo lectura a la RAM principal del 68000 (64 KB) para extension de mapa
     const std::array<uint8_t, 65536>& workRam() const;
@@ -92,7 +100,10 @@ private:
     uint8_t ioCtrl1_{0x00};
     uint8_t ioCtrl2_{0x00};
     uint8_t ioCtrlExt_{0x00};
-    uint8_t pad1Buttons_{0};
+    uint16_t pad1Buttons_{0};
+    bool pad1SixButtonMode_{false};
+    uint8_t pad1ThCounter_{0};
+    uint8_t pad1IdleLines_{0};
 };
 
 } // namespace soleil

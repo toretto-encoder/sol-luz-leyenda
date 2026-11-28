@@ -34,6 +34,7 @@ bool Engine::loadRom(const uint8_t* data, size_t size, std::string& errorOut) {
     cpu_.reset();
     z80CycleAccum_ = 0.0;
     frameCounter_ = 0;
+    debugGodMode_ = false;
     return true;
 }
 
@@ -55,6 +56,14 @@ bool Engine::isRomLoaded() const {
     return rom_.isLoaded();
 }
 
+GameId Engine::getGameId() const {
+    return rom_.isLoaded() ? rom_.header().gameId : GameId::Unknown;
+}
+
+bool Engine::hasSixButtonSupport() const {
+    return rom_.isLoaded() && rom_.header().hasSixButton;
+}
+
 std::string Engine::getRomSummary() const {
     return rom_.summaryLine();
 }
@@ -67,6 +76,10 @@ void Engine::updateRuntimePatches() {
     if (!rom_.isLoaded()) {
         return;
     }
+    if (!rom_.header().isSoleil) {
+        bus_.setSoleilCameraPadding(0, 0);
+        return;
+    }
     const bool expandSprites = (aspectMode_ != AspectRatioMode::Ratio4_3);
     const FrameConfig cfg = getFrameConfig(aspectMode_, true);
     const int hudOffsetY = (cfg.internalHeight - 224) / 2;
@@ -76,8 +89,36 @@ void Engine::updateRuntimePatches() {
     bus_.setSoleilCameraPadding(camPadX, camPadY);
 }
 
-void Engine::setPad1State(uint8_t buttonsMask) {
+void Engine::setPad1State(uint16_t buttonsMask) {
     bus_.setPad1State(buttonsMask);
+}
+
+void Engine::setDebugGodMode(bool enabled) {
+    debugGodMode_ = enabled;
+}
+
+bool Engine::isDebugGodMode() const {
+    return debugGodMode_;
+}
+
+void Engine::debugUnlockAll() {
+    if (rom_.isLoaded() && rom_.header().isSoleil) {
+        bus_.applySoleilDebugUnlockAll();
+    }
+}
+
+bool Engine::debugWarpRoom(int roomId) {
+    if (rom_.isLoaded() && rom_.header().isSoleil) {
+        return bus_.warpSoleilRoom(roomId);
+    }
+    return false;
+}
+
+int Engine::getDebugCurrentRoom() const {
+    if (rom_.isLoaded() && rom_.header().isSoleil) {
+        return bus_.getSoleilCurrentRoomId();
+    }
+    return -1;
 }
 
 void Engine::importSram(const uint8_t* data, size_t size) {
@@ -125,7 +166,8 @@ std::string Engine::getStatusSummary() const {
                                 std::to_string(frameConfig_.internalHeight) +
                                 (rom_.isLoaded() && !vdp_.isH40() ? " H32" : "") + ")";
     if (rom_.isLoaded()) {
-        return rom_.summaryLine() + " | 60Hz | " + resPart;
+        const std::string padTag = rom_.header().hasSixButton ? " | 6-btn" : "";
+        return rom_.summaryLine() + " | 60Hz" + padTag + " | " + resPart;
     }
     return "Sin ROM cargada | Aspecto: " + resPart + " | Pulsa 'Elegir ROM'";
 }
@@ -163,10 +205,15 @@ void Engine::runMegaDriveFrame() {
         audio_.stepScanline(z80Step);
     };
 
+    if (debugGodMode_) {
+        bus_.applySoleilGodModeFrame();
+    }
+
     vdp_.onFrameStart(framebuffer_.data(), w, h);
 
     // Lineas activas visibles (0..223) + extension vertical real para 8:7 y 1:1
     for (int line = 0; line < 224; ++line) {
+        bus_.onScanline();
         vdp_.setScanline(line);
         vdp_.setVBlank(false);
         vdp_.setHBlank(false);
@@ -207,6 +254,7 @@ void Engine::runMegaDriveFrame() {
     }
 
     // Inicio de VBlank (linea 224 -> V-Int 68000 nivel 6 + INT del Z80)
+    bus_.onScanline();
     vdp_.setScanline(224);
     vdp_.setHBlank(false);
     vdp_.onVBlankStart();
@@ -216,6 +264,7 @@ void Engine::runMegaDriveFrame() {
 
     // Resto de lineas de VBlank
     for (int line = 225; line < totalLines; ++line) {
+        bus_.onScanline();
         vdp_.setScanline(line);
         cpu_.execute(kLineCycles68k);
         stepAudioLine();

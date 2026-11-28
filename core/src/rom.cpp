@@ -99,9 +99,11 @@ bool RomImage::loadFromBytes(const uint8_t* data, size_t size, std::string& erro
     h.overseasTitle = readAsciiTrimmed(data_, 0x150, 48);
     h.serial = readAsciiTrimmed(data_, 0x180, 14);
     h.headerChecksum = readBe16(data_, 0x18E);
+    h.ioSupport = readAsciiTrimmed(data_, 0x190, 16);
     h.romStart = readBe32(data_, 0x1A0);
     h.romEnd = readBe32(data_, 0x1A4);
     h.regionCodes = readAsciiTrimmed(data_, 0x1F0, 16);
+    h.hasSixButton = (h.ioSupport.find('6') != std::string::npos);
 
     h.initialSp = readBe32(data_, 0x00);
     h.initialPc = readBe32(data_, 0x04);
@@ -133,19 +135,46 @@ bool RomImage::loadFromBytes(const uint8_t* data, size_t size, std::string& erro
     h.calculatedChecksum = static_cast<uint16_t>(sum);
     h.checksumValid = (h.calculatedChecksum == h.headerChecksum);
 
-    // Detectar PAL (Europa 'E' sin 'U'/'J')
-    const bool hasE = (h.regionCodes.find('E') != std::string::npos);
-    const bool hasU = (h.regionCodes.find('U') != std::string::npos);
-    const bool hasJ = (h.regionCodes.find('J') != std::string::npos);
-    h.isPal = hasE && !hasU && !hasJ;
+    // Detectar PAL (tanto formato clasico 'E' sin 'U'/'J' como mascara hexadecimal de Sega 1994+:
+    // '8' = Europa PAL en Story of Thor, 'A' = Europa/Asia PAL en Light Crusader).
+    bool isPalRegion = false;
+    if (h.regionCodes.size() == 1U) {
+        const char rc = static_cast<char>(std::toupper(static_cast<unsigned char>(h.regionCodes[0])));
+        if (rc == 'E') {
+            isPalRegion = true;
+        } else if ((rc >= '0' && rc <= '9') || (rc >= 'A' && rc <= 'F')) {
+            const int mask = (rc <= '9') ? (rc - '0') : (10 + (rc - 'A'));
+            const bool euPal = (mask & 0x08) != 0;
+            const bool usNtsc = (mask & 0x04) != 0;
+            const bool jpNtsc = (mask & 0x01) != 0;
+            isPalRegion = euPal && !usNtsc && !jpNtsc;
+        }
+    } else {
+        const bool hasE = (h.regionCodes.find('E') != std::string::npos);
+        const bool hasU = (h.regionCodes.find('U') != std::string::npos);
+        const bool hasJ = (h.regionCodes.find('J') != std::string::npos);
+        isPalRegion = hasE && !hasU && !hasJ;
+    }
+    h.isPal = isPalRegion;
 
-    // Detectar Soleil / Crusader of Centy / Ragnacenty
+    // Detectar juego de la trilogia "Sol, Luz y Leyenda"
     std::string upperTitle = h.overseasTitle + " " + h.domesticTitle;
     std::transform(upperTitle.begin(), upperTitle.end(), upperTitle.begin(),
                    [](unsigned char c) { return static_cast<char>(std::toupper(c)); });
-    h.isSoleil = (upperTitle.find("SOLEIL") != std::string::npos) ||
-                 (upperTitle.find("CENTY") != std::string::npos) ||
-                 (upperTitle.find("RAGNA") != std::string::npos);
+    if (upperTitle.find("SOLEIL") != std::string::npos ||
+        upperTitle.find("CENTY") != std::string::npos ||
+        upperTitle.find("RAGNA") != std::string::npos) {
+        h.gameId = GameId::Soleil;
+    } else if (upperTitle.find("STORY OF THOR") != std::string::npos ||
+               upperTitle.find("BEYOND OASIS") != std::string::npos ||
+               upperTitle.find("THOR") != std::string::npos) {
+        h.gameId = GameId::StoryOfThor;
+    } else if (upperTitle.find("LIGHT CRUSADER") != std::string::npos) {
+        h.gameId = GameId::LightCrusader;
+    } else {
+        h.gameId = GameId::Unknown;
+    }
+    h.isSoleil = (h.gameId == GameId::Soleil);
 
     header_ = h;
     const size_t sz = data_.size();

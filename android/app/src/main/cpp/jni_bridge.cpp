@@ -94,6 +94,62 @@ Java_com_toretto_soleilrecomp_NativeEngine_nativeIsRomLoaded(JNIEnv*, jobject, j
     return (engine != nullptr && engine->isRomLoaded()) ? JNI_TRUE : JNI_FALSE;
 }
 
+JNIEXPORT jint JNICALL
+Java_com_toretto_soleilrecomp_NativeEngine_nativeGetGameId(JNIEnv*, jobject, jlong handle) {
+    auto* engine = fromHandle(handle);
+    return engine != nullptr ? static_cast<jint>(engine->getGameId()) : 0;
+}
+
+JNIEXPORT jboolean JNICALL
+Java_com_toretto_soleilrecomp_NativeEngine_nativeHasSixButton(JNIEnv*, jobject, jlong handle) {
+    auto* engine = fromHandle(handle);
+    return (engine != nullptr && engine->hasSixButtonSupport()) ? JNI_TRUE : JNI_FALSE;
+}
+
+JNIEXPORT void JNICALL
+Java_com_toretto_soleilrecomp_NativeEngine_nativeSetDebugGodMode(
+    JNIEnv*,
+    jobject,
+    jlong handle,
+    jboolean enabled
+) {
+    auto* engine = fromHandle(handle);
+    if (engine != nullptr) {
+        engine->setDebugGodMode(enabled == JNI_TRUE);
+    }
+}
+
+JNIEXPORT jboolean JNICALL
+Java_com_toretto_soleilrecomp_NativeEngine_nativeIsDebugGodMode(JNIEnv*, jobject, jlong handle) {
+    auto* engine = fromHandle(handle);
+    return (engine != nullptr && engine->isDebugGodMode()) ? JNI_TRUE : JNI_FALSE;
+}
+
+JNIEXPORT void JNICALL
+Java_com_toretto_soleilrecomp_NativeEngine_nativeDebugUnlockAll(JNIEnv*, jobject, jlong handle) {
+    auto* engine = fromHandle(handle);
+    if (engine != nullptr) {
+        engine->debugUnlockAll();
+    }
+}
+
+JNIEXPORT jboolean JNICALL
+Java_com_toretto_soleilrecomp_NativeEngine_nativeDebugWarpRoom(
+    JNIEnv*,
+    jobject,
+    jlong handle,
+    jint roomId
+) {
+    auto* engine = fromHandle(handle);
+    return (engine != nullptr && engine->debugWarpRoom(roomId)) ? JNI_TRUE : JNI_FALSE;
+}
+
+JNIEXPORT jint JNICALL
+Java_com_toretto_soleilrecomp_NativeEngine_nativeGetDebugCurrentRoom(JNIEnv*, jobject, jlong handle) {
+    auto* engine = fromHandle(handle);
+    return engine != nullptr ? static_cast<jint>(engine->getDebugCurrentRoom()) : -1;
+}
+
 JNIEXPORT jfloat JNICALL
 Java_com_toretto_soleilrecomp_NativeEngine_nativeGetTargetFps(JNIEnv*, jobject, jlong handle) {
     auto* engine = fromHandle(handle);
@@ -109,7 +165,7 @@ Java_com_toretto_soleilrecomp_NativeEngine_nativeSetPad1State(
 ) {
     auto* engine = fromHandle(handle);
     if (engine != nullptr) {
-        engine->setPad1State(static_cast<uint8_t>(buttonsMask & 0xFF));
+        engine->setPad1State(static_cast<uint16_t>(buttonsMask & 0x0FFF));
     }
 }
 

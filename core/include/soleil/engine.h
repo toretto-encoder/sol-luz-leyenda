@@ -22,10 +22,19 @@ public:
     bool loadRom(const uint8_t* data, size_t size, std::string& errorOut);
     void resetGame();
     bool isRomLoaded() const;
+    GameId getGameId() const;
+    bool hasSixButtonSupport() const;
     std::string getRomSummary() const;
     float getTargetFps() const;
 
-    void setPad1State(uint8_t buttonsMask);
+    void setPad1State(uint16_t buttonsMask);
+
+    // Herramientas temporales de depuracion ("Modo Dios")
+    void setDebugGodMode(bool enabled);
+    bool isDebugGodMode() const;
+    void debugUnlockAll();
+    bool debugWarpRoom(int roomId);
+    int getDebugCurrentRoom() const;
 
     // Persistencia de guardado SRAM (8 KB)
     void importSram(const uint8_t* data, size_t size);
@@ -61,6 +70,7 @@ private:
     FrameConfig frameConfig_;
     double z80CycleAccum_{0.0};
     uint64_t frameCounter_;
+    bool debugGodMode_{false};
     std::vector<uint8_t> framebuffer_;
 
     RomImage rom_;

@@ -23,6 +23,7 @@ import android.view.WindowManager
 import android.widget.Button
 import android.widget.FrameLayout
 import android.widget.LinearLayout
+import android.widget.ScrollView
 import android.widget.TextView
 import android.widget.Toast
 import java.io.File
@@ -31,13 +32,19 @@ class MainActivity : Activity() {
 
     private lateinit var engine: NativeEngine
     private lateinit var audioOutput: AudioOutput
-    private lateinit var rootLayout: LinearLayout
+
+    private lateinit var rootFrame: FrameLayout
+    private lateinit var gameRootLayout: LinearLayout
+    private lateinit var launcherOverlay: ScrollView
     private lateinit var headerLayout: LinearLayout
     private lateinit var controlsBar: LinearLayout
     private lateinit var viewportView: ViewportView
     private lateinit var touchControlsView: TouchControlsView
+
+    private lateinit var titleView: TextView
     private lateinit var statusText: TextView
-    private lateinit var loadRomButton: Button
+    private lateinit var gamesButton: Button
+    private lateinit var debugButton: Button
     private lateinit var resetButton: Button
     private lateinit var remapButton: Button
     private lateinit var toggleControlsButton: Button
@@ -45,6 +52,13 @@ class MainActivity : Activity() {
     private lateinit var fullscreenButton: Button
 
     private val aspectButtons = mutableMapOf<AspectMode, Button>()
+    private val launcherCards = mutableMapOf<GameSlot, LauncherCardViews>()
+
+    private var activeSlot: GameSlot = GameSlot.SOLEIL
+    private var pendingRomPickerSlot: GameSlot = GameSlot.SOLEIL
+    private var selectedLauncherIndex: Int = 0
+    private var isLauncherVisible: Boolean = true
+
     private var activeMode: AspectMode = AspectMode.RATIO_4_3
     private var showTouchControls = true
     private var isFullscreen = false
@@ -53,17 +67,33 @@ class MainActivity : Activity() {
     @Volatile
     private var lastReportedFrameW = -1
 
+    @Volatile
+    private var currentGameHasSixButton = false
+
     private val sramFileLock = Any()
 
     private var touchPadMask = 0
     private var keyPadMask = 0
     private var axisPadMask = 0
+    private var launcherAxisNavDir = 0
 
     private var customKeyA = KEY_UNSET
     private var customKeyB = KEY_UNSET
     private var customKeyC = KEY_UNSET
+    private var customKeyX = KEY_UNSET
+    private var customKeyY = KEY_UNSET
+    private var customKeyZ = KEY_UNSET
+    private var customKeyMode = KEY_UNSET
     private var customKeyStart = KEY_UNSET
     private var customKeyMenu = KEY_UNSET
+
+    private data class LauncherCardViews(
+        val container: LinearLayout,
+        val statusView: TextView,
+        val playButton: Button
+    )
+
+    private data class SoleilWarpTarget(val roomId: Int, val label: String)
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -91,6 +121,7 @@ class MainActivity : Activity() {
             val loaded = viewportView.withEngineLock { engine.isRomLoaded() }
             if (event.actionMasked == MotionEvent.ACTION_DOWN &&
                 loaded &&
+                !isLauncherVisible &&
                 !showTouchControls
             ) {
                 showTouchControls = true
@@ -105,13 +136,43 @@ class MainActivity : Activity() {
             syncPadState()
         }
 
-        rootLayout = LinearLayout(this).apply {
+        rootFrame = FrameLayout(this).apply {
+            setBackgroundColor(Color.parseColor("#090D16"))
+        }
+
+        gameRootLayout = buildGameScreenLayout()
+        launcherOverlay = buildLauncherOverlay()
+
+        rootFrame.addView(
+            gameRootLayout,
+            FrameLayout.LayoutParams(
+                FrameLayout.LayoutParams.MATCH_PARENT,
+                FrameLayout.LayoutParams.MATCH_PARENT
+            )
+        )
+        rootFrame.addView(
+            launcherOverlay,
+            FrameLayout.LayoutParams(
+                FrameLayout.LayoutParams.MATCH_PARENT,
+                FrameLayout.LayoutParams.MATCH_PARENT
+            )
+        )
+
+        setContentView(rootFrame)
+        selectAspectMode(loadSavedAspectMode(), persist = false)
+        updateControlsVisibility()
+        updateMuteButton()
+        showLauncher(true)
+    }
+
+    private fun buildGameScreenLayout(): LinearLayout {
+        val layout = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             setBackgroundColor(Color.parseColor("#090D16"))
             fitsSystemWindows = true
         }
 
-        // Cabecera compacta en 2 filas (solo visible cuando se abre el menu con Select/Atras)
+        // Cabecera compacta (visible al pulsar Select o Atras durante la partida)
         headerLayout = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             setPadding(dp(8), dp(6), dp(8), dp(6))
@@ -123,13 +184,21 @@ class MainActivity : Activity() {
             gravity = Gravity.CENTER_VERTICAL
         }
 
-        val titleView = TextView(this).apply {
-            text = "Soleil 4P"
+        titleView = TextView(this).apply {
+            text = "Soleil 5A"
             maxLines = 1
             ellipsize = TextUtils.TruncateAt.END
             setTextColor(Color.parseColor("#F8FAFC"))
-            setTextSize(TypedValue.COMPLEX_UNIT_SP, 14f)
+            setTextSize(TypedValue.COMPLEX_UNIT_SP, 13f)
             setTypeface(typeface, Typeface.BOLD)
+        }
+
+        gamesButton = createHeaderButton("Juegos", "#FACC15", "#0F172A") {
+            returnToLauncher()
+        }
+
+        debugButton = createHeaderButton("Debug", "#7C3AED", "#F8FAFC") {
+            openDebugMenu()
         }
 
         muteButton = createHeaderButton("Audio", "#1E293B", "#34D399") {
@@ -155,10 +224,6 @@ class MainActivity : Activity() {
             Toast.makeText(this, "Consola reiniciada.", Toast.LENGTH_SHORT).show()
         }
 
-        loadRomButton = createHeaderButton("Elegir ROM", "#38BDF8", "#0F172A") {
-            openRomPicker()
-        }
-
         val titleParams = LinearLayout.LayoutParams(
             0,
             LinearLayout.LayoutParams.WRAP_CONTENT,
@@ -168,17 +233,20 @@ class MainActivity : Activity() {
         }
 
         headerTopRow.addView(titleView, titleParams)
+        headerTopRow.addView(gamesButton, headerBtnParams())
+        if (DEBUG_TOOLS_ENABLED) {
+            headerTopRow.addView(debugButton, headerBtnParams())
+        }
         headerTopRow.addView(muteButton, headerBtnParams())
         headerTopRow.addView(remapButton, headerBtnParams())
         headerTopRow.addView(toggleControlsButton, headerBtnParams())
         headerTopRow.addView(resetButton, headerBtnParams())
-        headerTopRow.addView(loadRomButton, headerBtnParams())
 
         statusText = TextView(this).apply {
             maxLines = 1
             ellipsize = TextUtils.TruncateAt.END
             setTextColor(Color.parseColor("#94A3B8"))
-            setTextSize(TypedValue.COMPLEX_UNIT_SP, 11f)
+            setTextSize(TypedValue.COMPLEX_UNIT_SP, 10.5f)
             setPadding(0, dp(3), 0, 0)
         }
 
@@ -258,33 +326,306 @@ class MainActivity : Activity() {
         }
         controlsBar.addView(fullscreenButton, fullBtnParams)
 
-        rootLayout.addView(headerLayout)
-        rootLayout.addView(gameContainer, viewportParams)
-        rootLayout.addView(controlsBar)
+        layout.addView(headerLayout)
+        layout.addView(gameContainer, viewportParams)
+        layout.addView(controlsBar)
+        return layout
+    }
 
-        setContentView(rootLayout)
-        tryLoadSavedRom()
-        selectAspectMode(loadSavedAspectMode(), persist = false)
-        updateControlsVisibility()
-        updateMuteButton()
-
-        // Arrancar en pantalla completa automaticamente cuando ya hay ROM cargada
-        if (viewportView.withEngineLock { engine.isRomLoaded() }) {
-            setFullscreen(true)
+    private fun buildLauncherOverlay(): ScrollView {
+        val scroll = ScrollView(this).apply {
+            setBackgroundColor(Color.parseColor("#090D16"))
+            isFillViewport = true
+            fitsSystemWindows = true
         }
+
+        val container = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            gravity = Gravity.CENTER_HORIZONTAL
+            setPadding(dp(16), dp(18), dp(16), dp(18))
+        }
+
+        val appTitle = TextView(this).apply {
+            text = "Sol, Luz y Leyenda"
+            gravity = Gravity.CENTER
+            setTextColor(Color.parseColor("#FACC15"))
+            setTextSize(TypedValue.COMPLEX_UNIT_SP, 21f)
+            setTypeface(typeface, Typeface.BOLD)
+        }
+
+        val appSubtitle = TextView(this).apply {
+            text = "Fase 5A · Trilogía RPG Mega Drive (60 Hz)"
+            gravity = Gravity.CENTER
+            setTextColor(Color.parseColor("#94A3B8"))
+            setTextSize(TypedValue.COMPLEX_UNIT_SP, 12f)
+            setPadding(0, dp(2), 0, dp(14))
+        }
+
+        container.addView(appTitle)
+        container.addView(appSubtitle)
+
+        GameSlot.values().forEachIndexed { index, slot ->
+            val card = LinearLayout(this).apply {
+                orientation = LinearLayout.HORIZONTAL
+                gravity = Gravity.CENTER_VERTICAL
+                setPadding(dp(12), dp(12), dp(12), dp(12))
+                setOnClickListener {
+                    selectedLauncherIndex = index
+                    refreshLauncherCards()
+                    launchOrPickSlot(slot)
+                }
+            }
+
+            val textCol = LinearLayout(this).apply {
+                orientation = LinearLayout.VERTICAL
+            }
+
+            val gameTitle = TextView(this).apply {
+                text = slot.title
+                setTextColor(Color.parseColor("#F8FAFC"))
+                setTextSize(TypedValue.COMPLEX_UNIT_SP, 16f)
+                setTypeface(typeface, Typeface.BOLD)
+            }
+
+            val gameSub = TextView(this).apply {
+                text = slot.subtitle
+                setTextColor(Color.parseColor("#94A3B8"))
+                setTextSize(TypedValue.COMPLEX_UNIT_SP, 11f)
+                setPadding(0, dp(2), 0, dp(3))
+            }
+
+            val statusView = TextView(this).apply {
+                setTextSize(TypedValue.COMPLEX_UNIT_SP, 11f)
+                setTypeface(typeface, Typeface.BOLD)
+            }
+
+            textCol.addView(gameTitle)
+            textCol.addView(gameSub)
+            textCol.addView(statusView)
+
+            val playBtn = Button(this).apply {
+                text = "Jugar"
+                isAllCaps = false
+                minWidth = 0
+                minimumWidth = 0
+                setPadding(dp(14), 0, dp(14), 0)
+                setTextSize(TypedValue.COMPLEX_UNIT_SP, 12.5f)
+                setTypeface(typeface, Typeface.BOLD)
+                setOnClickListener {
+                    selectedLauncherIndex = index
+                    refreshLauncherCards()
+                    launchOrPickSlot(slot)
+                }
+            }
+
+            val romBtn = Button(this).apply {
+                text = "ROM"
+                isAllCaps = false
+                minWidth = 0
+                minimumWidth = 0
+                setPadding(dp(11), 0, dp(11), 0)
+                setTextSize(TypedValue.COMPLEX_UNIT_SP, 12f)
+                setTypeface(typeface, Typeface.BOLD)
+                setTextColor(Color.parseColor("#E2E8F0"))
+                background = GradientDrawable().apply {
+                    cornerRadius = dp(9).toFloat()
+                    setColor(Color.parseColor("#334155"))
+                }
+                setOnClickListener {
+                    selectedLauncherIndex = index
+                    refreshLauncherCards()
+                    openRomPickerForSlot(slot)
+                }
+            }
+
+            card.addView(
+                textCol,
+                LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f).apply {
+                    marginEnd = dp(8)
+                }
+            )
+            card.addView(
+                playBtn,
+                LinearLayout.LayoutParams(LinearLayout.LayoutParams.WRAP_CONTENT, dp(36)).apply {
+                    marginEnd = dp(6)
+                }
+            )
+            card.addView(
+                romBtn,
+                LinearLayout.LayoutParams(LinearLayout.LayoutParams.WRAP_CONTENT, dp(36))
+            )
+
+            launcherCards[slot] = LauncherCardViews(card, statusView, playBtn)
+            container.addView(
+                card,
+                LinearLayout.LayoutParams(
+                    LinearLayout.LayoutParams.MATCH_PARENT,
+                    LinearLayout.LayoutParams.WRAP_CONTENT
+                ).apply {
+                    bottomMargin = dp(10)
+                }
+            )
+        }
+
+        val hintText = TextView(this).apply {
+            text = "Cruceta + A/Start para jugar · Select abre el menú en partida"
+            gravity = Gravity.CENTER
+            setTextColor(Color.parseColor("#64748B"))
+            setTextSize(TypedValue.COMPLEX_UNIT_SP, 11f)
+            setPadding(0, dp(6), 0, 0)
+        }
+        container.addView(hintText)
+
+        scroll.addView(container)
+        return scroll
+    }
+
+    private fun refreshLauncherCards() {
+        val slots = GameSlot.values()
+        slots.forEachIndexed { index, slot ->
+            val views = launcherCards[slot] ?: return@forEachIndexed
+            val romExists = savedRomFile(slot).let { it.exists() && it.isFile && it.length() > 0L }
+            val sramExists = savedSramFile(slot).let { it.exists() && it.isFile && it.length() > 0L }
+            val isSelected = (index == selectedLauncherIndex)
+
+            views.container.background = GradientDrawable().apply {
+                cornerRadius = dp(12).toFloat()
+                setColor(Color.parseColor(if (isSelected) "#1E293B" else "#111827"))
+                setStroke(
+                    dp(if (isSelected) 2 else 1),
+                    Color.parseColor(if (isSelected) slot.accentHex else "#1F2937")
+                )
+            }
+
+            if (romExists) {
+                views.statusView.text = if (sramExists) "ROM lista · Partida guardada" else "ROM lista · Sin partida"
+                views.statusView.setTextColor(Color.parseColor("#34D399"))
+                views.playButton.text = "Jugar"
+                views.playButton.setTextColor(Color.parseColor("#0F172A"))
+                views.playButton.background = GradientDrawable().apply {
+                    cornerRadius = dp(9).toFloat()
+                    setColor(Color.parseColor(slot.accentHex))
+                }
+            } else {
+                views.statusView.text = "Sin ROM — pulsa ROM para elegir archivo"
+                views.statusView.setTextColor(Color.parseColor("#94A3B8"))
+                views.playButton.text = "Elegir"
+                views.playButton.setTextColor(Color.parseColor("#E2E8F0"))
+                views.playButton.background = GradientDrawable().apply {
+                    cornerRadius = dp(9).toFloat()
+                    setColor(Color.parseColor("#1E293B"))
+                }
+            }
+        }
+    }
+
+    private fun showLauncher(visible: Boolean) {
+        isLauncherVisible = visible
+        if (visible) {
+            viewportView.fastForwardMultiplier = 1
+            viewportView.stopRendering()
+            audioOutput.pause()
+            keyPadMask = 0
+            touchPadMask = 0
+            axisPadMask = 0
+            syncPadState()
+            refreshLauncherCards()
+            launcherOverlay.visibility = View.VISIBLE
+            gameRootLayout.visibility = View.GONE
+            applySystemBarsVisibility(false)
+        } else {
+            launcherOverlay.visibility = View.GONE
+            gameRootLayout.visibility = View.VISIBLE
+            audioOutput.start()
+            viewportView.startRendering()
+        }
+    }
+
+    private fun returnToLauncher() {
+        saveSramIfDirty()
+        showLauncher(true)
+    }
+
+    private fun launchOrPickSlot(slot: GameSlot) {
+        val file = savedRomFile(slot)
+        if (!file.exists() || !file.isFile || file.length() <= 0L) {
+            openRomPickerForSlot(slot)
+            return
+        }
+        try {
+            val bytes = file.readBytes()
+            loadAndStartSlot(slot, bytes, persistRom = false)
+        } catch (e: Exception) {
+            Toast.makeText(this, "Error al abrir la ROM: ${e.message}", Toast.LENGTH_LONG).show()
+        }
+    }
+
+    private fun loadAndStartSlot(slot: GameSlot, bytes: ByteArray, persistRom: Boolean) {
+        saveSramIfDirty()
+        viewportView.fastForwardMultiplier = 1
+        viewportView.stopRendering()
+        audioOutput.pause()
+
+        val error = viewportView.withEngineLock {
+            engine.loadRom(bytes)
+        }
+        if (error != null) {
+            Toast.makeText(this, error, Toast.LENGTH_LONG).show()
+            if (isLauncherVisible) {
+                refreshLauncherCards()
+            }
+            return
+        }
+
+        if (persistRom) {
+            savedRomFile(slot).writeBytes(bytes)
+        }
+
+        activeSlot = slot
+        selectedLauncherIndex = GameSlot.values().indexOf(slot).coerceAtLeast(0)
+        loadSavedSramIfPresent(slot)
+
+        val (detectedId, sixBtn) = viewportView.withEngineLock {
+            engine.setAspectMode(activeMode)
+            engine.getGameId() to engine.hasSixButton()
+        }
+        currentGameHasSixButton = sixBtn
+        titleView.text = slot.shortTitle
+        lastReportedFrameW = -1
+
+        if (detectedId != 0 && detectedId != slot.gameId) {
+            val detectedSlot = GameSlot.values().firstOrNull { it.gameId == detectedId }
+            if (detectedSlot != null) {
+                Toast.makeText(
+                    this,
+                    "Aviso: esta ROM parece ser ${detectedSlot.title} (cargada en ${slot.title}).",
+                    Toast.LENGTH_LONG
+                ).show()
+            }
+        }
+
+        showLauncher(false)
+        viewportView.resetTiming()
+        updateUiState()
+        updateControlsVisibility()
+        setFullscreen(true)
     }
 
     override fun onWindowFocusChanged(hasFocus: Boolean) {
         super.onWindowFocusChanged(hasFocus)
-        if (hasFocus && isFullscreen) {
+        if (hasFocus && !isLauncherVisible && isFullscreen) {
             applySystemBarsVisibility(true)
         }
     }
 
     @Suppress("DEPRECATION")
     override fun onBackPressed() {
-        if (isFullscreen) {
-            setFullscreen(false)
+        if (!isLauncherVisible) {
+            if (isFullscreen) {
+                setFullscreen(false)
+                return
+            }
+            returnToLauncher()
             return
         }
         super.onBackPressed()
@@ -292,8 +633,12 @@ class MainActivity : Activity() {
 
     override fun onResume() {
         super.onResume()
-        audioOutput.start()
-        viewportView.startRendering()
+        if (!isLauncherVisible) {
+            audioOutput.start()
+            viewportView.startRendering()
+        } else {
+            refreshLauncherCards()
+        }
     }
 
     override fun onPause() {
@@ -314,6 +659,34 @@ class MainActivity : Activity() {
     }
 
     override fun dispatchKeyEvent(event: KeyEvent): Boolean {
+        if (isLauncherVisible) {
+            if (event.action == KeyEvent.ACTION_DOWN && event.repeatCount == 0) {
+                val slots = GameSlot.values()
+                when (event.keyCode) {
+                    KeyEvent.KEYCODE_DPAD_UP, KeyEvent.KEYCODE_W -> {
+                        selectedLauncherIndex = (selectedLauncherIndex - 1 + slots.size) % slots.size
+                        refreshLauncherCards()
+                        return true
+                    }
+                    KeyEvent.KEYCODE_DPAD_DOWN, KeyEvent.KEYCODE_S -> {
+                        selectedLauncherIndex = (selectedLauncherIndex + 1) % slots.size
+                        refreshLauncherCards()
+                        return true
+                    }
+                    KeyEvent.KEYCODE_BUTTON_A,
+                    KeyEvent.KEYCODE_BUTTON_B,
+                    KeyEvent.KEYCODE_BUTTON_C,
+                    KeyEvent.KEYCODE_BUTTON_START,
+                    KeyEvent.KEYCODE_ENTER,
+                    KeyEvent.KEYCODE_DPAD_CENTER -> {
+                        launchOrPickSlot(slots[selectedLauncherIndex])
+                        return true
+                    }
+                }
+            }
+            return super.dispatchKeyEvent(event)
+        }
+
         val fromGamepad = (event.source and InputDevice.SOURCE_GAMEPAD) == InputDevice.SOURCE_GAMEPAD ||
             (event.source and InputDevice.SOURCE_JOYSTICK) == InputDevice.SOURCE_JOYSTICK
         if (event.action == KeyEvent.ACTION_DOWN && fromGamepad &&
@@ -357,12 +730,27 @@ class MainActivity : Activity() {
         if ((event.source and InputDevice.SOURCE_JOYSTICK) == InputDevice.SOURCE_JOYSTICK &&
             event.action == MotionEvent.ACTION_MOVE
         ) {
-            var mask = 0
             val x = event.getAxisValue(MotionEvent.AXIS_X)
             val y = event.getAxisValue(MotionEvent.AXIS_Y)
             val hatX = event.getAxisValue(MotionEvent.AXIS_HAT_X)
             val hatY = event.getAxisValue(MotionEvent.AXIS_HAT_Y)
 
+            if (isLauncherVisible) {
+                val navDir = when {
+                    y < -0.5f || hatY < -0.5f -> -1
+                    y > 0.5f || hatY > 0.5f -> 1
+                    else -> 0
+                }
+                if (navDir != 0 && navDir != launcherAxisNavDir) {
+                    val slots = GameSlot.values()
+                    selectedLauncherIndex = (selectedLauncherIndex + navDir + slots.size) % slots.size
+                    refreshLauncherCards()
+                }
+                launcherAxisNavDir = navDir
+                return true
+            }
+
+            var mask = 0
             if (x < -0.5f || hatX < -0.5f) mask = mask or PadBits.LEFT
             if (x > 0.5f || hatX > 0.5f) mask = mask or PadBits.RIGHT
             if (y < -0.5f || hatY < -0.5f) mask = mask or PadBits.UP
@@ -411,7 +799,7 @@ class MainActivity : Activity() {
     }
 
     private fun mapKeyCodeToPadBit(keyCode: Int): Int {
-        // Cruceta y teclado direccional siempre activos
+        // Cruceta y teclado siempre activos
         when (keyCode) {
             KeyEvent.KEYCODE_DPAD_UP, KeyEvent.KEYCODE_W -> return PadBits.UP
             KeyEvent.KEYCODE_DPAD_DOWN, KeyEvent.KEYCODE_S -> return PadBits.DOWN
@@ -421,6 +809,10 @@ class MainActivity : Activity() {
             KeyEvent.KEYCODE_Z -> return PadBits.A
             KeyEvent.KEYCODE_X -> return PadBits.B
             KeyEvent.KEYCODE_C -> return PadBits.C
+            KeyEvent.KEYCODE_Q -> return PadBits.X
+            KeyEvent.KEYCODE_E -> return PadBits.Y
+            KeyEvent.KEYCODE_R -> return PadBits.Z
+            KeyEvent.KEYCODE_TAB -> return PadBits.MODE
         }
 
         // Start personalizado o por defecto
@@ -430,28 +822,31 @@ class MainActivity : Activity() {
             return PadBits.START
         }
 
-        // Botones A, B y C: si el usuario los mapeo manualmente, respetar su mapeo sin colisiones
-        val hasCustomAbc = (customKeyA != KEY_UNSET || customKeyB != KEY_UNSET || customKeyC != KEY_UNSET)
-        if (hasCustomAbc) {
-            if (keyCode == customKeyA) return PadBits.A
-            if (keyCode == customKeyB) return PadBits.B
-            if (keyCode == customKeyC) return PadBits.C
-            // Para cualquier boton de A/B/C aun no personalizado, usar su valor por defecto si no choca
-            if (customKeyA == KEY_UNSET && isDefaultA(keyCode)) return PadBits.A
-            if (customKeyB == KEY_UNSET && isDefaultB(keyCode)) return PadBits.B
-            if (customKeyC == KEY_UNSET && isDefaultC(keyCode)) return PadBits.C
-            return 0
-        }
+        // Botones personalizados primero (sin colisiones)
+        if (customKeyA != KEY_UNSET && keyCode == customKeyA) return PadBits.A
+        if (customKeyB != KEY_UNSET && keyCode == customKeyB) return PadBits.B
+        if (customKeyC != KEY_UNSET && keyCode == customKeyC) return PadBits.C
+        if (customKeyX != KEY_UNSET && keyCode == customKeyX) return PadBits.X
+        if (customKeyY != KEY_UNSET && keyCode == customKeyY) return PadBits.Y
+        if (customKeyZ != KEY_UNSET && keyCode == customKeyZ) return PadBits.Z
+        if (customKeyMode != KEY_UNSET && keyCode == customKeyMode) return PadBits.MODE
 
-        if (isDefaultA(keyCode)) return PadBits.A
-        if (isDefaultB(keyCode)) return PadBits.B
-        if (isDefaultC(keyCode)) return PadBits.C
+        // Valores por defecto para los botones no personalizados
+        if (customKeyA == KEY_UNSET && isDefaultA(keyCode)) return PadBits.A
+        if (customKeyB == KEY_UNSET && isDefaultB(keyCode)) return PadBits.B
+        if (customKeyC == KEY_UNSET && isDefaultC(keyCode)) return PadBits.C
+        if (customKeyX == KEY_UNSET && isDefaultX(keyCode)) return PadBits.X
+        if (customKeyY == KEY_UNSET && isDefaultY(keyCode)) return PadBits.Y
+        if (customKeyZ == KEY_UNSET && isDefaultZ(keyCode)) return PadBits.Z
+        if (customKeyMode == KEY_UNSET && isDefaultMode(keyCode)) return PadBits.MODE
         return 0
     }
 
     private fun isDefaultA(keyCode: Int): Boolean {
         return if (hasSixButtonGamepad()) {
             keyCode == KeyEvent.KEYCODE_BUTTON_A
+        } else if (currentGameHasSixButton) {
+            keyCode == KeyEvent.KEYCODE_BUTTON_X
         } else {
             keyCode == KeyEvent.KEYCODE_BUTTON_X || keyCode == KeyEvent.KEYCODE_BUTTON_Y
         }
@@ -467,11 +862,51 @@ class MainActivity : Activity() {
 
     private fun isDefaultC(keyCode: Int): Boolean {
         return if (hasSixButtonGamepad()) {
-            keyCode == KeyEvent.KEYCODE_BUTTON_C || keyCode == KeyEvent.KEYCODE_BUTTON_R1
+            keyCode == KeyEvent.KEYCODE_BUTTON_C
         } else {
             keyCode == KeyEvent.KEYCODE_BUTTON_B ||
                 keyCode == KeyEvent.KEYCODE_BUTTON_C ||
                 keyCode == KeyEvent.KEYCODE_BUTTON_R1
+        }
+    }
+
+    private fun isDefaultX(keyCode: Int): Boolean {
+        return if (hasSixButtonGamepad()) {
+            keyCode == KeyEvent.KEYCODE_BUTTON_X
+        } else if (currentGameHasSixButton) {
+            keyCode == KeyEvent.KEYCODE_BUTTON_L1
+        } else {
+            false
+        }
+    }
+
+    private fun isDefaultY(keyCode: Int): Boolean {
+        return if (hasSixButtonGamepad()) {
+            keyCode == KeyEvent.KEYCODE_BUTTON_Y
+        } else if (currentGameHasSixButton) {
+            keyCode == KeyEvent.KEYCODE_BUTTON_Y
+        } else {
+            false
+        }
+    }
+
+    private fun isDefaultZ(keyCode: Int): Boolean {
+        return if (hasSixButtonGamepad()) {
+            keyCode == KeyEvent.KEYCODE_BUTTON_Z || keyCode == KeyEvent.KEYCODE_BUTTON_R1
+        } else if (currentGameHasSixButton) {
+            keyCode == KeyEvent.KEYCODE_BUTTON_R2
+        } else {
+            false
+        }
+    }
+
+    private fun isDefaultMode(keyCode: Int): Boolean {
+        return if (hasSixButtonGamepad()) {
+            keyCode == KeyEvent.KEYCODE_BUTTON_L1
+        } else if (currentGameHasSixButton) {
+            keyCode == KeyEvent.KEYCODE_BUTTON_L2
+        } else {
+            false
         }
     }
 
@@ -480,6 +915,10 @@ class MainActivity : Activity() {
         customKeyA = prefs.getInt(KEY_BIND_A, KEY_UNSET)
         customKeyB = prefs.getInt(KEY_BIND_B, KEY_UNSET)
         customKeyC = prefs.getInt(KEY_BIND_C, KEY_UNSET)
+        customKeyX = prefs.getInt(KEY_BIND_X, KEY_UNSET)
+        customKeyY = prefs.getInt(KEY_BIND_Y, KEY_UNSET)
+        customKeyZ = prefs.getInt(KEY_BIND_Z, KEY_UNSET)
+        customKeyMode = prefs.getInt(KEY_BIND_MODE, KEY_UNSET)
         customKeyStart = prefs.getInt(KEY_BIND_START, KEY_UNSET)
         customKeyMenu = prefs.getInt(KEY_BIND_MENU, KEY_UNSET)
     }
@@ -490,6 +929,10 @@ class MainActivity : Activity() {
             .putInt(KEY_BIND_A, customKeyA)
             .putInt(KEY_BIND_B, customKeyB)
             .putInt(KEY_BIND_C, customKeyC)
+            .putInt(KEY_BIND_X, customKeyX)
+            .putInt(KEY_BIND_Y, customKeyY)
+            .putInt(KEY_BIND_Z, customKeyZ)
+            .putInt(KEY_BIND_MODE, customKeyMode)
             .putInt(KEY_BIND_START, customKeyStart)
             .putInt(KEY_BIND_MENU, customKeyMenu)
             .apply()
@@ -510,38 +953,42 @@ class MainActivity : Activity() {
 
         val items = arrayOf(
             "Configurar A → B → C paso a paso",
+            "Configurar X → Y → Z (6 botones)",
             "Botón A: ${keyLabel(customKeyA, "Auto")}",
             "Botón B: ${keyLabel(customKeyB, "Auto")}",
             "Botón C: ${keyLabel(customKeyC, "Auto")}",
+            "Botón X: ${keyLabel(customKeyX, "Auto")}",
+            "Botón Y: ${keyLabel(customKeyY, "Auto")}",
+            "Botón Z: ${keyLabel(customKeyZ, "Auto")}",
+            "Botón Mode: ${keyLabel(customKeyMode, "Auto")}",
             "Botón Start: ${keyLabel(customKeyStart, "START")}",
             "Abrir/Cerrar Menú: ${keyLabel(customKeyMenu, "SELECT")}",
             "Restablecer botones por defecto"
         )
 
         AlertDialog.Builder(this)
-            .setTitle("Mapear botones físicos")
+            .setTitle("Mapear botones físicos (3 / 6 botones)")
             .setItems(items) { _, which ->
                 when (which) {
                     0 -> captureAbcWizard(0)
-                    1 -> captureSingleButton("Botón A (Mega Drive)") { code ->
-                        assignCustomKey(SLOT_A, code)
-                    }
-                    2 -> captureSingleButton("Botón B (Mega Drive)") { code ->
-                        assignCustomKey(SLOT_B, code)
-                    }
-                    3 -> captureSingleButton("Botón C (Mega Drive)") { code ->
-                        assignCustomKey(SLOT_C, code)
-                    }
-                    4 -> captureSingleButton("Botón Start") { code ->
-                        assignCustomKey(SLOT_START, code)
-                    }
-                    5 -> captureSingleButton("Abrir / Cerrar Menú") { code ->
-                        assignCustomKey(SLOT_MENU, code)
-                    }
-                    6 -> {
+                    1 -> captureXyzWizard(0)
+                    2 -> captureSingleButton("Botón A (Mega Drive)") { assignCustomKey(SLOT_A, it) }
+                    3 -> captureSingleButton("Botón B (Mega Drive)") { assignCustomKey(SLOT_B, it) }
+                    4 -> captureSingleButton("Botón C (Mega Drive)") { assignCustomKey(SLOT_C, it) }
+                    5 -> captureSingleButton("Botón X (6 botones)") { assignCustomKey(SLOT_X, it) }
+                    6 -> captureSingleButton("Botón Y (6 botones)") { assignCustomKey(SLOT_Y, it) }
+                    7 -> captureSingleButton("Botón Z (6 botones)") { assignCustomKey(SLOT_Z, it) }
+                    8 -> captureSingleButton("Botón Mode (6 botones)") { assignCustomKey(SLOT_MODE, it) }
+                    9 -> captureSingleButton("Botón Start") { assignCustomKey(SLOT_START, it) }
+                    10 -> captureSingleButton("Abrir / Cerrar Menú") { assignCustomKey(SLOT_MENU, it) }
+                    11 -> {
                         customKeyA = KEY_UNSET
                         customKeyB = KEY_UNSET
                         customKeyC = KEY_UNSET
+                        customKeyX = KEY_UNSET
+                        customKeyY = KEY_UNSET
+                        customKeyZ = KEY_UNSET
+                        customKeyMode = KEY_UNSET
                         customKeyStart = KEY_UNSET
                         customKeyMenu = KEY_UNSET
                         saveButtonBindings()
@@ -570,10 +1017,31 @@ class MainActivity : Activity() {
         }
     }
 
+    private fun captureXyzWizard(step: Int) {
+        when (step) {
+            0 -> captureSingleButton("Paso 1/3: Pulsa el botón X") { code ->
+                assignCustomKey(SLOT_X, code, showToast = false)
+                captureXyzWizard(1)
+            }
+            1 -> captureSingleButton("Paso 2/3: Pulsa el botón Y") { code ->
+                assignCustomKey(SLOT_Y, code, showToast = false)
+                captureXyzWizard(2)
+            }
+            2 -> captureSingleButton("Paso 3/3: Pulsa el botón Z") { code ->
+                assignCustomKey(SLOT_Z, code, showToast = false)
+                Toast.makeText(this, "Botones X, Y y Z guardados.", Toast.LENGTH_SHORT).show()
+            }
+        }
+    }
+
     private fun assignCustomKey(slot: Int, keyCode: Int, showToast: Boolean = true) {
         if (customKeyA == keyCode) customKeyA = KEY_UNSET
         if (customKeyB == keyCode) customKeyB = KEY_UNSET
         if (customKeyC == keyCode) customKeyC = KEY_UNSET
+        if (customKeyX == keyCode) customKeyX = KEY_UNSET
+        if (customKeyY == keyCode) customKeyY = KEY_UNSET
+        if (customKeyZ == keyCode) customKeyZ = KEY_UNSET
+        if (customKeyMode == keyCode) customKeyMode = KEY_UNSET
         if (customKeyStart == keyCode) customKeyStart = KEY_UNSET
         if (customKeyMenu == keyCode) customKeyMenu = KEY_UNSET
 
@@ -581,16 +1049,16 @@ class MainActivity : Activity() {
             SLOT_A -> customKeyA = keyCode
             SLOT_B -> customKeyB = keyCode
             SLOT_C -> customKeyC = keyCode
+            SLOT_X -> customKeyX = keyCode
+            SLOT_Y -> customKeyY = keyCode
+            SLOT_Z -> customKeyZ = keyCode
+            SLOT_MODE -> customKeyMode = keyCode
             SLOT_START -> customKeyStart = keyCode
             SLOT_MENU -> customKeyMenu = keyCode
         }
         saveButtonBindings()
         if (showToast) {
-            Toast.makeText(
-                this,
-                "Asignado: ${keyLabel(keyCode, "")}",
-                Toast.LENGTH_SHORT
-            ).show()
+            Toast.makeText(this, "Asignado: ${keyLabel(keyCode, "")}", Toast.LENGTH_SHORT).show()
         }
     }
 
@@ -627,22 +1095,155 @@ class MainActivity : Activity() {
         dialog.show()
     }
 
+    private fun openDebugMenu() {
+        keyPadMask = 0
+        syncPadState()
+
+        val (gameId, godMode, curRoom) = viewportView.withEngineLock {
+            Triple(engine.getGameId(), engine.isDebugGodMode(), engine.getDebugCurrentRoom())
+        }
+        val ff = viewportView.fastForwardMultiplier
+        val isSoleil = (gameId == GameSlot.SOLEIL.gameId)
+
+        if (!isSoleil) {
+            val items = arrayOf(
+                "Velocidad rápida: ${ff}x (toca para cambiar)",
+                "Nota: Modo Dios específico llegará en la fase de este juego"
+            )
+            AlertDialog.Builder(this)
+                .setTitle("Depuración · ${activeSlot.title}")
+                .setItems(items) { _, which ->
+                    if (which == 0) {
+                        val nextFf = when (ff) {
+                            1 -> 2
+                            2 -> 3
+                            else -> 1
+                        }
+                        viewportView.fastForwardMultiplier = nextFf
+                        Toast.makeText(this, "Velocidad: ${nextFf}x", Toast.LENGTH_SHORT).show()
+                    }
+                }
+                .setNegativeButton("Cerrar", null)
+                .show()
+            return
+        }
+
+        val roomHex = if (curRoom >= 0) String.format("0x%02X", curRoom) else "--"
+        val items = arrayOf(
+            "Modo Dios (Vida infinita): ${if (godMode) "ACTIVO" else "OFF"}",
+            "Desbloquear todo (8 Manzanas + 9999 Oro + Animales)",
+            "Velocidad rápida: ${ff}x (toca para cambiar)",
+            "Sala anterior (-1) [Actual: $roomHex]",
+            "Sala siguiente (+1) [Actual: $roomHex]",
+            "Saltar a zona destacada de Soleil...",
+            "Elegir cualquier sala (0x00 .. 0x8B)..."
+        )
+
+        AlertDialog.Builder(this)
+            .setTitle("Modo Depuración · Soleil ($roomHex)")
+            .setItems(items) { _, which ->
+                when (which) {
+                    0 -> {
+                        val next = !godMode
+                        viewportView.withEngineLock { engine.setDebugGodMode(next) }
+                        Toast.makeText(
+                            this,
+                            if (next) "Modo Dios ACTIVADO (vida infinita)." else "Modo Dios desactivado.",
+                            Toast.LENGTH_SHORT
+                        ).show()
+                    }
+                    1 -> {
+                        viewportView.withEngineLock { engine.debugUnlockAll() }
+                        Toast.makeText(
+                            this,
+                            "Desbloqueados: 8 Manzanas, 9999 Oro y todos los animales.",
+                            Toast.LENGTH_SHORT
+                        ).show()
+                    }
+                    2 -> {
+                        val nextFf = when (ff) {
+                            1 -> 2
+                            2 -> 3
+                            else -> 1
+                        }
+                        viewportView.fastForwardMultiplier = nextFf
+                        Toast.makeText(this, "Velocidad: ${nextFf}x", Toast.LENGTH_SHORT).show()
+                    }
+                    3 -> {
+                        val target = if (curRoom > 0) curRoom - 1 else 0x8B
+                        warpSoleilRoomAndResume(target)
+                    }
+                    4 -> {
+                        val target = if (curRoom in 0 until 0x8B) curRoom + 1 else 0
+                        warpSoleilRoomAndResume(target)
+                    }
+                    5 -> openSoleilCuratedWarpMenu()
+                    6 -> openSoleilAllRoomsWarpMenu(curRoom)
+                }
+            }
+            .setNegativeButton("Cerrar", null)
+            .show()
+    }
+
+    private fun openSoleilCuratedWarpMenu() {
+        val labels = SOLEIL_CURATED_ROOMS.map {
+            String.format("0x%02X — %s", it.roomId, it.label)
+        }.toTypedArray()
+
+        AlertDialog.Builder(this)
+            .setTitle("Saltar a zona de Soleil")
+            .setItems(labels) { _, idx ->
+                warpSoleilRoomAndResume(SOLEIL_CURATED_ROOMS[idx].roomId)
+            }
+            .setNegativeButton("Atrás") { _, _ -> openDebugMenu() }
+            .show()
+    }
+
+    private fun openSoleilAllRoomsWarpMenu(curRoom: Int) {
+        val labels = Array(0x8C) { id ->
+            val mark = if (id == curRoom) "  ◀ actual" else ""
+            String.format("Sala 0x%02X (%03d)%s", id, id, mark)
+        }
+        AlertDialog.Builder(this)
+            .setTitle("Todas las salas de Soleil (0x00 .. 0x8B)")
+            .setItems(labels) { _, idx ->
+                warpSoleilRoomAndResume(idx)
+            }
+            .setNegativeButton("Atrás") { _, _ -> openDebugMenu() }
+            .show()
+    }
+
+    private fun warpSoleilRoomAndResume(roomId: Int) {
+        val ok = viewportView.withEngineLock { engine.debugWarpRoom(roomId) }
+        if (ok) {
+            setFullscreen(true)
+            Toast.makeText(
+                this,
+                String.format("Viajando a sala 0x%02X...", roomId),
+                Toast.LENGTH_SHORT
+            ).show()
+        } else {
+            Toast.makeText(this, "Inicia o carga una partida primero para teletransportarte.", Toast.LENGTH_SHORT).show()
+        }
+    }
+
     private fun syncPadState() {
         viewportView.setPad1State(touchPadMask or keyPadMask or axisPadMask)
     }
 
-    @Deprecated("Se usa startActivityForResult para no depender de AndroidX en Fase 3")
+    @Deprecated("Se usa startActivityForResult para no depender de AndroidX")
     override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
         super.onActivityResult(requestCode, resultCode, data)
         if (requestCode == REQUEST_PICK_ROM && resultCode == RESULT_OK) {
             val uri = data?.data
             if (uri != null) {
-                importRomFromUri(uri)
+                importRomFromUri(pendingRomPickerSlot, uri)
             }
         }
     }
 
-    private fun openRomPicker() {
+    private fun openRomPickerForSlot(slot: GameSlot) {
+        pendingRomPickerSlot = slot
         val intent = Intent(Intent.ACTION_OPEN_DOCUMENT).apply {
             addCategory(Intent.CATEGORY_OPENABLE)
             type = "*/*"
@@ -650,11 +1251,11 @@ class MainActivity : Activity() {
         startActivityForResult(intent, REQUEST_PICK_ROM)
     }
 
-    private fun savedRomFile(): File = File(filesDir, "soleil_local_rom.bin")
-    private fun savedSramFile(): File = File(filesDir, "soleil_save.srm")
+    private fun savedRomFile(slot: GameSlot): File = File(filesDir, slot.romFileName)
+    private fun savedSramFile(slot: GameSlot): File = File(filesDir, slot.sramFileName)
 
-    private fun loadSavedSramIfPresent() {
-        val file = savedSramFile()
+    private fun loadSavedSramIfPresent(slot: GameSlot) {
+        val file = savedSramFile(slot)
         if (!file.exists() || !file.isFile) {
             return
         }
@@ -671,6 +1272,7 @@ class MainActivity : Activity() {
     }
 
     private fun saveSramIfDirty() {
+        val slot = activeSlot
         val data = viewportView.withEngineLock {
             if (!engine.isRomLoaded() || !engine.isSramDirty()) {
                 return@withEngineLock null
@@ -679,7 +1281,7 @@ class MainActivity : Activity() {
         } ?: return
         try {
             synchronized(sramFileLock) {
-                savedSramFile().writeBytes(data)
+                savedSramFile(slot).writeBytes(data)
             }
             viewportView.withEngineLock {
                 engine.clearSramDirty()
@@ -689,25 +1291,7 @@ class MainActivity : Activity() {
         }
     }
 
-    private fun tryLoadSavedRom() {
-        val file = savedRomFile()
-        if (!file.exists() || !file.isFile) {
-            return
-        }
-        try {
-            val bytes = file.readBytes()
-            val error = viewportView.withEngineLock { engine.loadRom(bytes) }
-            if (error == null) {
-                loadSavedSramIfPresent()
-                viewportView.resetTiming()
-                updateUiState()
-            }
-        } catch (_: Exception) {
-            // El usuario podra volver a elegir la ROM
-        }
-    }
-
-    private fun importRomFromUri(uri: Uri) {
+    private fun importRomFromUri(slot: GameSlot, uri: Uri) {
         try {
             val bytes = contentResolver.openInputStream(uri)?.use { input ->
                 input.readBytes()
@@ -716,20 +1300,12 @@ class MainActivity : Activity() {
                 Toast.makeText(this, "No se pudo leer el archivo elegido.", Toast.LENGTH_LONG).show()
                 return
             }
-
-            val error = viewportView.withEngineLock { engine.loadRom(bytes) }
-            if (error != null) {
-                Toast.makeText(this, error, Toast.LENGTH_LONG).show()
-                return
-            }
-
-            savedRomFile().writeBytes(bytes)
-            loadSavedSramIfPresent()
-            viewportView.resetTiming()
-            updateUiState()
-            updateControlsVisibility()
-            setFullscreen(true)
-            Toast.makeText(this, "ROM cargada. Pulsa Select para abrir el menú.", Toast.LENGTH_SHORT).show()
+            loadAndStartSlot(slot, bytes, persistRom = true)
+            Toast.makeText(
+                this,
+                "${slot.title} listo. Pulsa Select para abrir el menú.",
+                Toast.LENGTH_SHORT
+            ).show()
         } catch (e: Exception) {
             Toast.makeText(this, "Error al abrir la ROM: ${e.message}", Toast.LENGTH_LONG).show()
         }
@@ -788,14 +1364,14 @@ class MainActivity : Activity() {
         headerLayout.visibility = if (enabled) View.GONE else View.VISIBLE
         controlsBar.visibility = if (enabled) View.GONE else View.VISIBLE
 
-        rootLayout.fitsSystemWindows = !enabled
+        gameRootLayout.fitsSystemWindows = !enabled
         if (enabled) {
-            rootLayout.setPadding(0, 0, 0, 0)
+            gameRootLayout.setPadding(0, 0, 0, 0)
         } else {
             updateUiState()
         }
         applySystemBarsVisibility(enabled)
-        rootLayout.requestApplyInsets()
+        gameRootLayout.requestApplyInsets()
         viewportView.invalidate()
     }
 
@@ -840,15 +1416,17 @@ class MainActivity : Activity() {
             engine.getStatusSummary() to engine.isRomLoaded()
         }
         statusText.text = summary
-        loadRomButton.text = if (loaded) "ROM" else "Elegir ROM"
         resetButton.visibility = if (loaded) View.VISIBLE else View.GONE
         remapButton.visibility = if (loaded) View.VISIBLE else View.GONE
         toggleControlsButton.visibility = if (loaded) View.VISIBLE else View.GONE
         muteButton.visibility = if (loaded) View.VISIBLE else View.GONE
+        if (DEBUG_TOOLS_ENABLED) {
+            debugButton.visibility = if (loaded) View.VISIBLE else View.GONE
+        }
     }
 
     private fun updateControlsVisibility() {
-        val visible = viewportView.withEngineLock { engine.isRomLoaded() } && showTouchControls
+        val visible = !isLauncherVisible && viewportView.withEngineLock { engine.isRomLoaded() } && showTouchControls
         touchControlsView.visibility = if (visible) View.VISIBLE else View.GONE
         toggleControlsButton.text = if (showTouchControls) "Ocultar" else "Táctil"
     }
@@ -883,9 +1461,9 @@ class MainActivity : Activity() {
             isAllCaps = false
             minWidth = 0
             minimumWidth = 0
-            setTextSize(TypedValue.COMPLEX_UNIT_SP, 10.5f)
+            setTextSize(TypedValue.COMPLEX_UNIT_SP, 10f)
             setTypeface(typeface, Typeface.BOLD)
-            setPadding(dp(6), 0, dp(6), 0)
+            setPadding(dp(5), 0, dp(5), 0)
             setTextColor(Color.parseColor(fgHex))
             background = GradientDrawable().apply {
                 cornerRadius = dp(8).toFloat()
@@ -913,12 +1491,18 @@ class MainActivity : Activity() {
     }
 
     companion object {
+        private const val DEBUG_TOOLS_ENABLED = true
+
         private const val REQUEST_PICK_ROM = 1001
         private const val PREFS_NAME = "soleil_prefs"
         private const val KEY_ASPECT_MODE_V2 = "aspect_mode_v2"
         private const val KEY_BIND_A = "bind_a"
         private const val KEY_BIND_B = "bind_b"
         private const val KEY_BIND_C = "bind_c"
+        private const val KEY_BIND_X = "bind_x"
+        private const val KEY_BIND_Y = "bind_y"
+        private const val KEY_BIND_Z = "bind_z"
+        private const val KEY_BIND_MODE = "bind_mode"
         private const val KEY_BIND_START = "bind_start"
         private const val KEY_BIND_MENU = "bind_menu"
         private const val KEY_UNSET = -1
@@ -926,7 +1510,31 @@ class MainActivity : Activity() {
         private const val SLOT_A = 0
         private const val SLOT_B = 1
         private const val SLOT_C = 2
-        private const val SLOT_START = 3
-        private const val SLOT_MENU = 4
+        private const val SLOT_X = 3
+        private const val SLOT_Y = 4
+        private const val SLOT_Z = 5
+        private const val SLOT_MODE = 6
+        private const val SLOT_START = 7
+        private const val SLOT_MENU = 8
+
+        private val SOLEIL_CURATED_ROOMS = listOf(
+            SoleilWarpTarget(0x02, "Casa de Corona (inicio)"),
+            SoleilWarpTarget(0x01, "Pueblo Soleil"),
+            SoleilWarpTarget(0x04, "Campo de entrenamiento Rafresa"),
+            SoleilWarpTarget(0x15, "Bosque / Valle Dalia (dosel 16:9)"),
+            SoleilWarpTarget(0x16, "Bosque interior (dosel 16:9)"),
+            SoleilWarpTarget(0x17, "Bosque oeste (dosel 16:9)"),
+            SoleilWarpTarget(0x21, "Bosque sur (dosel 16:9)"),
+            SoleilWarpTarget(0x14, "Zona exterior con paralaje"),
+            SoleilWarpTarget(0x1C, "Zona con efecto especial de plano"),
+            SoleilWarpTarget(0x27, "Zona de agua / playa"),
+            SoleilWarpTarget(0x2D, "Zona con fondo paralaje"),
+            SoleilWarpTarget(0x2F, "Zona panorámica"),
+            SoleilWarpTarget(0x39, "Templo / mazmorra"),
+            SoleilWarpTarget(0x41, "Castillo / torre"),
+            SoleilWarpTarget(0x43, "Zona avanzada con paralaje"),
+            SoleilWarpTarget(0x52, "Zona con niebla / nubes"),
+            SoleilWarpTarget(0x78, "Zona final / especial")
+        )
     }
 }
