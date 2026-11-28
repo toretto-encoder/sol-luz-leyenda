@@ -1,6 +1,6 @@
 # Estado del Proyecto — Sol, Luz y Leyenda (Trilogía RPG Mega Drive para Android)
 
-> Última actualización: **Fase 5D verificada en Android** (commit `05677cf`, APK `sol-luz-leyenda-fase5d-debug.apk`) — Launcher **«Sol, Luz y Leyenda»** con las 3 ROMs funcionando a 60 Hz sin ralentizaciones (Turbo 68K), mando físico y táctil de 6 botones en *The Story of Thor*, pulido `16:9` de *Soleil* verificado (viento de playa `0x1C`/`0x57`, interiores, Baron `0x78`, Pulpo `0x39`, Jefe Final `0x7F`, bosque morado `0x4E`, jefes `0x7A..0x7E`, Madre Monstruo `0x81`, Altar) y atajo rápido **L2 / R2** para saltar de sala sin menú. Listo para **retoques finales de *Soleil* (Fase 5E)** antes del repaso de `8:7`/`1:1` y Fase 6 (*The Story of Thor*).
+> Última actualización: **Fase 5E implementada (pendiente de prueba en Android)** (APK `sol-luz-leyenda-fase5e-debug.apk`) — Retoques finales `16:9` de *Soleil* (pinchos negros en jefes Manos `0x7B` y Nota Musical `0x7C`; muros laterales tallados verde-azulados en Leviatán `0x58`/`0x02` sin sensación de muro invisible), indicador en vivo del **número exacto de sala** en la cabecera del menú junto a la versión (activo en *Soleil* y preparado a futuro para *The Story of Thor* y *Light Crusader*) y opción **Salir** tanto en el menú en partida como en el launcher. Listo para probar en Android antes del repaso de `8:7`/`1:1` y Fase 6 (*The Story of Thor*).
 
 ## 1. ROMs locales analizadas (NUNCA suben a GitHub — bloqueadas en `.gitignore`)
 - **`rom_local/Soleil (Spain).md`**: `2 MB` (`GM MK-01182-00`, oct 1994), binario directo, Región `'E'` (PAL → motor a 60 Hz), 3 botones (`'J'`), SRAM `8 KB` (`0x200001–0x203FFF`), checksum `0x9878`.
@@ -109,13 +109,25 @@
      - Controlados por `DEBUG_TOOLS_ENABLED` (se retirarán automáticamente en Fase 8) y compatibles con botones digitales y gatillos analógicos (con antirebote de `200 ms`) y aviso instantáneo de sala actual (OK).
   3. **APK etiquetada con Fase 5D (`build.gradle.kts`, `android-apk.yml`, `NativeEngine.kt`, `MainActivity.kt`):**
      - Artefacto `sol-luz-leyenda-fase5d-debug.apk` (`versionCode = 23`, `versionName = "0.6.3-fase5d"`).
+- **Fase 5E (en curso — pendiente de verificación en Android):**
+  1. **Pinchos negros continuos en Jefes Manos (`0x7B`) y Nota Musical (`0x7C`) (`vdp.h`, `vdp.cpp`):**
+     - Nuevo modo `SoleilOobMode::BossSpikes`: en lugar de la roca musgosa marrón (`0x002`), continúa a ambos lados el borde superior oscuro (`y=0`, metatile `0x020`) y los pinchos negros del borde (`y>=1`, metatile `0x100`). Ojo (`0x7A`), Manzanas (`0x7D`) y Araña (`0x7E`) conservan `FillExteriorMeta`.
+  2. **Muros laterales sólidos en la sala del Leviatán (`0x58` y `0x02`) (`vdp.h`, `vdp.cpp`):**
+     - `SoleilOobMode::LeviatanWalls` sustituye el suelo adoquinado lateral por la continuación del muro tallado verde azulado superior (remate superior liso en `y=0..7` y bloques tallados `32×16` repetidos en vertical sin ondas de agua), cerrando físicamente ambos laterales y eliminando la sensación de muro invisible.
+  3. **Número de sala en vivo junto a la versión en el menú — arquitectura multi-juego (`memory_bus.h/cpp`, `engine.cpp`, `MainActivity.kt`):**
+     - `MemoryBus::getCurrentRoomId()` centraliza el identificador de sala por `GameId` (*Soleil* `$FFFE76` activo desde ya; *The Story of Thor* y *Light Crusader* listos para conectar en Fases 6 y 7).
+     - Cabecera reorganizada en 2 filas compactas para que `Soleil 5E · Sala 0xXX (NNN)` sea legible sin recortes incluso en pantallas `1:1` (`720×720`) y `8:7`.
+  4. **Opción Salir de la app (`MainActivity.kt`):**
+     - Botón rojo **`Salir`** en la cabecera del menú en partida (con guardado SRAM y confirmación rápida) y botón **`Salir de la app`** en la pantalla del launcher.
+  5. **APK etiquetada con Fase 5E (`build.gradle.kts`, `android-apk.yml`, `NativeEngine.kt`, `MainActivity.kt`):**
+     - Artefacto `sol-luz-leyenda-fase5e-debug.apk` (`versionCode = 24`, `versionName = "0.6.4-fase5e"`).
 
 ## 3. Resumen del estado actual y hoja de ruta
 - **Launcher y juegos:** Pantalla **«Sol, Luz y Leyenda»** con *Soleil*, *The Story of Thor* y *Light Crusader* funcionando a 60 Hz, ROM y guardado SRAM independientes por juego (`soleil_save.srm`, `thor_save.srm`, `lightcrusader_save.srm`).
 - **Soleil:** `4:3`, `16:9`, `8:7` y `1:1` reales sin deformación, dosel lateral de árboles en `16:9` ajustado al límite de `4:3`, sin ralentizaciones (Turbo 68K), sin popping de sprites y con Modo Depuración (Modo Dios + Desbloquear todo + salto a cualquiera de las 140 salas `0x00..0x8B`).
 - **Controles y rendimiento:** Hilo dedicado acoplado a VSync de 60 Hz, audio FM + PSG a 44.100 Hz estéreo, soporte físico y táctil de 3 y 6 botones (verificado en Retroid Pocket Classic, RG Rotate y DUO), remapeador `A/B/C` + `X/Y/Z/Mode`.
 - **Próximos pasos acordados:**
-  1. **Fase 5E (siguiente):** Últimos retoques puntuales en `16:9` de *Soleil* a partir de la nueva tanda del usuario y repaso posterior de `8:7` y `1:1`.
+  1. **Fase 5E (en curso):** Verificar los retoques finales en `16:9` de *Soleil* (pinchos de Manos/Nota, muros de Leviatán, indicador de sala y botón Salir) y hacer el repaso de `8:7` y `1:1`.
   2. **Fase 6:** Perfil extendido de ***The Story of Thor*** (`16:9`, `8:7`, `1:1`, HUD, menús, límites de cámara y Modo Debug).
   3. **Fase 7:** Perfil extendido de ***Light Crusader*** (`16:9`, `8:7`, `1:1` para su motor isométrico, HUD, menús y Modo Debug).
   4. **Fase 8 — Edición Definitiva («La Trinidad Dorada»):** Retirar `DEBUG_TOOLS_ENABLED` (incluyendo atajos L2/R2), diseño visual final del launcher y menús, sistema propio de logros offline, filtros visuales (CRT/Scanlines/LCD), soporte de BSO remasterizada local, trucos opcionales y Save States.

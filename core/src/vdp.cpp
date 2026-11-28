@@ -149,10 +149,24 @@ uint16_t Vdp::sampleSoleilOobTile(int worldX, int worldY) const {
 
     switch (mapCtx_.oobMode) {
         case SoleilOobMode::FillExteriorMeta:
-            // Jefes de mazmorra 0x7A..0x7E: metatile exterior tx=20 (0x002 roca musgosa) a ambos lados
+            // Jefes de mazmorra 0x7A, 0x7D y 0x7E (Ojo, Manzanas, Arana): metatile exterior tx=20 (0x002 roca musgosa)
             return sampleSoleilMapTile(320 + fineX16, fineY16,
                                        mapCtx_.mapWidthPx, mapCtx_.mapHeightPx,
                                        mapCtx_.rowStrideBytes, mapCtx_.metatileMask);
+
+        case SoleilOobMode::BossSpikes: {
+            // Jefes Manos (0x7B) y Nota Musical (0x7C):
+            // y=0 continua el borde superior oscuro (tx=0, ty=0 -> 0x020);
+            // y!=0 continua los pinchos negros del borde (tx=0, ty=2 -> 0x100) sin textura marron.
+            if (ty == 0) {
+                return sampleSoleilMapTile(fineX16, fineY16,
+                                           mapCtx_.mapWidthPx, mapCtx_.mapHeightPx,
+                                           mapCtx_.rowStrideBytes, mapCtx_.metatileMask);
+            }
+            return sampleSoleilMapTile(fineX16, 2 * 16 + fineY16,
+                                       mapCtx_.mapWidthPx, mapCtx_.mapHeightPx,
+                                       mapCtx_.rowStrideBytes, mapCtx_.metatileMask);
+        }
 
         case SoleilOobMode::PulpoCliff: {
             // Jefe Pulpo (0x39, MapA 0x46): cueva azul limpia arriba (y<=8) y acantilado/suelo
@@ -169,16 +183,22 @@ uint16_t Vdp::sampleSoleilOobTile(int worldX, int worldY) const {
                                        mapCtx_.rowStrideBytes, mapCtx_.metatileMask);
         }
 
-        case SoleilOobMode::LeviatanPiers: {
-            // Jefe Leviatan (0x58, MapA 0x5D) y sala 0x02: parapeto superior verde azulado en y=0..1
-            // y pilares de piedra adoquinada azul (metatile 0x130 en y=7) enmendando puentes y estanques.
-            if (ty == 0 || ty == 1) {
-                const int srcTx = 1 + (tx & 1);
-                return sampleSoleilMapTile(srcTx * 16 + fineX16, ty * 16 + fineY16,
+        case SoleilOobMode::LeviatanWalls: {
+            // Jefe Leviatan (0x58, MapA 0x5D) y sala 0x02:
+            // En los laterales (y encima del muro), continuar el muro tallado verde azulado superior
+            // (borde superior liso en y=0..7 y bloques tallados 32x16 en y=8..23 repetidos en vertical)
+            // para cerrar la sala con muros fisicos sin sensacion de muro invisible.
+            if (worldY >= mapCtx_.viewMaxY &&
+                worldX >= mapCtx_.viewMinX && worldX < mapCtx_.viewMaxX) {
+                return sampleSoleilMapTile(fineX16, 12 * 16 + fineY16,
                                            mapCtx_.mapWidthPx, mapCtx_.mapHeightPx,
                                            mapCtx_.rowStrideBytes, mapCtx_.metatileMask);
             }
-            return sampleSoleilMapTile(fineX16, 7 * 16 + fineY16,
+            const int srcTx = 1 + (tx & 1);
+            const int srcY = (worldY >= 0 && worldY < 8)
+                                 ? worldY
+                                 : (8 + ((worldY - 8) & 15));
+            return sampleSoleilMapTile(srcTx * 16 + fineX16, srcY,
                                        mapCtx_.mapWidthPx, mapCtx_.mapHeightPx,
                                        mapCtx_.rowStrideBytes, mapCtx_.metatileMask);
         }
@@ -422,6 +442,10 @@ void Vdp::computeSoleilOobStyle(uint16_t roomId,
     }
 
     // 1) Perfiles arquitectonicos a medida para arenas de jefe especiales en 16:9 / 8:7 / 1:1
+    if (roomId == 0x007BU || roomId == 0x007CU) {
+        outMode = SoleilOobMode::BossSpikes;
+        return;
+    }
     if (roomId >= 0x007AU && roomId <= 0x007EU) {
         outMode = SoleilOobMode::FillExteriorMeta;
         return;
@@ -431,7 +455,7 @@ void Vdp::computeSoleilOobStyle(uint16_t roomId,
         return;
     }
     if (roomId == 0x0058U || roomId == 0x0002U) {
-        outMode = SoleilOobMode::LeviatanPiers;
+        outMode = SoleilOobMode::LeviatanWalls;
         return;
     }
     if (roomId == 0x007FU) {

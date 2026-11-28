@@ -123,8 +123,8 @@ bool Engine::debugWarpRoom(int roomId) {
 }
 
 int Engine::getDebugCurrentRoom() const {
-    if (rom_.isLoaded() && rom_.header().isSoleil) {
-        return bus_.getSoleilCurrentRoomId();
+    if (rom_.isLoaded()) {
+        return bus_.getCurrentRoomId();
     }
     return -1;
 }

@@ -142,6 +142,24 @@ int MemoryBus::getSoleilCurrentRoomId() const {
     return static_cast<int>(readWramWord(0xFE76U));
 }
 
+int MemoryBus::getCurrentRoomId() const {
+    if (rom_ == nullptr || !rom_->isLoaded()) {
+        return -1;
+    }
+    switch (rom_->header().gameId) {
+        case GameId::Soleil:
+            return getSoleilCurrentRoomId();
+        case GameId::StoryOfThor:
+            // Se conectara al registro de zona/sala de The Story of Thor en Fase 6
+            return -1;
+        case GameId::LightCrusader:
+            // Se conectara al registro de planta/sala de Light Crusader en Fase 7
+            return -1;
+        default:
+            return -1;
+    }
+}
+
 uint16_t MemoryBus::readWramWord(uint16_t addr) const {
     const uint16_t aligned = static_cast<uint16_t>(addr & 0xFFFEU);
     return static_cast<uint16_t>((static_cast<uint16_t>(workRam_[aligned]) << 8) |

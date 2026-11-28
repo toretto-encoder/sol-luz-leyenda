@@ -56,8 +56,9 @@ private:
         Black = 0,
         SolidColor,
         FillExteriorMeta,
+        BossSpikes,
         PulpoCliff,
-        LeviatanPiers,
+        LeviatanWalls,
         FinalBossCosmic,
         RepeatBorder32Px
     };

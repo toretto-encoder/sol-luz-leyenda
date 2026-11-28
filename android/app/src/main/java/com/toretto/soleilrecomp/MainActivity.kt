@@ -43,7 +43,9 @@ class MainActivity : Activity() {
 
     private lateinit var titleView: TextView
     private lateinit var statusText: TextView
+    private lateinit var headerActionsRow: LinearLayout
     private lateinit var gamesButton: Button
+    private lateinit var exitButton: Button
     private lateinit var debugButton: Button
     private lateinit var resetButton: Button
     private lateinit var remapButton: Button
@@ -61,11 +63,15 @@ class MainActivity : Activity() {
 
     private var activeMode: AspectMode = AspectMode.RATIO_4_3
     private var showTouchControls = true
+    @Volatile
     private var isFullscreen = false
     private var frameTickCounter = 0
 
     @Volatile
     private var lastReportedFrameW = -1
+
+    @Volatile
+    private var lastReportedRoomId = Int.MIN_VALUE
 
     @Volatile
     private var currentGameHasSixButton = false
@@ -116,6 +122,15 @@ class MainActivity : Activity() {
                 }
             }
             frameTickCounter++
+            if (DEBUG_TOOLS_ENABLED && !isFullscreen && (frameTickCounter % 10 == 0)) {
+                val curRoom = viewportView.withEngineLock { engine.getDebugCurrentRoom() }
+                if (curRoom != lastReportedRoomId) {
+                    lastReportedRoomId = curRoom
+                    runOnUiThread {
+                        updateTitleWithRoom(curRoom)
+                    }
+                }
+            }
             if (frameTickCounter >= 100) {
                 frameTickCounter = 0
                 saveSramIfDirty()
@@ -189,7 +204,7 @@ class MainActivity : Activity() {
         }
 
         titleView = TextView(this).apply {
-            text = "Soleil 5D"
+            text = "Soleil 5E"
             maxLines = 1
             ellipsize = TextUtils.TruncateAt.END
             setTextColor(Color.parseColor("#F8FAFC"))
@@ -199,6 +214,10 @@ class MainActivity : Activity() {
 
         gamesButton = createHeaderButton("Juegos", "#FACC15", "#0F172A") {
             returnToLauncher()
+        }
+
+        exitButton = createHeaderButton("Salir", "#DC2626", "#FEF2F2") {
+            confirmExitApp()
         }
 
         debugButton = createHeaderButton("Debug", "#7C3AED", "#F8FAFC") {
@@ -238,13 +257,20 @@ class MainActivity : Activity() {
 
         headerTopRow.addView(titleView, titleParams)
         headerTopRow.addView(gamesButton, headerBtnParams())
-        if (DEBUG_TOOLS_ENABLED) {
-            headerTopRow.addView(debugButton, headerBtnParams())
+        headerTopRow.addView(exitButton, headerBtnParams())
+
+        headerActionsRow = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            setPadding(0, dp(4), 0, 0)
         }
-        headerTopRow.addView(muteButton, headerBtnParams())
-        headerTopRow.addView(remapButton, headerBtnParams())
-        headerTopRow.addView(toggleControlsButton, headerBtnParams())
-        headerTopRow.addView(resetButton, headerBtnParams())
+        if (DEBUG_TOOLS_ENABLED) {
+            headerActionsRow.addView(debugButton, headerActionBtnParams())
+        }
+        headerActionsRow.addView(muteButton, headerActionBtnParams())
+        headerActionsRow.addView(remapButton, headerActionBtnParams())
+        headerActionsRow.addView(toggleControlsButton, headerActionBtnParams())
+        headerActionsRow.addView(resetButton, headerActionBtnParams())
 
         statusText = TextView(this).apply {
             maxLines = 1
@@ -255,6 +281,7 @@ class MainActivity : Activity() {
         }
 
         headerLayout.addView(headerTopRow)
+        headerLayout.addView(headerActionsRow)
         headerLayout.addView(statusText)
 
         val gameContainer = FrameLayout(this)
@@ -358,7 +385,7 @@ class MainActivity : Activity() {
         }
 
         val appSubtitle = TextView(this).apply {
-            text = "Fase 5D · Trilogía RPG Mega Drive (60 Hz)"
+            text = "Fase 5E · Trilogía RPG Mega Drive (60 Hz)"
             gravity = Gravity.CENTER
             setTextColor(Color.parseColor("#94A3B8"))
             setTextSize(TypedValue.COMPLEX_UNIT_SP, 12f)
@@ -471,6 +498,30 @@ class MainActivity : Activity() {
             )
         }
 
+        val launcherExitBtn = Button(this).apply {
+            text = "Salir de la app"
+            isAllCaps = false
+            setTextColor(Color.parseColor("#FEE2E2"))
+            setTextSize(TypedValue.COMPLEX_UNIT_SP, 13f)
+            setTypeface(typeface, Typeface.BOLD)
+            setPadding(dp(20), 0, dp(20), 0)
+            background = GradientDrawable().apply {
+                cornerRadius = dp(10).toFloat()
+                setColor(Color.parseColor("#991B1B"))
+            }
+            setOnClickListener { exitApp() }
+        }
+        container.addView(
+            launcherExitBtn,
+            LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.WRAP_CONTENT,
+                dp(38)
+            ).apply {
+                topMargin = dp(6)
+                bottomMargin = dp(4)
+            }
+        )
+
         val hintText = TextView(this).apply {
             text = "Cruceta + A/Start para jugar · Select abre el menú en partida"
             gravity = Gravity.CENTER
@@ -550,6 +601,24 @@ class MainActivity : Activity() {
         showLauncher(true)
     }
 
+    private fun confirmExitApp() {
+        keyPadMask = 0
+        syncPadState()
+        AlertDialog.Builder(this)
+            .setTitle("Salir de Sol, Luz y Leyenda")
+            .setMessage("Se guardará tu partida antes de cerrar la aplicación.")
+            .setPositiveButton("Salir") { _, _ -> exitApp() }
+            .setNegativeButton("Cancelar", null)
+            .show()
+    }
+
+    private fun exitApp() {
+        saveSramIfDirty()
+        viewportView.stopRendering()
+        audioOutput.pause()
+        finishAffinity()
+    }
+
     private fun launchOrPickSlot(slot: GameSlot) {
         val file = savedRomFile(slot)
         if (!file.exists() || !file.isFile || file.length() <= 0L) {
@@ -595,8 +664,9 @@ class MainActivity : Activity() {
         }
         currentGameHasSixButton = sixBtn
         touchControlsView.setSixButtonMode(sixBtn)
-        titleView.text = slot.shortTitle
         lastReportedFrameW = -1
+        lastReportedRoomId = Int.MIN_VALUE
+        updateTitleWithRoom(-1)
 
         if (detectedId != 0 && detectedId != slot.gameId) {
             val detectedSlot = GameSlot.values().firstOrNull { it.gameId == detectedId }
@@ -1285,6 +1355,8 @@ class MainActivity : Activity() {
         }
         val ok = viewportView.withEngineLock { engine.debugWarpRoom(target) }
         if (ok) {
+            lastReportedRoomId = target
+            updateTitleWithRoom(target)
             debugRoomToast?.cancel()
             debugRoomToast = Toast.makeText(
                 this,
@@ -1297,6 +1369,8 @@ class MainActivity : Activity() {
     private fun warpSoleilRoomAndResume(roomId: Int) {
         val ok = viewportView.withEngineLock { engine.debugWarpRoom(roomId) }
         if (ok) {
+            lastReportedRoomId = roomId
+            updateTitleWithRoom(roomId)
             setFullscreen(true)
             Toast.makeText(
                 this,
@@ -1492,11 +1566,26 @@ class MainActivity : Activity() {
         }
     }
 
-    private fun updateUiState() {
-        val (summary, loaded) = viewportView.withEngineLock {
-            engine.getStatusSummary() to engine.isRomLoaded()
+    private fun updateTitleWithRoom(roomId: Int) {
+        titleView.text = if (DEBUG_TOOLS_ENABLED) {
+            if (roomId >= 0) {
+                String.format("%s · Sala 0x%02X (%d)", activeSlot.shortTitle, roomId, roomId)
+            } else {
+                "${activeSlot.shortTitle} · Sala --"
+            }
+        } else {
+            activeSlot.shortTitle
         }
+    }
+
+    private fun updateUiState() {
+        val (summary, loaded, curRoom) = viewportView.withEngineLock {
+            Triple(engine.getStatusSummary(), engine.isRomLoaded(), engine.getDebugCurrentRoom())
+        }
+        lastReportedRoomId = curRoom
+        updateTitleWithRoom(curRoom)
         statusText.text = summary
+        headerActionsRow.visibility = if (loaded) View.VISIBLE else View.GONE
         resetButton.visibility = if (loaded) View.VISIBLE else View.GONE
         remapButton.visibility = if (loaded) View.VISIBLE else View.GONE
         toggleControlsButton.visibility = if (loaded) View.VISIBLE else View.GONE
@@ -1559,7 +1648,18 @@ class MainActivity : Activity() {
             LinearLayout.LayoutParams.WRAP_CONTENT,
             dp(30)
         ).apply {
-            marginStart = dp(3)
+            marginStart = dp(4)
+        }
+    }
+
+    private fun headerActionBtnParams(): LinearLayout.LayoutParams {
+        return LinearLayout.LayoutParams(
+            0,
+            dp(28),
+            1f
+        ).apply {
+            marginStart = dp(2)
+            marginEnd = dp(2)
         }
     }
 
@@ -1605,17 +1705,18 @@ class MainActivity : Activity() {
             SoleilWarpTarget(0x15, "Bosque / Valle Dalia (dosel 16:9)"),
             SoleilWarpTarget(0x1C, "Playa Anémona (viento 16:9)"),
             SoleilWarpTarget(0x35, "Interior cabaña madera"),
+            SoleilWarpTarget(0x39, "Jefe Pulpo (acantilado)"),
             SoleilWarpTarget(0x4E, "Zona suelo morado (corredor)"),
             SoleilWarpTarget(0x57, "Playa tormenta / viento"),
-            SoleilWarpTarget(0x58, "Interior casa piedra"),
+            SoleilWarpTarget(0x58, "Jefe Leviatán (muros 16:9)"),
             SoleilWarpTarget(0x78, "Jefe Baron (arena inclinable)"),
-            SoleilWarpTarget(0x7B, "Jefe Manos Azules"),
+            SoleilWarpTarget(0x7B, "Jefe Manos Azules (pinchos)"),
+            SoleilWarpTarget(0x7C, "Jefe Nota Musical (pinchos)"),
             SoleilWarpTarget(0x7D, "Jefe Laberinto Manzanas"),
             SoleilWarpTarget(0x7E, "Jefe Araña"),
             SoleilWarpTarget(0x7F, "Jefe Final (plataformas)"),
-            SoleilWarpTarget(0x81, "Jefe Corazón (llamas)"),
+            SoleilWarpTarget(0x81, "Jefe Corazón / Madre Monstruo"),
             SoleilWarpTarget(0x27, "Zona de agua / playa"),
-            SoleilWarpTarget(0x39, "Templo / mazmorra"),
             SoleilWarpTarget(0x41, "Castillo / torre")
         )
     }
