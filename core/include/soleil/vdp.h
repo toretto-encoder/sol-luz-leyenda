@@ -56,6 +56,7 @@ private:
         bool targetPlaneB{false};
         bool isWorldMap{false};
         bool planeBDisabled{false};
+        bool widenForegroundCanopy{false};
         int mapWidthPx{0};
         int mapHeightPx{0};
         int rowStrideBytes{0};
@@ -64,6 +65,9 @@ private:
         int baseCamY{0};
         int baseHScroll{0};
         int baseVScroll{0};
+        int fgParallaxDiv{1};
+        int fgCamMinX{0};
+        int fgCamMaxX{0};
         uint8_t oobColorIdx{0};
         bool oobHighPrio{false};
         bool oobUseBlack{false};

@@ -450,6 +450,33 @@ bool Vdp::tryActivateSoleilMap(int mapWidthPx,
     mapCtx_.planeBDisabled = (!isWorldMap && !targetPlaneB &&
                               rom_ != nullptr && rom_->isLoaded() && rom_->header().isSoleil &&
                               readWramWord(0xA524U) == 0x0001U);
+    // En mapas de bosque con dosel de arboles laterales en Plane A (swapped=1, modo parallax
+    // $FFA54A=2, como el Campo de Entrenamiento Rafresa y bosques con Map 1F):
+    // Plane A mide 512px (96px arbol izq + 320px hueco central transparente + 96px arbol der)
+    // con HScrollA = -(camX / $FFA558). En 16:9 (426px), ese hueco de 320px se queda estrecho
+    // y envuelve los arboles dentro del area jugable; ensanchamos el hueco transparente central
+    // en (renderW - activeW) y remapeamos el scroll al rango 4:3 para conservar el limite exacto.
+    mapCtx_.widenForegroundCanopy = false;
+    mapCtx_.fgParallaxDiv = 1;
+    mapCtx_.fgCamMinX = 0;
+    mapCtx_.fgCamMaxX = 0;
+    if (!isWorldMap && targetPlaneB &&
+        rom_ != nullptr && rom_->isLoaded() && rom_->header().isSoleil &&
+        readWramWord(0xA524U) == 0U &&
+        readWramWord(0xA54AU) == 2U &&
+        readWramWord(0xA56CU) == 0U &&
+        (regs_[11] & 0x07U) == 0U) {
+        const int div = static_cast<int>(readWramWord(0xA558U));
+        const int mapMaxX = mapWidthPx - 320;
+        const int rawMinX = static_cast<int>(static_cast<int16_t>(readWramWord(0xA4FAU)));
+        const int rawMaxX = static_cast<int>(static_cast<int16_t>(readWramWord(0xA4FCU)));
+        if (div >= 2 && div <= 32 && mapMaxX > 0 && rawMaxX >= rawMinX) {
+            mapCtx_.widenForegroundCanopy = true;
+            mapCtx_.fgParallaxDiv = div;
+            mapCtx_.fgCamMinX = std::clamp(rawMinX, 0, mapMaxX);
+            mapCtx_.fgCamMaxX = std::clamp(rawMaxX, mapCtx_.fgCamMinX, mapMaxX);
+        }
+    }
     mapCtx_.mapWidthPx = mapWidthPx;
     mapCtx_.mapHeightPx = mapHeightPx;
     mapCtx_.rowStrideBytes = rowStrideBytes;
@@ -1577,6 +1604,28 @@ void Vdp::renderScanline(int mdY, uint8_t* rgbaOut, int outW, int outH) const {
         uint16_t cachedEntryA = 0;
         const int fixedVScrollA = static_cast<int>(vsram_[0] & 0x03FFU);
 
+        // Solo en 16:9 (renderW > activeW): ensanchar el hueco central transparente de los
+        // arboles laterales en primer plano (Map 1F, 512px) para que mantengan exactamente el
+        // mismo limite sobre el area jugable que en 4:3, sin tocar 4:3, 8:7 ni 1:1.
+        const bool widenCanopyA = useSoleilExt && mapCtx_.widenForegroundCanopy &&
+                                  (renderW > activeW) && (planeWPx == 512);
+        int canopyExtraW = 0;
+        int canopyScrollX = 0;
+        if (widenCanopyA) {
+            canopyExtraW = renderW - activeW;
+            const int effMin = mapCtx_.fgCamMinX + offsetX;
+            const int effMax = mapCtx_.fgCamMaxX - offsetX;
+            const int span43 = mapCtx_.fgCamMaxX - mapCtx_.fgCamMinX;
+            const int spanExt = effMax - effMin;
+            int equivCamX = (mapCtx_.fgCamMinX + mapCtx_.fgCamMaxX) / 2;
+            if (spanExt > 0) {
+                const int clampedCam = std::clamp(soleilOriginX, effMin, effMax);
+                equivCamX = mapCtx_.fgCamMinX + static_cast<int>(
+                    (static_cast<int64_t>(clampedCam - effMin) * span43 + spanExt / 2) / spanExt);
+            }
+            canopyScrollX = equivCamX / mapCtx_.fgParallaxDiv;
+        }
+
         for (int dstX = 0; dstX < renderW; ++dstX) {
             const int mdX = dstX - offsetX;
             const bool inActiveX = (mdX >= 0 && mdX < activeW);
@@ -1619,6 +1668,28 @@ void Vdp::renderScanline(int mdY, uint8_t* rgbaOut, int outW, int outH) const {
                 entry = cachedEntryA;
                 fineX = wx & 7;
                 fineY = soleilWorldY & 7;
+            } else if (widenCanopyA) {
+                const int virtX = dstX + canopyScrollX;
+                int worldX = -1;
+                if (virtX >= 0 && virtX < 256) {
+                    worldX = virtX;
+                } else if (virtX >= 256 + canopyExtraW && virtX < 512 + canopyExtraW) {
+                    worldX = virtX - canopyExtraW;
+                }
+                if (worldX < 0) {
+                    continue;
+                }
+                const int worldY = static_cast<int>(static_cast<uint32_t>(mdY + fixedVScrollA) & planeHMask);
+                const uint16_t entryAddr = static_cast<uint16_t>(
+                    planeABase + ((worldY >> 3) * planeWTiles + (worldX >> 3)) * 2);
+                const uint32_t key = 0x50000000U | static_cast<uint32_t>(entryAddr);
+                if (key != cachedKeyA) {
+                    cachedKeyA = key;
+                    cachedEntryA = readVramWord(entryAddr);
+                }
+                entry = cachedEntryA;
+                fineX = worldX & 7;
+                fineY = worldY & 7;
             } else {
                 const int vScrollA = vScrollPer2Cell
                                          ? static_cast<int>(vsram_[(std::clamp(mdX >> 4, 0, maxColPair) * 2) % 40] & 0x03FFU)
