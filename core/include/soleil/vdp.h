@@ -128,11 +128,14 @@ private:
         bool planeBDisabled{false};
         bool planeAStaticWrap{false};
         bool planeBStaticWrap{false};
+        bool extendRightBay16{false};
+        bool openLeftPlaneB{false};
+        bool openRightPlaneB{false};
         int viewMinX{0};
         int viewMaxX{0};
         int viewMinY{0};
         int viewMaxY{0};
-        bool oobUseSolid{false};
+        bool oobUseDarkColor{false};
         uint8_t oobColorIdx{0};
         bool oobHighPrio{false};
         ThorPlaneState planeA{};
@@ -146,6 +149,7 @@ private:
     void writeCramColor(uint8_t index, uint16_t mdColor9Bit);
     uint16_t readWramWord(uint16_t addr) const;
     uint32_t readWramLong(uint16_t addr) const;
+    bool isVramTileBlank(uint16_t entry) const;
     void snapshotThorPlaneWram(const ThorPlaneState& plane);
     uint16_t sampleThorPlaneTile(const ThorPlaneState& plane,
                                  int worldX,
