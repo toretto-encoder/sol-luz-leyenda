@@ -1,6 +1,6 @@
 # Estado del Proyecto — Sol, Luz y Leyenda (Trilogía RPG Mega Drive para Android)
 
-> Última actualización: **Fase 5G — Remate final `8:7` y `1:1` de *Soleil* listo para probar en Android** (APK `sol-luz-leyenda-fase5g-debug.apk`) — Verificados los techos y estatuas de jefes de Fase 5F; ahora corregido el cielo de la Torre de Babel / Jefe Cuerda Roxie (`0x24`/`0x47`, `MapB 0x59` con `ty=15` cielo + `ty=14` hierba), ladrillos de piedra en tono oscuro (50%) arriba y abajo en la Cárcel (`0x2C`/`0x88`) en lugar de negro plano, y continuación vertical de la columna central en la sala `0x38` y las otras 17 cabañas/árboles que comparten ese fondo (`MapA 0x42` y `0x58`). Siguiente paso: verificar Fase 5G y dar *Soleil* por cerrado al 100% en las 4 proporciones para empezar **Fase 6 (*The Story of Thor*)**.
+> Última actualización: **Fase 5G VERIFICADA — *Soleil* CERRADO al 100 % en las 4 proporciones (`4:3`, `16:9`, `8:7` y `1:1`)** (commit `f31ad02`, APK `sol-luz-leyenda-fase5g-debug.apk`). Siguiente paso: comenzar **Fase 6A (*The Story of Thor*)** — análisis interno de `rom_local/Story of Thor.bin`, herramientas temporales de depuración (Modo Dios, número de zona en vivo, salto de zonas `L2`/`R2`) y perfil de pantalla extendida (`16:9`, `8:7` y `1:1`) dejando *Soleil* totalmente intacto.
 
 ## 1. ROMs locales analizadas (NUNCA suben a GitHub — bloqueadas en `.gitignore`)
 - **`rom_local/Soleil (Spain).md`**: `2 MB` (`GM MK-01182-00`, oct 1994), binario directo, Región `'E'` (PAL → motor a 60 Hz), 3 botones (`'J'`), SRAM `8 KB` (`0x200001–0x203FFF`), checksum `0x9878`.
@@ -127,25 +127,29 @@
      - Eliminado el espejado de `RepeatBorder32Px` (refinado en Fase 5G con ladrillos oscuros en lugar de negro plano).
   3. **Jefes Manos (`0x7B`) y Nota Musical (`0x7C`) con estatuas completas arriba (`vdp.cpp`) (OK).**
   4. **Jefes Oruga/Ojo (`0x7A`), Manzanas/Corazones (`0x7D`) y Araña (`0x7E`) sin corte superior + Pulpo (`0x39`) (`vdp.cpp`) (OK).**
-- **Fase 5G (lista para probar en Android — remate final `8:7` y `1:1` de *Soleil*):**
+- **Fase 5G (commit `f31ad02`, probada y verificada en Android — *Soleil* CERRADO al 100 % en `4:3`, `16:9`, `8:7` y `1:1`):**
   1. **Cielo azul continuo en la Torre de Babel / Jefe Cuerda Roxie (`0x24` / `0x47`, `MapB 0x59`) (`vdp.h`, `vdp.cpp`):**
-     - `MapB 0x59` coloca 16 px de cielo azul (`0x0D7`) en `ty=15` y hierba verde (`0x107`) en `ty=14`. Añadida firma `(topMeta=0x0D7, row14Meta=0x107, botMeta=0x0D7)` con `planeBSkyShiftY = 16` y `planeBBottomRowY = 224`, continuando el cielo azul arriba y la hierba abajo sin costuras en `8:7` y `1:1`.
+     - `MapB 0x59` coloca 16 px de cielo azul (`0x0D7`) en `ty=15` y hierba verde (`0x107`) en `ty=14`. Añadida firma `(topMeta=0x0D7, row14Meta=0x107, botMeta=0x0D7)` con `planeBSkyShiftY = 16` y `planeBBottomRowY = 224`, continuando el cielo azul arriba y la hierba abajo sin costuras en `8:7` y `1:1` (OK).
   2. **Ladrillos de piedra oscuros en la Cárcel (`0x2C` y `0x88`) (`vdp.h`, `vdp.cpp`):**
-     - Nuevo modo `SoleilOobMode::JailDarkBricks`: rellena arriba y abajo con los propios ladrillos de piedra de la cárcel (`metatile 0x005`) usando nivel de sombra `0` (50% de brillo) para un acabado oscuro elegante en lugar de negro plano.
+     - Nuevo modo `SoleilOobMode::JailDarkBricks`: rellena arriba y abajo con los propios ladrillos de piedra de la cárcel (`metatile 0x005`) usando nivel de sombra `0` (50 % de brillo, respetando HUD al 100 %) para un acabado oscuro elegante en lugar de negro plano (OK).
   3. **Columna central continua en la sala `0x38` y las 17 salas con el mismo fondo (`MapA 0x42` y `0x58`) (`vdp.h`, `vdp.cpp`):**
-     - Nuevo modo `SoleilOobMode::CabinColumn`: en `ty < 0` (`8:7` y `1:1`), clona verticalmente los metatiles `0x003` (col 9) y `0x004` (col 10) de la columna central de madera y conserva el fondo uniforme (`0x000`) en el resto, cubriendo automáticamente las 18 salas (`0x35..0x38`, `0x4A..0x4D`, `0x4F`, `0x5B`, `0x5E..0x61`, `0x6F..0x72`).
+     - Nuevo modo `SoleilOobMode::CabinColumn`: en `ty < 0` (`8:7` y `1:1`), clona verticalmente los metatiles `0x003` (col 9) y `0x004` (col 10) de la columna central de madera y conserva el fondo uniforme (`0x000`) en el resto, cubriendo automáticamente las 18 salas (`0x35..0x38`, `0x4A..0x4D`, `0x4F`, `0x5B`, `0x5E..0x61`, `0x6F..0x72`) (OK).
   4. **APK etiquetada con Fase 5G (`build.gradle.kts`, `android-apk.yml`, `NativeEngine.kt`, `MainActivity.kt`):**
      - Artefacto `sol-luz-leyenda-fase5g-debug.apk` (`versionCode = 26`, `versionName = "0.6.6-fase5g"`).
 
 ## 3. Resumen del estado actual y hoja de ruta
 - **Launcher y juegos:** Pantalla **«Sol, Luz y Leyenda»** con *Soleil*, *The Story of Thor* y *Light Crusader* funcionando a 60 Hz, ROM y guardado SRAM independientes por juego (`soleil_save.srm`, `thor_save.srm`, `lightcrusader_save.srm`).
-- **Soleil:** `4:3`, `16:9`, `8:7` y `1:1` reales sin deformación, dosel lateral de árboles en `16:9` ajustado al límite de `4:3`, sin ralentizaciones (Turbo 68K), sin popping de sprites y con Modo Depuración (Modo Dios + Desbloquear todo + salto a cualquiera de las 140 salas `0x00..0x8B`).
-- **Controles y rendimiento:** Hilo dedicado acoplado a VSync de 60 Hz, audio FM + PSG a 44.100 Hz estéreo, soporte físico y táctil de 3 y 6 botones (verificado en Retroid Pocket Classic, RG Rotate y DUO), remapeador `A/B/C` + `X/Y/Z/Mode`.
+- **Soleil (COMPLETADO AL 100 %):** `4:3`, `16:9`, `8:7` y `1:1` reales sin deformación ni cortes, dosel lateral de árboles en `16:9` ajustado al límite de `4:3`, sin ralentizaciones (Turbo 68K), sin popping de sprites y con Modo Depuración (Modo Dios + Desbloquear todo + salto a cualquiera de las 140 salas `0x00..0x8B` y `L2`/`R2`). **Regla:** no tocar ni regresar nada de *Soleil* en las fases siguientes.
+- **Controles y rendimiento:** Hilo dedicado acoplado a VSync de 60 Hz, audio FM + PSG a 44.100 Hz estéreo, soporte físico y táctil de 3 y 6 botones (verificado en Retroid Pocket Classic `8:7`, Anbernic RG Rotate `1:1` y Retroid Pocket DUO `16:9`), remapeador `A/B/C` + `X/Y/Z/Mode`.
 - **Próximos pasos acordados:**
-  1. **Repaso `8:7` y `1:1` de *Soleil* (Fase 5F si hiciera falta):** *Soleil* `16:9` ya está cerrado al 100%; el usuario está probando `8:7` y `1:1` en sus consolas.
-  2. **Fase 6:** Perfil extendido de ***The Story of Thor*** (`16:9`, `8:7`, `1:1`, HUD, menús, límites de cámara y Modo Debug).
-  3. **Fase 7:** Perfil extendido de ***Light Crusader*** (`16:9`, `8:7`, `1:1` para su motor isométrico, HUD, menús y Modo Debug).
-  4. **Fase 8 — Edición Definitiva («La Trinidad Dorada»):** Retirar `DEBUG_TOOLS_ENABLED` (incluyendo atajos L2/R2), diseño visual final del launcher y menús, sistema propio de logros offline, filtros visuales (CRT/Scanlines/LCD), soporte de BSO remasterizada local, trucos opcionales y Save States.
+  1. **Fase 6 — *The Story of Thor* (`rom_local/Story of Thor.bin`, 3 MB, 6 botones `'J6'`, SRAM `$A130F1`):**
+     - Análisis interno de mapas/scroll/capas/WRAM/VRAM, HUD, menús/título/diálogos y recorte de sprites.
+     - Herramientas temporales de depuración (Modo Dios, número de zona en vivo en `MemoryBus::getCurrentRoomId()`, salto de zonas `L2`/`R2` y selector en `Debug`).
+     - Renderizado extendido real y limpio en `16:9`, `8:7` y `1:1` sin deformación ni popping.
+  2. **Fase 7 — *Light Crusader* (`rom_local/Light Crusader (Europe) (En,Fr,De,Es).md`, 2 MB):**
+     - Perfil extendido (`16:9`, `8:7`, `1:1`) para su motor isométrico, HUD, menús y Modo Debug.
+  3. **Fase 8 — Edición Definitiva («La Trinidad Dorada»):**
+     - Retirar `DEBUG_TOOLS_ENABLED` (incluyendo botón `Debug` y atajos `L2`/`R2`), diseño visual final del launcher y menús, sistema propio de logros offline, filtros visuales (CRT/Scanlines/LCD), soporte de BSO remasterizada local, trucos opcionales y Save States.
 
 ## 4. Notas técnicas
 - En este PC Windows no hay Java/C++/CMake locales; toda la compilación de APK ocurre en **GitHub Actions** (`ubuntu-latest`).
