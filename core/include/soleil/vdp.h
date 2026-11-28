@@ -57,9 +57,15 @@ private:
         bool targetPlaneB{false};
         bool isWorldMap{false};
         bool planeBDisabled{false};
+        bool extendPlaneBOnly{false};
         bool widenForegroundCanopy{false};
+        uint8_t widenWindOverlayMode{0};
         int mapWidthPx{0};
         int mapHeightPx{0};
+        int viewMinX{0};
+        int viewMaxX{0};
+        int viewMinY{0};
+        int viewMaxY{0};
         int rowStrideBytes{0};
         uint16_t metatileMask{0x03FFU};
         int baseCamX{0};
@@ -111,6 +117,11 @@ private:
                                int mapHeightPx,
                                int rowStrideBytes,
                                uint16_t metatileMask,
+                               int viewMinX,
+                               int viewMaxX,
+                               int viewMinY,
+                               int viewMaxY,
+                               bool planeBDisabled,
                                uint8_t& outColorIdx,
                                bool& outHighPrio,
                                bool& outUseBlack) const;

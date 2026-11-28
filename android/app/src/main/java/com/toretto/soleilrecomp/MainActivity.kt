@@ -185,7 +185,7 @@ class MainActivity : Activity() {
         }
 
         titleView = TextView(this).apply {
-            text = "Soleil 5B"
+            text = "Soleil 5C"
             maxLines = 1
             ellipsize = TextUtils.TruncateAt.END
             setTextColor(Color.parseColor("#F8FAFC"))
@@ -354,7 +354,7 @@ class MainActivity : Activity() {
         }
 
         val appSubtitle = TextView(this).apply {
-            text = "Fase 5B · Trilogía RPG Mega Drive (60 Hz)"
+            text = "Fase 5C · Trilogía RPG Mega Drive (60 Hz)"
             gravity = Gravity.CENTER
             setTextColor(Color.parseColor("#94A3B8"))
             setTextSize(TypedValue.COMPLEX_UNIT_SP, 12f)
@@ -1542,23 +1542,24 @@ class MainActivity : Activity() {
         private const val SLOT_MENU = 8
 
         private val SOLEIL_CURATED_ROOMS = listOf(
-            SoleilWarpTarget(0x02, "Casa de Corona (inicio)"),
+            SoleilWarpTarget(0x06, "Casa de Corona (inicio)"),
             SoleilWarpTarget(0x01, "Pueblo Soleil"),
             SoleilWarpTarget(0x04, "Campo de entrenamiento Rafresa"),
             SoleilWarpTarget(0x15, "Bosque / Valle Dalia (dosel 16:9)"),
-            SoleilWarpTarget(0x16, "Bosque interior (dosel 16:9)"),
-            SoleilWarpTarget(0x17, "Bosque oeste (dosel 16:9)"),
-            SoleilWarpTarget(0x21, "Bosque sur (dosel 16:9)"),
-            SoleilWarpTarget(0x14, "Zona exterior con paralaje"),
-            SoleilWarpTarget(0x1C, "Zona con efecto especial de plano"),
+            SoleilWarpTarget(0x1C, "Playa Anémona (viento 16:9)"),
+            SoleilWarpTarget(0x35, "Interior cabaña madera"),
+            SoleilWarpTarget(0x4E, "Zona suelo morado (corredor)"),
+            SoleilWarpTarget(0x57, "Playa tormenta / viento"),
+            SoleilWarpTarget(0x58, "Interior casa piedra"),
+            SoleilWarpTarget(0x78, "Jefe Baron (arena inclinable)"),
+            SoleilWarpTarget(0x7B, "Jefe Manos Azules"),
+            SoleilWarpTarget(0x7D, "Jefe Laberinto Manzanas"),
+            SoleilWarpTarget(0x7E, "Jefe Araña"),
+            SoleilWarpTarget(0x7F, "Jefe Final (plataformas)"),
+            SoleilWarpTarget(0x81, "Jefe Corazón (llamas)"),
             SoleilWarpTarget(0x27, "Zona de agua / playa"),
-            SoleilWarpTarget(0x2D, "Zona con fondo paralaje"),
-            SoleilWarpTarget(0x2F, "Zona panorámica"),
             SoleilWarpTarget(0x39, "Templo / mazmorra"),
-            SoleilWarpTarget(0x41, "Castillo / torre"),
-            SoleilWarpTarget(0x43, "Zona avanzada con paralaje"),
-            SoleilWarpTarget(0x52, "Zona con niebla / nubes"),
-            SoleilWarpTarget(0x78, "Zona final / especial")
+            SoleilWarpTarget(0x41, "Castillo / torre")
         )
     }
 }

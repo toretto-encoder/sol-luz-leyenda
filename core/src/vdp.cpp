@@ -309,6 +309,11 @@ void Vdp::computeSoleilOobColor(int mapWidthPx,
                                 int mapHeightPx,
                                 int rowStrideBytes,
                                 uint16_t metatileMask,
+                                int viewMinX,
+                                int viewMaxX,
+                                int viewMinY,
+                                int viewMaxY,
+                                bool planeBDisabled,
                                 uint8_t& outColorIdx,
                                 bool& outHighPrio,
                                 bool& outUseBlack) const {
@@ -316,13 +321,16 @@ void Vdp::computeSoleilOobColor(int mapWidthPx,
     outHighPrio = false;
     outUseBlack = true;
 
-    // Inspeccionar el tile exterior (0,0) del mapa en WRAM:
-    // - En interiores como la casa inicial, el borde exterior es un tile 8x8 de color liso
-    //   uniforme (verde oscuro o negro). Si los 64 pixeles comparten un unico color, lo extendemos
-    //   sin costuras fuera de limites.
-    // - En mapas exteriores con vegetacion/rocas texturizadas en (0,0), si alguna sala es mas
-    //   pequena que el area extendida, rellenamos con negro limpio en lugar del verde lima regs_[7].
-    const uint16_t entry = sampleSoleilMapTile(0, 0, mapWidthPx, mapHeightPx, rowStrideBytes, metatileMask);
+    const int minX = std::clamp(viewMinX, 0, std::max(0, mapWidthPx - 1));
+    const int minY = std::clamp(viewMinY, 0, std::max(0, mapHeightPx - 1));
+    const int maxX = std::clamp(viewMaxX - 1, minX, std::max(0, mapWidthPx - 1));
+    const int maxY = std::clamp(viewMaxY - 1, minY, std::max(0, mapHeightPx - 1));
+
+    // 1) Inspeccionar el tile exterior (minX, minY) del area activa en WRAM:
+    // - En interiores (casas, cabanas, arboles), el borde exterior es un tile 8x8 de color liso
+    //   uniforme (gris oscuro, verde azulado o negro). Si los 64 pixeles comparten un unico color,
+    //   lo extendemos sin costuras fuera de limites.
+    const uint16_t entry = sampleSoleilMapTile(minX, minY, mapWidthPx, mapHeightPx, rowStrideBytes, metatileMask);
     const uint8_t pal = static_cast<uint8_t>((entry >> 13) & 0x03U);
     const uint16_t tileIdx = entry & 0x07FFU;
 
@@ -344,6 +352,37 @@ void Vdp::computeSoleilOobColor(int mapWidthPx,
         if (c0 != 0U) {
             outColorIdx = static_cast<uint8_t>((pal << 4) | c0);
             outHighPrio = (entry & 0x8000U) != 0U;
+        }
+        return;
+    }
+
+    // 2) En salas con marco decorativo sobre fondo liso regs_[7] sin Plane B (ej. Jefe Corazon
+    //    Sala 0x81 / Map 0x6A, donde el borde exterior del marco de llamas es transparente hacia
+    //    el fondo morado-azulado regs_[7]), si los 6 puntos de borde exterior son transparentes
+    //    (colorIdx == 0), extendemos regs_[7] simetricamente a ambos lados sin franja negra.
+    if (planeBDisabled) {
+        auto sampleEdgeColorIdx = [&](int wx, int wy) -> uint8_t {
+            const uint16_t e = sampleSoleilMapTile(wx, wy, mapWidthPx, mapHeightPx, rowStrideBytes, metatileMask);
+            const bool vFlip = (e & 0x1000U) != 0U;
+            const bool hFlip = (e & 0x0800U) != 0U;
+            const uint16_t tIdx = e & 0x07FFU;
+            const int px = hFlip ? (7 - (wx & 7)) : (wx & 7);
+            const int py = vFlip ? (7 - (wy & 7)) : (wy & 7);
+            const uint8_t packed = vram_[static_cast<uint16_t>(tIdx * 32U + py * 4U + (px >> 1))];
+            return (px & 1) == 0 ? static_cast<uint8_t>(packed >> 4)
+                                 : static_cast<uint8_t>(packed & 0x0FU);
+        };
+
+        const int midY = (minY + maxY) / 2;
+        if (sampleEdgeColorIdx(minX, minY) == 0U &&
+            sampleEdgeColorIdx(maxX, minY) == 0U &&
+            sampleEdgeColorIdx(minX, midY) == 0U &&
+            sampleEdgeColorIdx(maxX, midY) == 0U &&
+            sampleEdgeColorIdx(minX, maxY) == 0U &&
+            sampleEdgeColorIdx(maxX, maxY) == 0U) {
+            outUseBlack = false;
+            outColorIdx = regs_[7] & 0x3FU;
+            outHighPrio = false;
         }
     }
 }
@@ -449,6 +488,7 @@ bool Vdp::tryActivateSoleilMap(int mapWidthPx,
     mapCtx_.active = true;
     mapCtx_.targetPlaneB = targetPlaneB;
     mapCtx_.isWorldMap = isWorldMap;
+    mapCtx_.extendPlaneBOnly = false;
     // Flag oficial de Soleil ($FFA524 = 1 en 0x005E56 cuando la sala no tiene mapa Plane B,
     // como la casa inicial e interiores): evita restos de Plane B y su envoltorio vertical en 1:1.
     mapCtx_.planeBDisabled = (!isWorldMap && !targetPlaneB &&
@@ -461,28 +501,76 @@ bool Vdp::tryActivateSoleilMap(int mapWidthPx,
     // y envuelve los arboles dentro del area jugable; ensanchamos el hueco transparente central
     // en (renderW - activeW) y remapeamos el scroll al rango 4:3 para conservar el limite exacto.
     mapCtx_.widenForegroundCanopy = false;
+    mapCtx_.widenWindOverlayMode = 0;
     mapCtx_.fgParallaxDiv = 1;
     mapCtx_.fgCamMinX = 0;
     mapCtx_.fgCamMaxX = 0;
     if (!isWorldMap && targetPlaneB &&
         rom_ != nullptr && rom_->isLoaded() && rom_->header().isSoleil &&
-        readWramWord(0xA524U) == 0U &&
-        readWramWord(0xA54AU) == 2U &&
-        readWramWord(0xA56CU) == 0U &&
-        (regs_[11] & 0x07U) == 0U) {
-        const int div = static_cast<int>(readWramWord(0xA558U));
-        const int mapMaxX = mapWidthPx - 320;
-        const int rawMinX = static_cast<int>(static_cast<int16_t>(readWramWord(0xA4FAU)));
-        const int rawMaxX = static_cast<int>(static_cast<int16_t>(readWramWord(0xA4FCU)));
-        if (div >= 2 && div <= 32 && mapMaxX > 0 && rawMaxX >= rawMinX) {
-            mapCtx_.widenForegroundCanopy = true;
-            mapCtx_.fgParallaxDiv = div;
-            mapCtx_.fgCamMinX = std::clamp(rawMinX, 0, mapMaxX);
-            mapCtx_.fgCamMaxX = std::clamp(rawMaxX, mapCtx_.fgCamMinX, mapMaxX);
+        readWramWord(0xA524U) == 0U) {
+        const uint16_t specialScroll = readWramWord(0xA56CU);
+        if (specialScroll == 4U) {
+            // Sala 0x1C (Playa con viento, MapB 0x29): [0..319] transparente, [320..511] bruma/viento.
+            mapCtx_.widenWindOverlayMode = 1U;
+        } else if (specialScroll == 6U) {
+            // Sala 0x57 (Tormenta/viento, MapB 0x6B): [144..207] bruma/viento, resto transparente.
+            mapCtx_.widenWindOverlayMode = 2U;
+        } else if (specialScroll == 0U &&
+                   readWramWord(0xA54AU) == 2U &&
+                   (regs_[11] & 0x07U) == 0U) {
+            const int div = static_cast<int>(readWramWord(0xA558U));
+            const int mapMaxX = mapWidthPx - 320;
+            const int rawMinX = static_cast<int>(static_cast<int16_t>(readWramWord(0xA4FAU)));
+            const int rawMaxX = static_cast<int>(static_cast<int16_t>(readWramWord(0xA4FCU)));
+            if (div >= 2 && div <= 32 && mapMaxX > 0 && rawMaxX >= rawMinX) {
+                mapCtx_.widenForegroundCanopy = true;
+                mapCtx_.fgParallaxDiv = div;
+                mapCtx_.fgCamMinX = std::clamp(rawMinX, 0, mapMaxX);
+                mapCtx_.fgCamMaxX = std::clamp(rawMaxX, mapCtx_.fgCamMinX, mapMaxX);
+            }
         }
     }
     mapCtx_.mapWidthPx = mapWidthPx;
     mapCtx_.mapHeightPx = mapHeightPx;
+    mapCtx_.viewMinX = 0;
+    mapCtx_.viewMaxX = mapWidthPx;
+    mapCtx_.viewMinY = 0;
+    mapCtx_.viewMaxY = mapHeightPx;
+    if (!isWorldMap && rom_ != nullptr && rom_->isLoaded() && rom_->header().isSoleil) {
+        // 1) Salas de pantalla unica fija 320x224 ($FFA4DE != 0: casas, cabanas, arboles y arenas
+        //    de jefe, mas las 3 salas 2x1 de 320px 0x02/0x03/0x05):
+        //    Aunque el buffer WRAM mide 512x256 (2x1 chunks), el contenido util acaba en 320x224
+        //    y las columnas 20..31 contienen tiles sobrantes (troncos, muros, cian, hierba).
+        // 2) Sub-salas estrechas dentro de mapas grandes (ej. Sala 0x4E con $A4FA=0..$A4FC=0):
+        //    Acotar la vista al rango real [$A4FA..$A4FC+320) evita franja negra asimetrica a un
+        //    lado y fugas hacia la habitacion contigua en el lado opuesto.
+        const uint16_t roomId = readWramWord(0xFE76U);
+        const bool fixedSingleScreen = (readWramWord(0xA4DEU) != 0U) ||
+                                       (roomId == 0x0002U) || (roomId == 0x0003U) || (roomId == 0x0005U);
+        if (fixedSingleScreen) {
+            mapCtx_.viewMinX = 0;
+            mapCtx_.viewMaxX = std::min(mapWidthPx, 320);
+            mapCtx_.viewMinY = 0;
+            mapCtx_.viewMaxY = std::min(mapHeightPx, 224);
+        } else {
+            const int mapMaxX = mapWidthPx - 320;
+            const int mapMaxY = mapHeightPx - 224;
+            const int rawMinX = static_cast<int>(static_cast<int16_t>(readWramWord(0xA4FAU)));
+            const int rawMaxX = static_cast<int>(static_cast<int16_t>(readWramWord(0xA4FCU)));
+            const int rawMinY = static_cast<int>(static_cast<int16_t>(readWramWord(0xA4FEU)));
+            const int rawMaxY = static_cast<int>(static_cast<int16_t>(readWramWord(0xA500U)));
+            if (mapMaxX >= 0 && rawMinX >= 0 && rawMaxX >= rawMinX && rawMaxX <= mapMaxX &&
+                bestCamX >= rawMinX - 16 && bestCamX <= rawMaxX + 16) {
+                mapCtx_.viewMinX = rawMinX;
+                mapCtx_.viewMaxX = rawMaxX + 320;
+            }
+            if (mapMaxY >= 0 && rawMinY >= 0 && rawMaxY >= rawMinY && rawMaxY <= mapMaxY &&
+                bestCamY >= rawMinY - 16 && bestCamY <= rawMaxY + 16) {
+                mapCtx_.viewMinY = rawMinY;
+                mapCtx_.viewMaxY = rawMaxY + 224;
+            }
+        }
+    }
     mapCtx_.rowStrideBytes = rowStrideBytes;
     mapCtx_.metatileMask = metatileMask;
     mapCtx_.baseCamX = bestCamX;
@@ -490,6 +578,8 @@ bool Vdp::tryActivateSoleilMap(int mapWidthPx,
     mapCtx_.baseHScroll = actualH;
     mapCtx_.baseVScroll = actualV;
     computeSoleilOobColor(mapWidthPx, mapHeightPx, rowStrideBytes, metatileMask,
+                          mapCtx_.viewMinX, mapCtx_.viewMaxX, mapCtx_.viewMinY, mapCtx_.viewMaxY,
+                          mapCtx_.planeBDisabled,
                           mapCtx_.oobColorIdx, mapCtx_.oobHighPrio, mapCtx_.oobUseBlack);
     return true;
 }
@@ -921,13 +1011,29 @@ void Vdp::prepareFrameMapContext() {
         return;
     }
 
+    const int planeWTiles = ((regs_[16] & 0x03U) == 0x03U) ? 128 : (((regs_[16] & 0x03U) == 0x01U) ? 64 : 32);
+    const int planeHTiles = (((regs_[16] >> 4) & 0x03U) == 0x03U) ? 128 : ((((regs_[16] >> 4) & 0x03U) == 0x01U) ? 64 : 32);
     if ((regs_[11] & 0x04U) != 0U) {
+        // Arena del jefe Baron (Sala 0x78, A56C=7, R11=0x04):
+        // Plane A inclina la isla de arena con VScroll por columna de 2 celdas dentro de 320x224,
+        // mientras Plane B dibuja un oceano infinito continuo (MapB 0x61) con VScroll uniforme.
+        // Extendemos Plane B a todo 16:9 / 8:7 / 1:1 eliminando franjas negras y parpadeo celeste.
+        if (planeWTiles == 64 && planeHTiles == 32 &&
+            readWramWord(0xA56CU) == 7U &&
+            readWramWord(0xA524U) == 0U &&
+            readWramWord(0xA4DCU) == 0U) {
+            mapCtx_.active = true;
+            mapCtx_.extendPlaneBOnly = true;
+            mapCtx_.viewMinX = 0;
+            mapCtx_.viewMaxX = 320;
+            mapCtx_.viewMinY = 0;
+            mapCtx_.viewMaxY = 224;
+            return;
+        }
         detectUniformBorderColor();
         return; // Solo en scroll vertical de pantalla completa
     }
 
-    const int planeWTiles = ((regs_[16] & 0x03U) == 0x03U) ? 128 : (((regs_[16] & 0x03U) == 0x01U) ? 64 : 32);
-    const int planeHTiles = (((regs_[16] >> 4) & 0x03U) == 0x03U) ? 128 : ((((regs_[16] >> 4) & 0x03U) == 0x01U) ? 64 : 32);
     if (planeWTiles != 64 || planeHTiles != 32) {
         detectUniformBorderColor();
         return;
@@ -1408,12 +1514,13 @@ void Vdp::renderScanline(int mdY, uint8_t* rgbaOut, int outW, int outH) const {
 
     // Extension directa desde el mapa completo de Soleil en WRAM ($FF2C04 + $FF0000)
     // para las zonas fuera del area 320x224 original y costuras de streaming de VRAM.
-    const bool fixTopScrollSeam = useSoleilExt && (outH > 224) && (mdY >= 0 && mdY < 8);
-    const bool checkTopScrollSeam = useSoleilExt && (outH > 224) && (mdY >= 8 && mdY < 16);
-    const bool checkHorizScrollSeam = useSoleilExt && (renderW > activeW);
+    const bool useWramMapExt = useSoleilExt && !mapCtx_.extendPlaneBOnly;
+    const bool fixTopScrollSeam = useWramMapExt && (outH > 224) && (mdY >= 0 && mdY < 8);
+    const bool checkTopScrollSeam = useWramMapExt && (outH > 224) && (mdY >= 8 && mdY < 16);
+    const bool checkHorizScrollSeam = useWramMapExt && (renderW > activeW);
     int soleilOriginX = 0;
     int soleilWorldY = 0;
-    if (useSoleilExt) {
+    if (useWramMapExt) {
         const int activeHScroll = mapCtx_.targetPlaneB ? hScrollB : hScrollA;
         const int activeVScroll = mapCtx_.targetPlaneB
                                       ? static_cast<int>(vsram_[1] & 0x03FFU)
@@ -1433,18 +1540,18 @@ void Vdp::renderScanline(int mdY, uint8_t* rgbaOut, int outW, int outH) const {
     }
 
     auto isOutsideSoleilMap = [&](int mdX) -> bool {
-        if (!useSoleilExt) {
+        if (!useWramMapExt) {
             return false;
         }
         const int wx = soleilOriginX + mdX;
-        return (wx < 0 || wx >= mapCtx_.mapWidthPx ||
-                soleilWorldY < 0 || soleilWorldY >= mapCtx_.mapHeightPx);
+        return (wx < mapCtx_.viewMinX || wx >= mapCtx_.viewMaxX ||
+                soleilWorldY < mapCtx_.viewMinY || soleilWorldY >= mapCtx_.viewMaxY);
     };
 
-    // En zonas extendidas fuera de los limites reales del mapa ([0, mapWidthPx) x [0, mapHeightPx)),
-    // rellenar directamente con el color solido de borde/fondo real (ej. verde liso en la casa inicial)
-    // sin repetir el metatile del borde ni envolver planos de VRAM.
-    if (useSoleilExt) {
+    // En zonas extendidas fuera de los limites reales de la sala activa ([viewMinX, viewMaxX) x
+    // [viewMinY, viewMaxY)), rellenar directamente con el color solido de borde/fondo real
+    // sin repetir tiles sobrantes ni envolver planos de VRAM.
+    if (useWramMapExt) {
         for (int dstX = 0; dstX < renderW; ++dstX) {
             const int mdX = dstX - offsetX;
             const bool inActiveArea = (mdX >= 0 && mdX < activeW) && inActiveY;
@@ -1559,7 +1666,7 @@ void Vdp::renderScanline(int mdY, uint8_t* rgbaOut, int outW, int outH) const {
                 fineX = mdX & 7;
                 fineY = mdY & 7;
             } else {
-                const int vScrollB = vScrollPer2Cell
+                const int vScrollB = (vScrollPer2Cell && !mapCtx_.extendPlaneBOnly)
                                          ? static_cast<int>(vsram_[(std::clamp(mdX >> 4, 0, maxColPair) * 2 + 1) % 40] & 0x03FFU)
                                          : fixedVScrollB;
                 const int worldX = static_cast<int>(static_cast<uint32_t>(mdX - hScrollB) & planeWMask);
@@ -1618,8 +1725,10 @@ void Vdp::renderScanline(int mdY, uint8_t* rgbaOut, int outW, int outH) const {
         // Solo en 16:9 (renderW > activeW): ensanchar el hueco central transparente de los
         // arboles laterales en primer plano (Map 1F, 512px) para que mantengan exactamente el
         // mismo limite sobre el area jugable que en 4:3, sin tocar 4:3, 8:7 ni 1:1.
-        const bool widenCanopyA = useSoleilExt && mapCtx_.widenForegroundCanopy &&
+        const bool widenCanopyA = useWramMapExt && mapCtx_.widenForegroundCanopy &&
                                   (renderW > activeW) && (planeWPx == 512);
+        const bool widenWindA = useWramMapExt && (mapCtx_.widenWindOverlayMode != 0U) &&
+                                (renderW > activeW) && (planeWPx == 512);
         int canopyExtraW = 0;
         int canopyScrollX = 0;
         if (widenCanopyA) {
@@ -1645,7 +1754,7 @@ void Vdp::renderScanline(int mdY, uint8_t* rgbaOut, int outW, int outH) const {
             }
 
             const bool inActiveArea = inActiveX && inActiveY;
-            if (!inActiveArea && isOutsideSoleilMap(mdX)) {
+            if (!inActiveArea && (mapCtx_.extendPlaneBOnly || isOutsideSoleilMap(mdX))) {
                 continue;
             }
 
@@ -1667,7 +1776,7 @@ void Vdp::renderScanline(int mdY, uint8_t* rgbaOut, int outW, int outH) const {
                 entry = cachedEntryA;
                 fineX = mdX & 7;
                 fineY = mdY & 7;
-            } else if (useSoleilExt && !mapCtx_.targetPlaneB && (!inActiveArea || fixTopScrollSeam)) {
+            } else if (useWramMapExt && !mapCtx_.targetPlaneB && (!inActiveArea || fixTopScrollSeam)) {
                 const int wx = soleilOriginX + mdX;
                 const uint32_t key = 0x20000000U | (static_cast<uint32_t>(wx >> 3) & 0x0FFFFFFFU);
                 if (key != cachedKeyA) {
@@ -1694,6 +1803,49 @@ void Vdp::renderScanline(int mdY, uint8_t* rgbaOut, int outW, int outH) const {
                 const uint16_t entryAddr = static_cast<uint16_t>(
                     planeABase + ((worldY >> 3) * planeWTiles + (worldX >> 3)) * 2);
                 const uint32_t key = 0x50000000U | static_cast<uint32_t>(entryAddr);
+                if (key != cachedKeyA) {
+                    cachedKeyA = key;
+                    cachedEntryA = readVramWord(entryAddr);
+                }
+                entry = cachedEntryA;
+                fineX = worldX & 7;
+                fineY = worldY & 7;
+            } else if (widenWindA) {
+                const int extraW = renderW - activeW;
+                const int period = 512 + extraW;
+                int worldX = -1;
+                if (mapCtx_.widenWindOverlayMode == 1U) {
+                    // Sala 0x1C (Playa con viento, A56C=4, MapB 0x29):
+                    // Ensancha el hueco transparente [0..319] a [0..319+extraW] para que la bruma
+                    // estacionada no asome por los laterales en 16:9 y el viento barra sin saltos.
+                    const int scaledScroll = ((hScrollA & 511) * period) / 512;
+                    int virtX = (dstX - scaledScroll) % period;
+                    if (virtX < 0) {
+                        virtX += period;
+                    }
+                    if (virtX >= 320 + extraW) {
+                        worldX = virtX - extraW;
+                    }
+                } else if (mapCtx_.widenWindOverlayMode == 2U) {
+                    // Sala 0x57 (Tormenta/viento, A56C=6, MapB 0x6B):
+                    // [144..207] bruma/viento (64px) y resto (448px) transparente en reposo hScrollA=256.
+                    const int rotScroll = (hScrollA + 208) & 511;
+                    const int scaledScroll = (rotScroll * period) / 512;
+                    int virtX = (dstX - scaledScroll) % period;
+                    if (virtX < 0) {
+                        virtX += period;
+                    }
+                    if (virtX >= 448 + extraW) {
+                        worldX = (virtX - extraW - 448 + 144) & 511;
+                    }
+                }
+                if (worldX < 0) {
+                    continue;
+                }
+                const int worldY = static_cast<int>(static_cast<uint32_t>(mdY + fixedVScrollA) & planeHMask);
+                const uint16_t entryAddr = static_cast<uint16_t>(
+                    planeABase + ((worldY >> 3) * planeWTiles + (worldX >> 3)) * 2);
+                const uint32_t key = 0x60000000U | static_cast<uint32_t>(entryAddr);
                 if (key != cachedKeyA) {
                     cachedKeyA = key;
                     cachedEntryA = readVramWord(entryAddr);
@@ -1896,7 +2048,7 @@ void Vdp::renderScanline(int mdY, uint8_t* rgbaOut, int outW, int outH) const {
             continue;
         }
 
-        if (useSoleilExt && mapCtx_.oobUseBlack && prioBuf[dstX] == 0 &&
+        if (useWramMapExt && mapCtx_.oobUseBlack && prioBuf[dstX] == 0 &&
             !((mdX >= 0 && mdX < activeW) && inActiveY) && isOutsideSoleilMap(mdX)) {
             std::memcpy(rowOut + dstX * 4, &opaqueBlack, 4U);
             continue;
