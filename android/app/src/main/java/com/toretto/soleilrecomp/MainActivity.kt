@@ -204,7 +204,7 @@ class MainActivity : Activity() {
         }
 
         titleView = TextView(this).apply {
-            text = "Soleil 5F"
+            text = "Soleil 5G"
             maxLines = 1
             ellipsize = TextUtils.TruncateAt.END
             setTextColor(Color.parseColor("#F8FAFC"))
@@ -385,7 +385,7 @@ class MainActivity : Activity() {
         }
 
         val appSubtitle = TextView(this).apply {
-            text = "Fase 5F · Trilogía RPG Mega Drive (60 Hz)"
+            text = "Fase 5G · Trilogía RPG Mega Drive (60 Hz)"
             gravity = Gravity.CENTER
             setTextColor(Color.parseColor("#94A3B8"))
             setTextSize(TypedValue.COMPLEX_UNIT_SP, 12f)
@@ -1702,11 +1702,12 @@ class MainActivity : Activity() {
             SoleilWarpTarget(0x06, "Casa de Corona (inicio)"),
             SoleilWarpTarget(0x01, "Pueblo Soleil"),
             SoleilWarpTarget(0x04, "Campo de entrenamiento Rafresa"),
-            SoleilWarpTarget(0x14, "Torre / Jefe Cuerda Roxie (cielo)"),
+            SoleilWarpTarget(0x14, "Torre exterior (cielo)"),
             SoleilWarpTarget(0x15, "Bosque / Valle Dalia (dosel 16:9)"),
             SoleilWarpTarget(0x1C, "Playa Anémona (viento 16:9)"),
-            SoleilWarpTarget(0x2C, "Cárcel del castillo"),
-            SoleilWarpTarget(0x35, "Interior cabaña madera"),
+            SoleilWarpTarget(0x24, "Torre / Jefe Cuerda Roxie (cielo)"),
+            SoleilWarpTarget(0x2C, "Cárcel del castillo (ladrillo oscuro)"),
+            SoleilWarpTarget(0x38, "Cabaña / Árbol columna central"),
             SoleilWarpTarget(0x39, "Jefe Pulpo (acantilado)"),
             SoleilWarpTarget(0x4E, "Zona suelo morado (corredor)"),
             SoleilWarpTarget(0x57, "Playa tormenta / viento"),

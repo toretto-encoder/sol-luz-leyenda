@@ -1,6 +1,6 @@
 # Estado del Proyecto — Sol, Luz y Leyenda (Trilogía RPG Mega Drive para Android)
 
-> Última actualización: **Fase 5F — Pulido vertical `8:7` y `1:1` de *Soleil* listo para probar en Android** (APK `sol-luz-leyenda-fase5f-debug.apk`) — Cielo azul continuo sin franja de hierba en la Torre / jefe Cuerda Roxie (`0x14`/`0x73`) y demás fondos de cielo/horizonte (`0x27`, `0x22`, `0x2F`, `0x34`), enmarcado negro limpio sin espejado en la Cárcel (`0x2C`/`0x88`), reconstrucción superior oficial de estatuas y muro de cueva en Manos (`0x7B`) y Nota Musical (`0x7C`), y transición superior oficial sin corte en Oruga/Ojo (`0x7A`), Manzanas/Corazones (`0x7D`) y Araña (`0x7E`), manteniendo `4:3` y `16:9` intactos al 100%. Siguiente paso: verificar Fase 5F en `8:7` y `1:1` y pasar a **Fase 6 (*The Story of Thor*)**.
+> Última actualización: **Fase 5G — Remate final `8:7` y `1:1` de *Soleil* listo para probar en Android** (APK `sol-luz-leyenda-fase5g-debug.apk`) — Verificados los techos y estatuas de jefes de Fase 5F; ahora corregido el cielo de la Torre de Babel / Jefe Cuerda Roxie (`0x24`/`0x47`, `MapB 0x59` con `ty=15` cielo + `ty=14` hierba), ladrillos de piedra en tono oscuro (50%) arriba y abajo en la Cárcel (`0x2C`/`0x88`) en lugar de negro plano, y continuación vertical de la columna central en la sala `0x38` y las otras 17 cabañas/árboles que comparten ese fondo (`MapA 0x42` y `0x58`). Siguiente paso: verificar Fase 5G y dar *Soleil* por cerrado al 100% en las 4 proporciones para empezar **Fase 6 (*The Story of Thor*)**.
 
 ## 1. ROMs locales analizadas (NUNCA suben a GitHub — bloqueadas en `.gitignore`)
 - **`rom_local/Soleil (Spain).md`**: `2 MB` (`GM MK-01182-00`, oct 1994), binario directo, Región `'E'` (PAL → motor a 60 Hz), 3 botones (`'J'`), SRAM `8 KB` (`0x200001–0x203FFF`), checksum `0x9878`.
@@ -120,17 +120,22 @@
      - Botón rojo **`Salir`** en la cabecera del menú en partida (guarda SRAM + confirmación) y botón **`Salir de la app`** en el launcher (OK).
   5. **APK etiquetada con Fase 5E (`build.gradle.kts`, `android-apk.yml`, `NativeEngine.kt`, `MainActivity.kt`):**
      - Artefacto `sol-luz-leyenda-fase5e-debug.apk` (`versionCode = 24`, `versionName = "0.6.4-fase5e"`).
-- **Fase 5F (lista para probar en Android — pulido vertical `8:7` y `1:1` de *Soleil*):**
+- **Fase 5F (commit `ac95a81`, probada en Android — jefes verificados OK):**
   1. **Cielo azul continuo sin envoltorio vertical en Plane B (`vdp.h`, `vdp.cpp`):**
-     - Detección por firma directa de `MapB` en WRAM `$FF6C04` (`0x1B` Torre/Jefe Cuerda Roxie `0x14`/`0x73`, `0x04` Palacio del Cielo `0x27`, `0x2D` Puente `0x22`, `0x3B` Montaña `0x2F`/`0x34`): cuando `mdY < 0` y `mdY + wrappedVScrollB < 0`, `worldY` se fija en `0` (cielo azul continuo en lugar de envolver a la hierba inferior `ty=15`), y abajo en `1:1` continúa `ty=15` sin volver al cielo.
+     - Detección por firma directa de `MapB` en WRAM `$FF6C04` (`0x1B`, `0x04`, `0x2D`, `0x3B`): fija `worldY = 0` arriba cuando `mdY + wrappedVScrollB < 0` y continúa `ty=15` abajo en `1:1`.
   2. **Cárcel (`0x2C` y `0x88`) sin espejado superior/inferior (`vdp.cpp`):**
-     - `MapA 0x36` (`512×256`) usa `SoleilOobMode::Black` en lugar de `RepeatBorder32Px`, eliminando las rejas/banderines repetidos arriba y el suelo duplicado abajo en `8:7` y `1:1`.
-  3. **Jefes Manos (`0x7B`) y Nota Musical (`0x7C`) con estatuas completas arriba (`vdp.cpp`):**
-     - En `ty < 0` (`8:7` y `1:1`), `BossSpikes` reconstruye con los metatiles oficiales del propio mapa la parte superior de las dos estatuas demoníacas (`061 062 010 065 066`) y continúa la pared de cueva (`018 → 010 → 008 → 002`) sin cortes ni pinchos bruscos encima; `16:9` y los pinchos inferiores quedan intactos.
-  4. **Jefes Oruga/Ojo (`0x7A`), Manzanas/Corazones (`0x7D`) y Araña (`0x7E`) sin corte superior (`vdp.cpp`):**
-     - En `ty < 0` (`8:7` y `1:1`), `FillExteriorMeta` reconstruye las filas de transición oficiales del techo de cueva (`026/010/027 → 004/008/003 → 002`) leyendo directamente del mapa en WRAM `$FF0000`, además de continuar cada columna inferior del suelo en Pulpo (`0x39`).
-  5. **APK etiquetada con Fase 5F (`build.gradle.kts`, `android-apk.yml`, `NativeEngine.kt`, `MainActivity.kt`):**
-     - Artefacto `sol-luz-leyenda-fase5f-debug.apk` (`versionCode = 25`, `versionName = "0.6.5-fase5f"`), añadiendo accesos directos en Debug a `0x14`, `0x2C` y `0x7A`.
+     - Eliminado el espejado de `RepeatBorder32Px` (refinado en Fase 5G con ladrillos oscuros en lugar de negro plano).
+  3. **Jefes Manos (`0x7B`) y Nota Musical (`0x7C`) con estatuas completas arriba (`vdp.cpp`) (OK).**
+  4. **Jefes Oruga/Ojo (`0x7A`), Manzanas/Corazones (`0x7D`) y Araña (`0x7E`) sin corte superior + Pulpo (`0x39`) (`vdp.cpp`) (OK).**
+- **Fase 5G (lista para probar en Android — remate final `8:7` y `1:1` de *Soleil*):**
+  1. **Cielo azul continuo en la Torre de Babel / Jefe Cuerda Roxie (`0x24` / `0x47`, `MapB 0x59`) (`vdp.h`, `vdp.cpp`):**
+     - `MapB 0x59` coloca 16 px de cielo azul (`0x0D7`) en `ty=15` y hierba verde (`0x107`) en `ty=14`. Añadida firma `(topMeta=0x0D7, row14Meta=0x107, botMeta=0x0D7)` con `planeBSkyShiftY = 16` y `planeBBottomRowY = 224`, continuando el cielo azul arriba y la hierba abajo sin costuras en `8:7` y `1:1`.
+  2. **Ladrillos de piedra oscuros en la Cárcel (`0x2C` y `0x88`) (`vdp.h`, `vdp.cpp`):**
+     - Nuevo modo `SoleilOobMode::JailDarkBricks`: rellena arriba y abajo con los propios ladrillos de piedra de la cárcel (`metatile 0x005`) usando nivel de sombra `0` (50% de brillo) para un acabado oscuro elegante en lugar de negro plano.
+  3. **Columna central continua en la sala `0x38` y las 17 salas con el mismo fondo (`MapA 0x42` y `0x58`) (`vdp.h`, `vdp.cpp`):**
+     - Nuevo modo `SoleilOobMode::CabinColumn`: en `ty < 0` (`8:7` y `1:1`), clona verticalmente los metatiles `0x003` (col 9) y `0x004` (col 10) de la columna central de madera y conserva el fondo uniforme (`0x000`) en el resto, cubriendo automáticamente las 18 salas (`0x35..0x38`, `0x4A..0x4D`, `0x4F`, `0x5B`, `0x5E..0x61`, `0x6F..0x72`).
+  4. **APK etiquetada con Fase 5G (`build.gradle.kts`, `android-apk.yml`, `NativeEngine.kt`, `MainActivity.kt`):**
+     - Artefacto `sol-luz-leyenda-fase5g-debug.apk` (`versionCode = 26`, `versionName = "0.6.6-fase5g"`).
 
 ## 3. Resumen del estado actual y hoja de ruta
 - **Launcher y juegos:** Pantalla **«Sol, Luz y Leyenda»** con *Soleil*, *The Story of Thor* y *Light Crusader* funcionando a 60 Hz, ROM y guardado SRAM independientes por juego (`soleil_save.srm`, `thor_save.srm`, `lightcrusader_save.srm`).

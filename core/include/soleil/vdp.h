@@ -60,6 +60,8 @@ private:
         PulpoCliff,
         LeviatanWalls,
         FinalBossCosmic,
+        JailDarkBricks,
+        CabinColumn,
         RepeatBorder32Px
     };
 
@@ -69,6 +71,8 @@ private:
         bool isWorldMap{false};
         bool planeBDisabled{false};
         bool clampPlaneBVertical{false};
+        int planeBSkyShiftY{0};
+        int planeBBottomRowY{240};
         bool extendPlaneBOnly{false};
         bool widenForegroundCanopy{false};
         uint8_t widenWindOverlayMode{0};

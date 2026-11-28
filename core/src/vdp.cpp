@@ -280,6 +280,20 @@ uint16_t Vdp::sampleSoleilOobTile(int worldX, int worldY) const {
                                        mapCtx_.rowStrideBytes, mapCtx_.metatileMask);
         }
 
+        case SoleilOobMode::JailDarkBricks:
+            // Sala de la carcel (0x2C / 0x88, MapA 0x36): continuar arriba y abajo con los propios
+            // ladrillos de piedra de la carcel (metatile 0x005) en tono oscuro elegante (sin negro plano).
+            return sampleSoleilMetatile(0x005U, fineX16, fineY16);
+
+        case SoleilOobMode::CabinColumn:
+            // Cabanas/arboles de madera (MapA 0x42 y 0x58: 0x35..0x38, 0x4A..0x4D, 0x4F, 0x5B,
+            // 0x5E..0x61, 0x6F..0x72): continuar hacia arriba (ty < 0) la columna central (cols 9 y 10)
+            // clonando verticalmente 003/004 y mantener el fondo uniforme exterior (000) en el resto.
+            if (ty < 0 && (tx == 9 || tx == 10)) {
+                return sampleSoleilMetatile((tx == 9) ? 0x003U : 0x004U, fineX16, fineY16);
+            }
+            return sampleSoleilMetatile(0x000U, fineX16, fineY16);
+
         case SoleilOobMode::RepeatBorder32Px: {
             // Continuacion organica de los 2 metatiles exteriores (32px) a cada borde:
             // ej. bosque morado de la sala 0x4E (tx=0..1 y tx=18..19) o muros de templo (0x05/0x10).
@@ -525,9 +539,18 @@ void Vdp::computeSoleilOobStyle(uint16_t roomId,
     // 1) Perfiles arquitectonicos a medida para arenas de jefe y salas cerradas en 16:9 / 8:7 / 1:1
     if (roomId == 0x002CU || roomId == 0x0088U ||
         (is2x1Map && m00 == 0x001U && m10 == 0x003U && m20 == 0x052U)) {
-        // Sala de la carcel (MapA 0x36, 512x256): interior cerrado por muros de piedra;
-        // enmarcar con negro limpio arriba y abajo en 8:7 / 1:1 sin espejar las rejas.
-        outMode = SoleilOobMode::Black;
+        // Sala de la carcel (MapA 0x36, 512x256): continuar arriba y abajo con ladrillos oscuros
+        // de la propia carcel en lugar de negro plano o espejado de rejas.
+        outMode = SoleilOobMode::JailDarkBricks;
+        return;
+    }
+    if (is2x1Map && m00 == 0x000U &&
+        readMapMeta(8, 0) == 0x000U &&
+        readMapMeta(9, 0) == 0x003U &&
+        readMapMeta(10, 0) == 0x004U &&
+        readMapMeta(11, 0) == 0x000U) {
+        // Cabanas/arboles de madera con columna central (MapA 0x42 y 0x58: 0x38 y 17 salas mas)
+        outMode = SoleilOobMode::CabinColumn;
         return;
     }
     if (roomId == 0x007BU || roomId == 0x007CU ||
@@ -735,21 +758,32 @@ bool Vdp::tryActivateSoleilMap(int mapWidthPx,
                               readWramWord(0xA524U) == 0x0001U);
     // Fondos de cielo/horizonte no envolventes en Plane B (2x1 chunks cargados en WRAM $FF6C04):
     // evita que en 8:7 / 1:1 (mdY < 0) el envoltorio de 256px muestre hierba o suelo arriba del cielo.
-    // - MapB 0x1B (Salas 0x14/0x73, Torre/Jefe Cuerda Roxie): ty=0 cielo 0x102, ty=15 hierba 0x108
+    // - MapB 0x59 (Salas 0x24/0x47, Torre de Babel / Jefe Cuerda Roxie): ty=15 y ty=0..8 cielo 0x0D7, ty=14 hierba 0x107
+    // - MapB 0x1B (Salas 0x14/0x73, Torre): ty=0 cielo 0x102, ty=15 hierba 0x108
     // - MapB 0x04 (Sala 0x27, Palacio del Cielo): ty=0 cielo 0x3C0, ty=15 hierba 0x3F0
     // - MapB 0x2D (Sala 0x22, Puente celeste): ty=0 cielo 0x004, ty=15 mar/suelo 0x043
     // - MapB 0x3B (Salas 0x2F/0x34, Cielo montana): ty=0 cielo 0x100, ty=15 vacio 0x000
     mapCtx_.clampPlaneBVertical = false;
+    mapCtx_.planeBSkyShiftY = 0;
+    mapCtx_.planeBBottomRowY = 240;
     if (!isWorldMap && !targetPlaneB && !mapCtx_.planeBDisabled &&
         rom_ != nullptr && rom_->isLoaded() && rom_->header().isSoleil &&
         workRam_ != nullptr && workRam_[0x6C04U] == 2U && workRam_[0x6C05U] == 1U) {
         const uint16_t topMeta = readWramWord(0x6C08U) & 0x03FFU;
+        const uint16_t row14Meta = readWramWord(0x6F88U) & 0x03FFU;
         const uint16_t botMeta = readWramWord(0x6FC8U) & 0x03FFU;
-        mapCtx_.clampPlaneBVertical =
-            (topMeta == 0x0102U && botMeta == 0x0108U) ||
-            (topMeta == 0x03C0U && botMeta == 0x03F0U) ||
-            (topMeta == 0x0004U && botMeta == 0x0043U) ||
-            (topMeta == 0x0100U && botMeta == 0x0000U);
+        if (topMeta == 0x00D7U && row14Meta == 0x0107U && botMeta == 0x00D7U) {
+            mapCtx_.clampPlaneBVertical = true;
+            mapCtx_.planeBSkyShiftY = 16;   // ty=15 (240..255) pertenece al cielo superior
+            mapCtx_.planeBBottomRowY = 224; // ty=14 (224..239) es la hierba inferior
+        } else if ((topMeta == 0x0102U && botMeta == 0x0108U) ||
+                   (topMeta == 0x03C0U && botMeta == 0x03F0U) ||
+                   (topMeta == 0x0004U && botMeta == 0x0043U) ||
+                   (topMeta == 0x0100U && botMeta == 0x0000U)) {
+            mapCtx_.clampPlaneBVertical = true;
+            mapCtx_.planeBSkyShiftY = 0;
+            mapCtx_.planeBBottomRowY = 240;
+        }
     }
     // En mapas de bosque con dosel de arboles laterales en Plane A (swapped=1, modo parallax
     // $FFA54A=2, como el Campo de Entrenamiento Rafresa y bosques con Map 1F):
@@ -1880,7 +1914,7 @@ void Vdp::renderScanline(int mdY, uint8_t* rgbaOut, int outW, int outH) const {
 
             const bool inActiveArea = inActiveX && inActiveY;
             const bool oobPixel = !inActiveArea && isOutsideSoleilMap(mdX);
-            const bool oobAllowSkyB = oobPixel && mapCtx_.clampPlaneBVertical && (soleilWorldY < mapCtx_.viewMinY);
+            const bool oobAllowSkyB = oobPixel && mapCtx_.clampPlaneBVertical;
             if (oobPixel && !oobIsFinalBoss && !oobAllowSkyB && !(oobHasTiles && mapCtx_.targetPlaneB)) {
                 continue;
             }
@@ -1958,13 +1992,14 @@ void Vdp::renderScanline(int mdY, uint8_t* rgbaOut, int outW, int outH) const {
                 int worldY = static_cast<int>(static_cast<uint32_t>(mdY + vScrollB) & planeHMask);
                 if (mapCtx_.clampPlaneBVertical) {
                     const int wrappedVScrollB = vScrollB & static_cast<int>(planeHMask);
-                    const int rawWorldY = mdY + wrappedVScrollB;
-                    if (mdY < 0 && rawWorldY < 0) {
-                        // Continuar el cielo de la fila superior (y=0) sin envolver a la hierba inferior
+                    const int relVScrollB = (wrappedVScrollB + mapCtx_.planeBSkyShiftY) & static_cast<int>(planeHMask);
+                    const int rawRelY = mdY + relVScrollB;
+                    if (mdY < 0 && rawRelY < 0) {
+                        // Continuar el cielo de la fila superior (y=0) sin envolver hacia la hierba/suelo inferior
                         worldY = 0;
-                    } else if (mdY >= 224 && wrappedVScrollB < 48 && rawWorldY >= planeHPx) {
-                        // Continuar el suelo/hierba inferior (ty=15) sin volver al cielo superior
-                        worldY = (planeHPx - 16) + (rawWorldY & 15);
+                    } else if (mdY >= 224 && relVScrollB < 64 && rawRelY >= planeHPx) {
+                        // Continuar la fila inferior de hierba/suelo sin volver al cielo superior
+                        worldY = mapCtx_.planeBBottomRowY + (rawRelY & 15);
                     }
                 }
                 const uint16_t entryAddr = static_cast<uint16_t>(
@@ -2382,7 +2417,11 @@ void Vdp::renderScanline(int mdY, uint8_t* rgbaOut, int outW, int outH) const {
             continue;
         }
 
-        const uint8_t shLevel = shEnabled ? shBuf[dstX] : 1U;
+        uint8_t shLevel = shEnabled ? shBuf[dstX] : 1U;
+        if (useWramMapExt && mapCtx_.oobMode == SoleilOobMode::JailDarkBricks &&
+            !sprOpaque[dstX] && !((mdX >= 0 && mdX < activeW) && inActiveY) && isOutsideSoleilMap(mdX)) {
+            shLevel = 0U; // Tono oscuro (50%) de los propios ladrillos de la carcel (sin oscurecer el HUD)
+        }
         const uint32_t rgba = cramRgba_[shLevel][colBuf[dstX] & 0x3FU];
         std::memcpy(rowOut + dstX * 4, &rgba, 4U);
     }
