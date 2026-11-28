@@ -1,6 +1,6 @@
 # Estado del Proyecto — Sol, Luz y Leyenda (Trilogía RPG Mega Drive para Android)
 
-> Última actualización: **Fase 5B compilada (pendiente de verificar en Android)** (APK `sol-luz-leyenda-fase5b-debug.apk`) — Fase 5A verificada con las 3 ROMs funcionando y 6 botones OK en *Story of Thor*; añadidos **overclock seguro del 68000 (anti-ralentizaciones)** para abejas/fuego/bloques en *Soleil* y **mando táctil de 6 botones (`X/Y/Z/Mode`)** para *The Story of Thor*.
+> Última actualización: **Fase 5B verificada en Android** (commit `cd2c210`, APK `sol-luz-leyenda-fase5b-debug.apk`) — Launcher **«Sol, Luz y Leyenda»** con las 3 ROMs funcionando, mando físico y táctil de 6 botones OK en *The Story of Thor*, **overclock seguro del 68000** eliminando por completo las ralentizaciones originales en *Soleil* y **Modo Depuración** verificado. Listo para **Fase 5C** (pulido de capturas recopiladas en *Soleil*).
 
 ## 1. ROMs locales analizadas (NUNCA suben a GitHub — bloqueadas en `.gitignore`)
 - **`rom_local/Soleil (Spain).md`**: `2 MB` (`GM MK-01182-00`, oct 1994), binario directo, Región `'E'` (PAL → motor a 60 Hz), 3 botones (`'J'`), SRAM `8 KB` (`0x200001–0x203FFF`), checksum `0x9878`.
@@ -86,20 +86,23 @@
      - Botón **`Debug`** controlado por `DEBUG_TOOLS_ENABLED`: velocidad rápida (`1x`/`2x`/`3x`) para los 3 juegos, y en *Soleil* Modo Dios (vida infinita), Desbloquear todo (8 manzanas + 9999 oro + todos los animales), navegación de salas (`-1`/`+1`) y teletransporte a zonas destacadas o a cualquiera de las 140 salas (`0x00..0x8B`).
   4. **APK etiquetada con Fase 5A (`build.gradle.kts`, `android-apk.yml`):**
      - Nombre de app `Sol, Luz y Leyenda`, artefacto `sol-luz-leyenda-fase5a-debug.apk` (`versionCode = 20`, `versionName = "0.6.0-fase5a"`).
-- **Fase 5B (pendiente de prueba en Android):**
+- **Fase 5B (commit `cd2c210`, probada y verificada en Android):**
   1. **Eliminación de ralentizaciones originales de Mega Drive — Overclock seguro del 68000 (`vdp.h/cpp`, `engine.h/cpp`, `jni_bridge.cpp`, `NativeEngine.kt`, `MainActivity.kt`):**
-     - Activo por defecto (y conmutable desde **`Debug`** como `Sin ralentizaciones (Turbo 68K)` para comparar en vivo): duplica los ciclos del 68000 en scanlines activas cuando H-Int está inactivo y cuadruplica los ciclos en VBlank (`~17,5 MHz` efectivos, `~2,3×` la CPU original) manteniendo el audio Z80/YM2612/PSG y los efectos H-Int a velocidad exacta `1×`. Elimina las caídas a 30 fps por acumulación de abejas, bolas de fuego o bloques en *Soleil* (y combates densos en *Story of Thor* y *Light Crusader*).
+     - Activo por defecto (y conmutable desde **`Debug`** como `Sin ralentizaciones (Turbo 68K)`): duplica ciclos del 68000 en scanlines activas cuando H-Int está inactivo y cuadruplica en VBlank (`~17,5 MHz` efectivos, `~2,3×` la CPU original) manteniendo audio Z80/YM2612/PSG y efectos H-Int a `1×`. Verificado en abejas, bolas de fuego y bloques en *Soleil* sin atascos (OK).
   2. **Controles táctiles de 6 botones para *The Story of Thor* (`TouchControlsView.kt`, `MainActivity.kt`):**
-     - Cuando el juego soporta 6 botones (`hasSixButton`), el mando táctil cambia automáticamente a disposición clásica de 6 botones (`A/B/C` abajo, `X/Y/Z` arriba + `MODE` y `START`); en *Soleil* y *Light Crusader* conserva el diseño limpio de 3 botones.
+     - Disposición automática de 6 botones (`A/B/C` abajo, `X/Y/Z` arriba + `MODE` y `START`) en juegos `'J6'`, conservando 3 botones en *Soleil* y *Light Crusader* (OK).
   3. **APK etiquetada con Fase 5B (`build.gradle.kts`, `android-apk.yml`, `NativeEngine.kt`, `MainActivity.kt`):**
      - Artefacto `sol-luz-leyenda-fase5b-debug.apk` (`versionCode = 21`, `versionName = "0.6.1-fase5b"`).
 
-## 3. Resumen del estado actual (listo para continuar mañana)
-- **Vídeo y proporciones:** `4:3`, `16:9`, `8:7` y `1:1` exactos sin deformación, detección automática de pantalla de la consola y arranque directo en Pantalla Completa (`Full`).
-- **Calidad gráfica:** Sin glitches en casa inicial, sin parpadeos, sin franjas verdes en bordes de mapa, sin popping de sprites, HUD anclado arriba en `8:7`/`1:1`, pantalla de título, selector de partida y menús de pausa/inventario/guardar limpios.
-- **Rendimiento y audio:** Emulación en hilo dedicado acoplado a VSync de 60 Hz, audio FM + PSG a 44.100 Hz estéreo sin cortes y movimiento totalmente fluido en Anbernic RG Rotate, Retroid Pocket Classic y Retroid Pocket DUO.
-- **Controles e interfaz:** Menú accesible con **`Select`** (y `Atrás`), sin botón flotante `Menú`, controles táctiles auto-ocultos con mando físico, soporte de 6 botones y remapeador **`Botones`** (`A → B → C`, `Start`, `Menú`) guardado por consola.
-- **Guardado:** SRAM automática (`soleil_save.srm`) y ROM guardada localmente en la app.
+## 3. Resumen del estado actual y hoja de ruta
+- **Launcher y juegos:** Pantalla **«Sol, Luz y Leyenda»** con *Soleil*, *The Story of Thor* y *Light Crusader* funcionando a 60 Hz, ROM y guardado SRAM independientes por juego (`soleil_save.srm`, `thor_save.srm`, `lightcrusader_save.srm`).
+- **Soleil:** `4:3`, `16:9`, `8:7` y `1:1` reales sin deformación, dosel lateral de árboles en `16:9` ajustado al límite de `4:3`, sin ralentizaciones (Turbo 68K), sin popping de sprites y con Modo Depuración (Modo Dios + Desbloquear todo + salto a cualquiera de las 140 salas `0x00..0x8B`).
+- **Controles y rendimiento:** Hilo dedicado acoplado a VSync de 60 Hz, audio FM + PSG a 44.100 Hz estéreo, soporte físico y táctil de 3 y 6 botones (verificado en Retroid Pocket Classic, RG Rotate y DUO), remapeador `A/B/C` + `X/Y/Z/Mode`.
+- **Próximos pasos acordados:**
+  1. **Fase 5C (siguiente):** Revisar las capturas recopiladas por el usuario durante el repaso completo de *Soleil* con el Modo Debug y pulir los detalles visuales encontrados.
+  2. **Fase 6:** Perfil extendido de ***The Story of Thor*** (`16:9`, `8:7`, `1:1`, HUD, menús, límites de cámara y Modo Debug).
+  3. **Fase 7:** Perfil extendido de ***Light Crusader*** (`16:9`, `8:7`, `1:1` para su motor isométrico, HUD, menús y Modo Debug).
+  4. **Fase 8 — Edición Definitiva («La Trinidad Dorada»):** Retirar `DEBUG_TOOLS_ENABLED`, diseño visual final del launcher y menús, sistema propio de logros offline, filtros visuales (CRT/Scanlines/LCD), soporte de BSO remasterizada local, trucos opcionales y Save States.
 
 ## 4. Notas técnicas
 - En este PC Windows no hay Java/C++/CMake locales; toda la compilación de APK ocurre en **GitHub Actions** (`ubuntu-latest`).
