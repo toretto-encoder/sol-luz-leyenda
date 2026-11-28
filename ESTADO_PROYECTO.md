@@ -1,6 +1,6 @@
 # Estado del Proyecto — Sol, Luz y Leyenda (Trilogía RPG Mega Drive para Android)
 
-> Última actualización: **Fase 6B (*The Story of Thor*) — Eliminación total de glitches post-cabaña (planos desactivados `$FF173D`/`$FF1765`), HUD anclado a extremos en `16:9` y fundido suave superior/inferior en pantallas de título/intro en `1:1` y `8:7` (*Soleil* intacto)** (APK `sol-luz-leyenda-fase6b-debug.apk`, pendiente de verificación en Android). Siguiente paso: probar *The Story of Thor* en `16:9`, `8:7` y `1:1` para verificar correcciones y revisar el resto de zonas/jefes.
+> Última actualización: **Fase 6B (*The Story of Thor*, commit `0329d0f`) — Eliminación de glitches post-cabaña (planos desactivados `$FF173D`/`$FF1765`), HUD anclado a extremos en `16:9` y fundido suave superior/inferior en pantallas de título/intro en `1:1` y `8:7` (*Soleil* 100 % intacto)** (APK `sol-luz-leyenda-fase6b-debug.apk`, probada en Android por el usuario pendiente de feedback para Fase 6C). Siguiente paso: revisar el feedback del usuario sobre Fase 6B y pulir cualquier zona/detalle restante de *The Story of Thor* en **Fase 6C**.
 
 ## 1. ROMs locales analizadas (NUNCA suben a GitHub — bloqueadas en `.gitignore`)
 - **`rom_local/Soleil (Spain).md`**: `2 MB` (`GM MK-01182-00`, oct 1994), binario directo, Región `'E'` (PAL → motor a 60 Hz), 3 botones (`'J'`), SRAM `8 KB` (`0x200001–0x203FFF`), checksum `0x9878`.
@@ -136,7 +136,7 @@
      - Nuevo modo `SoleilOobMode::CabinColumn`: en `ty < 0` (`8:7` y `1:1`), clona verticalmente los metatiles `0x003` (col 9) y `0x004` (col 10) de la columna central de madera y conserva el fondo uniforme (`0x000`) en el resto, cubriendo automáticamente las 18 salas (`0x35..0x38`, `0x4A..0x4D`, `0x4F`, `0x5B`, `0x5E..0x61`, `0x6F..0x72`) (OK).
   4. **APK etiquetada con Fase 5G (`build.gradle.kts`, `android-apk.yml`, `NativeEngine.kt`, `MainActivity.kt`):**
      - Artefacto `sol-luz-leyenda-fase5g-debug.apk` (`versionCode = 26`, `versionName = "0.6.6-fase5g"`).
-- **Fase 6A (en verificación en Android — primera versión jugable extendida + Modo Debug de *The Story of Thor*, *Soleil* 100 % intacto):**
+- **Fase 6A (commit `9040def`, probada en Android — rendimiento fluido en las 3 consolas, Modo Debug y salto de zonas OK):**
   1. **Análisis interno completo de `rom_local/Story of Thor.bin` (3 MB, `GM MK-1354 -00`, 6 botones):**
      - Estructuras de tilemap completo sin compresión en WRAM: **`$FF1716`** (Plane A, `$C000`) y **`$FF173E`** (Plane B, `$E000`), con puntero directo a palabras VDP de 16 bits en `+$16` (`$FF3FAC+`), dimensiones en tiles (`+$20`, `+$22`), stride shift (`+$24`), cámara (`+$00`, `+$04`) y límites reales de sala (`$FF177A` = `ancho-320`, `$FF177C` = `alto-240`).
      - Zona actual en **`$FF0E40`** (`(área << 8) | sala`, estado de juego `$FF10AE` = `0x08`/`0x0C`), tabla oficial de desarrollo en **`$05D918`** con las **186 zonas válidas** y coordenadas de entrada, 9 recortadores de sprites en `0x00AD60..0x00B91A`, y variables de jugador (`$FF1A70..$FF1A76` HP/SP, `$FF0D7A` 4 espíritus + flag Area Select, `$FF0D82..$FF0DBA` armas infinitas/objetos/gemas).
@@ -147,7 +147,7 @@
      - Recorte suave de cámara en `16:9`, `8:7` y `1:1` (trampolín en memoria en `$00D250`) y ampliación de los 9 recortadores de sprites (cero popping lateral/vertical) + omisión segura del bucle de checksum en arranque (`0x000354`).
   4. **APK etiquetada con Fase 6A (`build.gradle.kts`, `android-apk.yml`, `NativeEngine.kt`, `MainActivity.kt`):**
      - Artefacto `sol-luz-leyenda-fase6a-debug.apk` (`versionCode = 27`, `versionName = "0.7.0-fase6a"`).
-- **Fase 6B (en verificación en Android — corrección de glitches post-cabaña, HUD en extremos `16:9` y bordes suaves en título/intro `1:1`, *Soleil* 100 % intacto):**
+- **Fase 6B (commit `0329d0f`, APK `sol-luz-leyenda-fase6b-debug.apk` lista/en pruebas — corrección de glitches post-cabaña, HUD en extremos `16:9` y bordes suaves en título/intro `1:1`, *Soleil* 100 % intacto):**
   1. **Eliminación definitiva de los glitches laterales (`16:9`) y superiores/inferiores (`8:7` y `1:1`) tras entrar en interiores como la casa del anciano (`0F-00`) (`vdp.h`, `vdp.cpp`):**
      - Al cargar las 133 zonas de *The Story of Thor* que desactivan uno de los dos planos (`(WRAM $FF173D & 1) == 0` para Plane A o `(WRAM $FF1765 & 1) == 0` para Plane B), la rutina original `$00DAF2` solo limpia `41×31` tiles de VRAM con `$0780`, dejando restos de la habitación anterior en las columnas `41..63` y la fila `31`.
      - Ahora `ThorMapContext` detecta `planeADisabled` / `planeBDisabled` y omite por completo el plano desactivado en `renderScanline` (además de bloquear lecturas fuera del área activa en planos secundarios no verificados y aceptar capas secundarias mayormente transparentes), eliminando las franjas repetidas en `16:9` y los rectángulos verdes arriba (`8:7`/`1:1`) y abajo (`1:1`).
@@ -161,6 +161,10 @@
 ## 3. Resumen del estado actual y hoja de ruta
 - **Launcher y juegos:** Pantalla **«Sol, Luz y Leyenda»** con *Soleil*, *The Story of Thor* y *Light Crusader* funcionando a 60 Hz, ROM y guardado SRAM independientes por juego (`soleil_save.srm`, `thor_save.srm`, `lightcrusader_save.srm`).
 - **Soleil (COMPLETADO AL 100 %):** `4:3`, `16:9`, `8:7` y `1:1` reales sin deformación ni cortes, dosel lateral de árboles en `16:9` ajustado al límite de `4:3`, sin ralentizaciones (Turbo 68K), sin popping de sprites y con Modo Depuración (Modo Dios + Desbloquear todo + salto a cualquiera de las 140 salas `0x00..0x8B` y `L2`/`R2`). **Regla:** no tocar ni regresar nada de *Soleil* en las fases siguientes.
+- **The Story of Thor (EN PROGRESO — Fase 6B subida en `0329d0f`):**
+  - Modo Debug completo: zona en vivo (`Thor 6B · Zona XX-YY`), Modo Dios (HP+SP infinitos), Desbloquear todo (4 Espíritus + 7 armas ∞ + objetos + gemas), salto rápido `L2`/`R2` y selector de las 186 zonas oficiales.
+  - Pantalla extendida `16:9`, `8:7` y `1:1` funcionando con rendimiento fluido en las 3 consolas, planos desactivados omitidos (`$FF173D`/`$FF1765`), HUD anclado a los extremos en `16:9` (`8:7` y `1:1` intactos), 9 recortadores de sprites ampliados y fundido suave de 16 px en pantallas estáticas de título/intro en `1:1`/`8:7`.
+  - Pendiente: recibir el feedback del usuario tras probar Fase 6B y abordar los ajustes de **Fase 6C**.
 - **Controles y rendimiento:** Hilo dedicado acoplado a VSync de 60 Hz, audio FM + PSG a 44.100 Hz estéreo, soporte físico y táctil de 3 y 6 botones (verificado en Retroid Pocket Classic `8:7`, Anbernic RG Rotate `1:1` y Retroid Pocket DUO `16:9`), remapeador `A/B/C` + `X/Y/Z/Mode`.
 - **Próximos pasos acordados:**
   1. **Fase 6 — *The Story of Thor* (`rom_local/Story of Thor.bin`, 3 MB, 6 botones `'J6'`, SRAM `$A130F1`):**
