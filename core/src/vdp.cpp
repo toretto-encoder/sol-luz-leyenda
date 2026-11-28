@@ -137,6 +137,97 @@ uint16_t Vdp::sampleSoleilMapTile(int worldX,
     return readWramWord(static_cast<uint16_t>(tileAddr));
 }
 
+uint16_t Vdp::sampleSoleilOobTile(int worldX, int worldY) const {
+    auto floorDiv16 = [](int v) -> int {
+        return (v >= 0) ? (v >> 4) : -((-v + 15) >> 4);
+    };
+
+    const int tx = floorDiv16(worldX);
+    const int ty = floorDiv16(worldY);
+    const int fineX16 = worldX & 15;
+    const int fineY16 = worldY & 15;
+
+    switch (mapCtx_.oobMode) {
+        case SoleilOobMode::FillExteriorMeta:
+            // Jefes de mazmorra 0x7A..0x7E: metatile exterior tx=20 (0x002 roca musgosa) a ambos lados
+            return sampleSoleilMapTile(320 + fineX16, fineY16,
+                                       mapCtx_.mapWidthPx, mapCtx_.mapHeightPx,
+                                       mapCtx_.rowStrideBytes, mapCtx_.metatileMask);
+
+        case SoleilOobMode::PulpoCliff: {
+            // Jefe Pulpo (0x39, MapA 0x46): cueva azul limpia arriba (y<=8) y acantilado/suelo
+            // verde limpio (col 1 / col 18, sin duplicar los erizos/pinchos de col 0/19) abajo (y>=9).
+            if (ty <= 8) {
+                return sampleSoleilMapTile(fineX16, fineY16,
+                                           mapCtx_.mapWidthPx, mapCtx_.mapHeightPx,
+                                           mapCtx_.rowStrideBytes, mapCtx_.metatileMask);
+            }
+            const int srcTx = (worldX < mapCtx_.viewMinX) ? 1 : 18;
+            const int srcTy = std::clamp(ty, 9, 13);
+            return sampleSoleilMapTile(srcTx * 16 + fineX16, srcTy * 16 + fineY16,
+                                       mapCtx_.mapWidthPx, mapCtx_.mapHeightPx,
+                                       mapCtx_.rowStrideBytes, mapCtx_.metatileMask);
+        }
+
+        case SoleilOobMode::LeviatanPiers: {
+            // Jefe Leviatan (0x58, MapA 0x5D) y sala 0x02: parapeto superior verde azulado en y=0..1
+            // y pilares de piedra adoquinada azul (metatile 0x130 en y=7) enmendando puentes y estanques.
+            if (ty == 0 || ty == 1) {
+                const int srcTx = 1 + (tx & 1);
+                return sampleSoleilMapTile(srcTx * 16 + fineX16, ty * 16 + fineY16,
+                                           mapCtx_.mapWidthPx, mapCtx_.mapHeightPx,
+                                           mapCtx_.rowStrideBytes, mapCtx_.metatileMask);
+            }
+            return sampleSoleilMapTile(fineX16, 7 * 16 + fineY16,
+                                       mapCtx_.mapWidthPx, mapCtx_.mapHeightPx,
+                                       mapCtx_.rowStrideBytes, mapCtx_.metatileMask);
+        }
+
+        case SoleilOobMode::FinalBossCosmic: {
+            // Jefe Final (0x7F, MapA 0x68): cielo transparente arriba (y<10) para mostrar Plane B cosmico
+            // y continuacion exacta cada 4 metatiles (64px) de los octogonos de cristal azul abajo (y>=10).
+            if (ty < 10) {
+                return 0U;
+            }
+            const int srcTx = tx & 3;
+            const int srcTy = (ty <= 13) ? ty : (10 + (ty & 3));
+            return sampleSoleilMapTile(srcTx * 16 + fineX16, srcTy * 16 + fineY16,
+                                       mapCtx_.mapWidthPx, mapCtx_.mapHeightPx,
+                                       mapCtx_.rowStrideBytes, mapCtx_.metatileMask);
+        }
+
+        case SoleilOobMode::RepeatBorder32Px: {
+            // Continuacion organica de los 2 metatiles exteriores (32px) a cada borde:
+            // ej. bosque morado de la sala 0x4E (tx=0..1 y tx=18..19) o muros de templo (0x05/0x10).
+            const int minTx = mapCtx_.viewMinX >> 4;
+            const int maxTx = std::max(minTx + 2, mapCtx_.viewMaxX >> 4);
+            const int minTy = mapCtx_.viewMinY >> 4;
+            const int maxTy = std::max(minTy + 2, mapCtx_.viewMaxY >> 4);
+
+            int srcTx = tx;
+            if (tx < minTx) {
+                srcTx = minTx + ((tx - minTx) & 1);
+            } else if (tx >= maxTx) {
+                srcTx = maxTx - 2 + ((tx - maxTx) & 1);
+            }
+
+            int srcTy = ty;
+            if (ty < minTy) {
+                srcTy = minTy + ((ty - minTy) & 1);
+            } else if (ty >= maxTy) {
+                srcTy = maxTy - 2 + ((ty - maxTy) & 1);
+            }
+
+            return sampleSoleilMapTile(srcTx * 16 + fineX16, srcTy * 16 + fineY16,
+                                       mapCtx_.mapWidthPx, mapCtx_.mapHeightPx,
+                                       mapCtx_.rowStrideBytes, mapCtx_.metatileMask);
+        }
+
+        default:
+            return 0U;
+    }
+}
+
 uint16_t Vdp::sampleSoleilWorldMapPlaneB(int worldX, int worldY) const {
     // Replica exacta de la subrutina 0x002ECE..0x00302A del mapa general de Soleil:
     // dibuja los caminos/rutas amarillas del Plane B desde WRAM $FF6C08 + $FFC800 + ROM $00111400
@@ -305,7 +396,8 @@ int Vdp::verifySoleilCandidate(int candCamX,
     return matches;
 }
 
-void Vdp::computeSoleilOobColor(int mapWidthPx,
+void Vdp::computeSoleilOobStyle(uint16_t roomId,
+                                int mapWidthPx,
                                 int mapHeightPx,
                                 int rowStrideBytes,
                                 uint16_t metatileMask,
@@ -313,23 +405,44 @@ void Vdp::computeSoleilOobColor(int mapWidthPx,
                                 int viewMaxX,
                                 int viewMinY,
                                 int viewMaxY,
-                                bool planeBDisabled,
+                                bool isWorldMap,
+                                SoleilOobMode& outMode,
                                 uint8_t& outColorIdx,
                                 bool& outHighPrio,
-                                bool& outUseBlack) const {
+                                bool& outUseSolidRgba,
+                                uint32_t& outSolidRgba) const {
+    outMode = SoleilOobMode::Black;
     outColorIdx = regs_[7] & 0x3FU;
     outHighPrio = false;
-    outUseBlack = true;
+    outUseSolidRgba = false;
+    outSolidRgba = 0xFF000000U;
+
+    if (isWorldMap) {
+        return;
+    }
+
+    // 1) Perfiles arquitectonicos a medida para arenas de jefe especiales en 16:9 / 8:7 / 1:1
+    if (roomId >= 0x007AU && roomId <= 0x007EU) {
+        outMode = SoleilOobMode::FillExteriorMeta;
+        return;
+    }
+    if (roomId == 0x0039U) {
+        outMode = SoleilOobMode::PulpoCliff;
+        return;
+    }
+    if (roomId == 0x0058U || roomId == 0x0002U) {
+        outMode = SoleilOobMode::LeviatanPiers;
+        return;
+    }
+    if (roomId == 0x007FU) {
+        outMode = SoleilOobMode::FinalBossCosmic;
+        return;
+    }
 
     const int minX = std::clamp(viewMinX, 0, std::max(0, mapWidthPx - 1));
     const int minY = std::clamp(viewMinY, 0, std::max(0, mapHeightPx - 1));
-    const int maxX = std::clamp(viewMaxX - 1, minX, std::max(0, mapWidthPx - 1));
-    const int maxY = std::clamp(viewMaxY - 1, minY, std::max(0, mapHeightPx - 1));
 
-    // 1) Inspeccionar el tile exterior (minX, minY) del area activa en WRAM:
-    // - En interiores (casas, cabanas, arboles), el borde exterior es un tile 8x8 de color liso
-    //   uniforme (gris oscuro, verde azulado o negro). Si los 64 pixeles comparten un unico color,
-    //   lo extendemos sin costuras fuera de limites.
+    // 2) Tile exterior (minX, minY) 100% uniforme (interiores: casas, cabanas, arboles)
     const uint16_t entry = sampleSoleilMapTile(minX, minY, mapWidthPx, mapHeightPx, rowStrideBytes, metatileMask);
     const uint8_t pal = static_cast<uint8_t>((entry >> 13) & 0x03U);
     const uint16_t tileIdx = entry & 0x07FFU;
@@ -348,7 +461,7 @@ void Vdp::computeSoleilOobColor(int mapWidthPx,
     }
 
     if (uniformTile) {
-        outUseBlack = false;
+        outMode = SoleilOobMode::SolidColor;
         if (c0 != 0U) {
             outColorIdx = static_cast<uint8_t>((pal << 4) | c0);
             outHighPrio = (entry & 0x8000U) != 0U;
@@ -356,35 +469,40 @@ void Vdp::computeSoleilOobColor(int mapWidthPx,
         return;
     }
 
-    // 2) En salas con marco decorativo sobre fondo liso regs_[7] sin Plane B (ej. Jefe Corazon
-    //    Sala 0x81 / Map 0x6A, donde el borde exterior del marco de llamas es transparente hacia
-    //    el fondo morado-azulado regs_[7]), si los 6 puntos de borde exterior son transparentes
-    //    (colorIdx == 0), extendemos regs_[7] simetricamente a ambos lados sin franja negra.
-    if (planeBDisabled) {
-        auto sampleEdgeColorIdx = [&](int wx, int wy) -> uint8_t {
-            const uint16_t e = sampleSoleilMapTile(wx, wy, mapWidthPx, mapHeightPx, rowStrideBytes, metatileMask);
-            const bool vFlip = (e & 0x1000U) != 0U;
-            const bool hFlip = (e & 0x0800U) != 0U;
-            const uint16_t tIdx = e & 0x07FFU;
-            const int px = hFlip ? (7 - (wx & 7)) : (wx & 7);
-            const int py = vFlip ? (7 - (wy & 7)) : (wy & 7);
-            const uint8_t packed = vram_[static_cast<uint16_t>(tIdx * 32U + py * 4U + (px >> 1))];
-            return (px & 1) == 0 ? static_cast<uint8_t>(packed >> 4)
-                                 : static_cast<uint8_t>(packed & 0x0FU);
-        };
-
-        const int midY = (minY + maxY) / 2;
-        if (sampleEdgeColorIdx(minX, minY) == 0U &&
-            sampleEdgeColorIdx(maxX, minY) == 0U &&
-            sampleEdgeColorIdx(minX, midY) == 0U &&
-            sampleEdgeColorIdx(maxX, midY) == 0U &&
-            sampleEdgeColorIdx(minX, maxY) == 0U &&
-            sampleEdgeColorIdx(maxX, maxY) == 0U) {
-            outUseBlack = false;
-            outColorIdx = regs_[7] & 0x3FU;
-            outHighPrio = false;
+    // 3) Perimetro de color solido uniforme en la pantalla activa (incluye paletas no-cero,
+    //    Shadow/Highlight y salas swapped=1): ej. Madre Monstruo / Jefe Corazon (0x81) y
+    //    Altar de Cristal / salas oscuras (0x11 / 0x03).
+    const int activeW = isH40() ? 320 : 256;
+    const int pts[6][2] = {
+        {0, 0}, {activeW - 1, 0},
+        {0, 112}, {activeW - 1, 112},
+        {0, 223}, {activeW - 1, 223}
+    };
+    uint8_t r0 = 0, g0 = 0, b0 = 0;
+    sampleActiveLayerRgb(pts[0][0], pts[0][1], r0, g0, b0);
+    bool perimeterUniform = true;
+    for (int i = 1; i < 6; ++i) {
+        uint8_t r = 0, g = 0, b = 0;
+        sampleActiveLayerRgb(pts[i][0], pts[i][1], r, g, b);
+        if (r != r0 || g != g0 || b != b0) {
+            perimeterUniform = false;
+            break;
         }
     }
+    if (perimeterUniform) {
+        outMode = SoleilOobMode::SolidColor;
+        outUseSolidRgba = true;
+        outSolidRgba = static_cast<uint32_t>(r0) |
+                       (static_cast<uint32_t>(g0) << 8) |
+                       (static_cast<uint32_t>(b0) << 16) |
+                       0xFF000000U;
+        return;
+    }
+
+    // 4) Para cualquier otra sala con bordes texturizados (ej. corredor de bosque morado 0x4E,
+    //    templos 0x05/0x10, etc.), continuar organicamente los 2 metatiles laterales (32px)
+    //    en lugar de mostrar franjas negras tipo 4:3.
+    outMode = SoleilOobMode::RepeatBorder32Px;
 }
 
 bool Vdp::tryActivateSoleilMap(int mapWidthPx,
@@ -536,6 +654,7 @@ bool Vdp::tryActivateSoleilMap(int mapWidthPx,
     mapCtx_.viewMaxX = mapWidthPx;
     mapCtx_.viewMinY = 0;
     mapCtx_.viewMaxY = mapHeightPx;
+    const uint16_t roomId = readWramWord(0xFE76U);
     if (!isWorldMap && rom_ != nullptr && rom_->isLoaded() && rom_->header().isSoleil) {
         // 1) Salas de pantalla unica fija 320x224 ($FFA4DE != 0: casas, cabanas, arboles y arenas
         //    de jefe, mas las 3 salas 2x1 de 320px 0x02/0x03/0x05):
@@ -544,7 +663,6 @@ bool Vdp::tryActivateSoleilMap(int mapWidthPx,
         // 2) Sub-salas estrechas dentro de mapas grandes (ej. Sala 0x4E con $A4FA=0..$A4FC=0):
         //    Acotar la vista al rango real [$A4FA..$A4FC+320) evita franja negra asimetrica a un
         //    lado y fugas hacia la habitacion contigua en el lado opuesto.
-        const uint16_t roomId = readWramWord(0xFE76U);
         const bool fixedSingleScreen = (readWramWord(0xA4DEU) != 0U) ||
                                        (roomId == 0x0002U) || (roomId == 0x0003U) || (roomId == 0x0005U);
         if (fixedSingleScreen) {
@@ -577,10 +695,11 @@ bool Vdp::tryActivateSoleilMap(int mapWidthPx,
     mapCtx_.baseCamY = bestCamY;
     mapCtx_.baseHScroll = actualH;
     mapCtx_.baseVScroll = actualV;
-    computeSoleilOobColor(mapWidthPx, mapHeightPx, rowStrideBytes, metatileMask,
+    computeSoleilOobStyle(roomId, mapWidthPx, mapHeightPx, rowStrideBytes, metatileMask,
                           mapCtx_.viewMinX, mapCtx_.viewMaxX, mapCtx_.viewMinY, mapCtx_.viewMaxY,
-                          mapCtx_.planeBDisabled,
-                          mapCtx_.oobColorIdx, mapCtx_.oobHighPrio, mapCtx_.oobUseBlack);
+                          isWorldMap,
+                          mapCtx_.oobMode, mapCtx_.oobColorIdx, mapCtx_.oobHighPrio,
+                          mapCtx_.oobUseSolidRgba, mapCtx_.oobSolidRgba);
     return true;
 }
 
@@ -1549,9 +1668,12 @@ void Vdp::renderScanline(int mdY, uint8_t* rgbaOut, int outW, int outH) const {
     };
 
     // En zonas extendidas fuera de los limites reales de la sala activa ([viewMinX, viewMaxX) x
-    // [viewMinY, viewMaxY)), rellenar directamente con el color solido de borde/fondo real
-    // sin repetir tiles sobrantes ni envolver planos de VRAM.
-    if (useWramMapExt) {
+    // [viewMinY, viewMaxY)), rellenar con el color solido de borde o continuar tiles organicamente.
+    const bool oobHasTiles = useWramMapExt &&
+                             (mapCtx_.oobMode != SoleilOobMode::Black) &&
+                             (mapCtx_.oobMode != SoleilOobMode::SolidColor);
+    const bool oobIsFinalBoss = useWramMapExt && (mapCtx_.oobMode == SoleilOobMode::FinalBossCosmic);
+    if (useWramMapExt && mapCtx_.oobMode == SoleilOobMode::SolidColor && !mapCtx_.oobUseSolidRgba) {
         for (int dstX = 0; dstX < renderW; ++dstX) {
             const int mdX = dstX - offsetX;
             const bool inActiveArea = (mdX >= 0 && mdX < activeW) && inActiveY;
@@ -1618,7 +1740,8 @@ void Vdp::renderScanline(int mdY, uint8_t* rgbaOut, int outW, int outH) const {
             }
 
             const bool inActiveArea = inActiveX && inActiveY;
-            if (!inActiveArea && isOutsideSoleilMap(mdX)) {
+            const bool oobPixel = !inActiveArea && isOutsideSoleilMap(mdX);
+            if (oobPixel && !oobIsFinalBoss && !(oobHasTiles && mapCtx_.targetPlaneB)) {
                 continue;
             }
 
@@ -1626,7 +1749,29 @@ void Vdp::renderScanline(int mdY, uint8_t* rgbaOut, int outW, int outH) const {
             int fineX = 0;
             int fineY = 0;
 
-            if (useSoleilExt && mapCtx_.isWorldMap && !mapCtx_.targetPlaneB) {
+            if (oobIsFinalBoss && oobPixel) {
+                // Sala 0x7F (Jefe Final): Plane B (ladrillos cosmicos) se extiende a la derecha
+                // y se espeja simetricamente a la izquierda para llenar 16:9 sin franjas negras.
+                const bool mirrorLeft = (mdX < 0);
+                const int srcMdX = mirrorLeft ? (319 - mdX) : mdX;
+                const int worldX = static_cast<int>(static_cast<uint32_t>(srcMdX - hScrollB) & planeWMask);
+                const int worldY = static_cast<int>(static_cast<uint32_t>(mdY + fixedVScrollB) & planeHMask);
+                const uint16_t entryAddr = static_cast<uint16_t>(
+                    planeBBase + ((worldY >> 3) * planeWTiles + (worldX >> 3)) * 2);
+                entry = readVramWord(entryAddr);
+                fineX = mirrorLeft ? (7 - (worldX & 7)) : (worldX & 7);
+                fineY = worldY & 7;
+            } else if (oobHasTiles && mapCtx_.targetPlaneB && oobPixel) {
+                const int wx = soleilOriginX + mdX;
+                const uint32_t key = 0x50000000U | (static_cast<uint32_t>(wx >> 3) & 0x0FFFFFFFU);
+                if (key != cachedKeyB) {
+                    cachedKeyB = key;
+                    cachedEntryB = sampleSoleilOobTile(wx, soleilWorldY);
+                }
+                entry = cachedEntryB;
+                fineX = wx & 7;
+                fineY = soleilWorldY & 7;
+            } else if (useSoleilExt && mapCtx_.isWorldMap && !mapCtx_.targetPlaneB) {
                 // Mapa general Plane B (caminos/rutas amarillas): leer directo desde WRAM $FF6C08 + ROM
                 // en toda la scanline para eliminar las franjas amarillas ($FF7408=0x0000),
                 // los caminos clonados por envoltorio de 256px en VRAM y cualquier costura de scroll.
@@ -1754,7 +1899,11 @@ void Vdp::renderScanline(int mdY, uint8_t* rgbaOut, int outW, int outH) const {
             }
 
             const bool inActiveArea = inActiveX && inActiveY;
-            if (!inActiveArea && (mapCtx_.extendPlaneBOnly || isOutsideSoleilMap(mdX))) {
+            const bool oobPixel = !inActiveArea && isOutsideSoleilMap(mdX);
+            if (!inActiveArea && mapCtx_.extendPlaneBOnly) {
+                continue;
+            }
+            if (oobPixel && !(oobHasTiles && !mapCtx_.targetPlaneB)) {
                 continue;
             }
 
@@ -1765,7 +1914,17 @@ void Vdp::renderScanline(int mdY, uint8_t* rgbaOut, int outW, int outH) const {
             int fineX = 0;
             int fineY = 0;
 
-            if (useWindow) {
+            if (oobHasTiles && !mapCtx_.targetPlaneB && oobPixel) {
+                const int wx = soleilOriginX + mdX;
+                const uint32_t key = 0x70000000U | (static_cast<uint32_t>(wx >> 3) & 0x0FFFFFFFU);
+                if (key != cachedKeyA) {
+                    cachedKeyA = key;
+                    cachedEntryA = sampleSoleilOobTile(wx, soleilWorldY);
+                }
+                entry = cachedEntryA;
+                fineX = wx & 7;
+                fineY = soleilWorldY & 7;
+            } else if (useWindow) {
                 const uint16_t entryAddr = static_cast<uint16_t>(
                     windowBase + ((mdY >> 3) * windowWTiles + (mdX >> 3)) * 2);
                 const uint32_t key = 0x10000000U | static_cast<uint32_t>(entryAddr);
@@ -2048,10 +2207,16 @@ void Vdp::renderScanline(int mdY, uint8_t* rgbaOut, int outW, int outH) const {
             continue;
         }
 
-        if (useWramMapExt && mapCtx_.oobUseBlack && prioBuf[dstX] == 0 &&
+        if (useWramMapExt && prioBuf[dstX] == 0 &&
             !((mdX >= 0 && mdX < activeW) && inActiveY) && isOutsideSoleilMap(mdX)) {
-            std::memcpy(rowOut + dstX * 4, &opaqueBlack, 4U);
-            continue;
+            if (mapCtx_.oobMode == SoleilOobMode::Black) {
+                std::memcpy(rowOut + dstX * 4, &opaqueBlack, 4U);
+                continue;
+            }
+            if (mapCtx_.oobMode == SoleilOobMode::SolidColor && mapCtx_.oobUseSolidRgba) {
+                std::memcpy(rowOut + dstX * 4, &mapCtx_.oobSolidRgba, 4U);
+                continue;
+            }
         }
 
         // En las esquinas exteriores redondeadas de las hojas verdes del selector de partida,

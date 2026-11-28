@@ -52,6 +52,16 @@ public:
     static void decodeMdColor(uint16_t mdColor, uint8_t& r, uint8_t& g, uint8_t& b);
 
 private:
+    enum class SoleilOobMode : uint8_t {
+        Black = 0,
+        SolidColor,
+        FillExteriorMeta,
+        PulpoCliff,
+        LeviatanPiers,
+        FinalBossCosmic,
+        RepeatBorder32Px
+    };
+
     struct SoleilMapContext {
         bool active{false};
         bool targetPlaneB{false};
@@ -60,6 +70,7 @@ private:
         bool extendPlaneBOnly{false};
         bool widenForegroundCanopy{false};
         uint8_t widenWindOverlayMode{0};
+        SoleilOobMode oobMode{SoleilOobMode::Black};
         int mapWidthPx{0};
         int mapHeightPx{0};
         int viewMinX{0};
@@ -77,7 +88,8 @@ private:
         int fgCamMaxX{0};
         uint8_t oobColorIdx{0};
         bool oobHighPrio{false};
-        bool oobUseBlack{false};
+        bool oobUseSolidRgba{false};
+        uint32_t oobSolidRgba{0xFF000000U};
     };
 
     enum class MenuWallMode : uint8_t {
@@ -98,6 +110,7 @@ private:
                                  int mapHeightPx,
                                  int rowStrideBytes,
                                  uint16_t metatileMask) const;
+    uint16_t sampleSoleilOobTile(int worldX, int worldY) const;
     uint16_t sampleSoleilWorldMapPlaneB(int worldX, int worldY) const;
     bool verifySoleilWorldMapPlaneB(int candCamX,
                                     int candCamY,
@@ -113,7 +126,8 @@ private:
                               uint16_t planeBase,
                               int actualHScroll,
                               int actualVScroll) const;
-    void computeSoleilOobColor(int mapWidthPx,
+    void computeSoleilOobStyle(uint16_t roomId,
+                               int mapWidthPx,
                                int mapHeightPx,
                                int rowStrideBytes,
                                uint16_t metatileMask,
@@ -121,10 +135,12 @@ private:
                                int viewMaxX,
                                int viewMinY,
                                int viewMaxY,
-                               bool planeBDisabled,
+                               bool isWorldMap,
+                               SoleilOobMode& outMode,
                                uint8_t& outColorIdx,
                                bool& outHighPrio,
-                               bool& outUseBlack) const;
+                               bool& outUseSolidRgba,
+                               uint32_t& outSolidRgba) const;
     bool tryActivateSoleilMap(int mapWidthPx,
                               int mapHeightPx,
                               int rowStrideBytes,

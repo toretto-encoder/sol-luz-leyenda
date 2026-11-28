@@ -1,6 +1,6 @@
 # Estado del Proyecto — Sol, Luz y Leyenda (Trilogía RPG Mega Drive para Android)
 
-> Última actualización: **Fase 5C implementada (pendiente de prueba en Android)** — Pulido integral de **16:9** (y consistencia en `8:7`/`1:1`) en *Soleil* a partir de las capturas del usuario y análisis de las 140 salas de la ROM: eliminada la bruma estacionada en los laterales de la playa con viento (`0x1C` / `0x57`), océano continuo sin parpadeos en el jefe **Baron** (`0x78`), recorte exacto de salas fijas (`$FFA4DE=1`) y sub-salas estrechas (`0x4E`, etc.) eliminando basura derecha en interiores y asimetrías en arenas de jefe, y fondo continuo en el jefe Corazón (`0x81`).
+> Última actualización: **Fase 5D implementada (pendiente de prueba en Android)** — Verificados en Android el viento de la playa (`0x1C`), interiores y el océano infinito del jefe Baron (`0x78`). En **5D** se sustituyen todas las franjas negras de salas fijas y pasillos estrechos por extensiones continuas con tiles reales en `16:9`/`8:7`/`1:1` (jefes `0x7A..0x7E`, Pulpo `0x39`, Leviatán `0x58`, Jefe Final `0x7F`, Madre Monstruo `0x81`, Altar de cristal `0x11`/`0x03` y bosque morado `0x4E`) y se añaden atajos temporales **L2 / R2** para cambiar de sala sin abrir el menú de depuración.
 
 ## 1. ROMs locales analizadas (NUNCA suben a GitHub — bloqueadas en `.gitignore`)
 - **`rom_local/Soleil (Spain).md`**: `2 MB` (`GM MK-01182-00`, oct 1994), binario directo, Región `'E'` (PAL → motor a 60 Hz), 3 botones (`'J'`), SRAM `8 KB` (`0x200001–0x203FFF`), checksum `0x9878`.
@@ -93,17 +93,22 @@
      - Disposición automática de 6 botones (`A/B/C` abajo, `X/Y/Z` arriba + `MODE` y `START`) en juegos `'J6'`, conservando 3 botones en *Soleil* y *Light Crusader* (OK).
   3. **APK etiquetada con Fase 5B (`build.gradle.kts`, `android-apk.yml`, `NativeEngine.kt`, `MainActivity.kt`):**
      - Artefacto `sol-luz-leyenda-fase5b-debug.apk` (`versionCode = 21`, `versionName = "0.6.1-fase5b"`).
-- **Fase 5C (en curso — lista para prueba en Android):**
-  1. **Bruma/viento lateral en Playa Anémona y Tormenta en `16:9` (`vdp.h`, `vdp.cpp`):**
-     - En la sala `0x1C` (`$FFA56C=4`, `MapB 0x29`, 320 px transparentes + 192 px de bruma) y `0x57` (`$FFA56C=6`, `MapB 0x6B`), solo en `16:9` (`renderW > activeW`) se ensancha el hueco transparente central en `renderW - activeW` (`106 px`) reescalando el periodo de scroll de `512` a `618 px`: en reposo desaparece la bruma estacionada a ambos lados y cuando sopla el viento cruza de extremo a extremo sin saltos ni tocar `4:3`/`8:7`/`1:1`.
-  2. **Arena del jefe Baron (`0x78`, `$FFA56C=7`, `R11=0x04`) a pantalla completa sin parpadeo (`vdp.h`, `vdp.cpp`):**
-     - En lugar de caer al borde `detectUniformBorderColor()` (que parpadeaba entre celeste y negro al muestrear agua animada), se activa `extendPlaneBOnly`: Plane B (océano infinito continuo `MapB 0x61`) llena sin costuras todo `16:9`, `8:7` y `1:1`, mientras Plane A conserva la inclinación real por columnas de 2 celdas dentro de `320×224`.
-  3. **Interiores con basura a la derecha, arenas de jefe y sub-salas estrechas (`0x4E`, etc.) (`vdp.h`, `vdp.cpp`):**
-     - Las 56 salas de pantalla única fija (`$FFA4DE=1` + `0x02`/`0x03`/`0x05`) se acotan a su área útil real `[0..320)×[0..224)` en lugar del búfer WRAM de `512×256`, eliminando las columnas sobrantes `20..31` (tiras de troncos, muros marrones, franja cian en casas/cabañas y hierba sobrante a la derecha de los jefes).
-     - En salas con scroll y sub-salas estrechas (`$FFA4FA..$FFA4FC`, como `0x4E` con ancho `320 px` en `[0..320)`), la vista se acota al rango activo de la sub-sala evitando franja negra asimétrica a un lado y fugas a la habitación contigua en el otro.
-     - En salas con marco sobre fondo liso sin Plane B (como el jefe Corazón `0x81`, `Map 0x6A`), si los 6 puntos del perímetro exterior son transparentes (`colorIdx == 0`), se extiende limpiamente el color de fondo `regs_[7]` a ambos lados en lugar de negro.
-  4. **APK y accesos directos de depuración etiquetados con Fase 5C (`build.gradle.kts`, `android-apk.yml`, `NativeEngine.kt`, `MainActivity.kt`):**
-     - Artefacto `sol-luz-leyenda-fase5c-debug.apk` (`versionCode = 22`, `versionName = "0.6.2-fase5c"`) y lista de teletransporte actualizada con accesos directos a las salas corregidas (`0x1C`, `0x35`, `0x4E`, `0x57`, `0x58`, `0x78`, `0x7B`, `0x7D`, `0x7E`, `0x7F`, `0x81`).
+- **Fase 5C (commit `32614a9`, verificada en Android):**
+  1. **Bruma/viento lateral en Playa Anémona (`0x1C`) y Tormenta (`0x57`) en `16:9` (OK).**
+  2. **Arena del jefe Baron (`0x78`) con océano infinito continuo sin parpadeo ni franjas negras (OK).**
+  3. **Interiores (casas de piedra, cabañas, árbol del conejo) limpios sin basura a la derecha (OK).**
+- **Fase 5D (en curso — lista para prueba en Android):**
+  1. **Extensión real con tiles y fondos continuos en todas las arenas de jefe y salas estrechas — cero franjas negras en `16:9` (`vdp.h`, `vdp.cpp`):**
+     - **Jefes de mazmorra (`0x7A..0x7E` — Ojo, Manos, Nota, Manzanas, Araña):** `FillExteriorMeta` continúa a ambos lados la roca musgosa exterior (`metatile 0x002`).
+     - **Jefe Pulpo (`0x39`):** `PulpoCliff` mantiene cueva azul arriba (`y<=8`) y continúa el acantilado y suelo verde limpio sin duplicar erizos (`cols 1 / 18`) abajo (`y>=9`).
+     - **Jefe Leviatán (`0x58` y `0x02`):** `LeviatanPiers` extiende el parapeto superior verde azulado (`y=0..1`) y pilares de piedra adoquinada azul (`metatile 0x130`) enmendando puentes y estanques.
+     - **Jefe Final (`0x7F`):** `FinalBossCosmic` espeja simétricamente los ladrillos cósmicos de Plane B a la izquierda y continúa los octógonos de cristal azul cada `64 px` en Plane A (`y>=10`).
+     - **Madre Monstruo / Corazón (`0x81`) y Altar de Cristal (`0x11` / `0x03`):** detección de perímetro de color sólido real mediante `sampleActiveLayerRgb()` en los 6 puntos exteriores, rellenando sin costuras en morado-azulado y verde azulado oscuro respectivamente.
+     - **Bosque morado (`0x4E`) y resto de pasillos estrechos texturizados:** `RepeatBorder32Px` continúa orgánicamente los 2 metatiles laterales (`32 px`) a izquierda y derecha.
+  2. **Atajos temporales L2 / R2 de cambio rápido de sala en *Soleil* (`MainActivity.kt`):**
+     - Controlados por `DEBUG_TOOLS_ENABLED` (se retirarán automáticamente en Fase 8) y compatibles tanto con botones digitales (`KEYCODE_BUTTON_L2`/`R2`) como con gatillos analógicos (`AXIS_LTRIGGER`/`BRAKE` y `AXIS_RTRIGGER`/`GAS`), mostrando un aviso instantáneo con la sala actual.
+  3. **APK etiquetada con Fase 5D (`build.gradle.kts`, `android-apk.yml`, `NativeEngine.kt`, `MainActivity.kt`):**
+     - Artefacto `sol-luz-leyenda-fase5d-debug.apk` (`versionCode = 23`, `versionName = "0.6.3-fase5d"`).
 
 ## 3. Resumen del estado actual y hoja de ruta
 - **Launcher y juegos:** Pantalla **«Sol, Luz y Leyenda»** con *Soleil*, *The Story of Thor* y *Light Crusader* funcionando a 60 Hz, ROM y guardado SRAM independientes por juego (`soleil_save.srm`, `thor_save.srm`, `lightcrusader_save.srm`).

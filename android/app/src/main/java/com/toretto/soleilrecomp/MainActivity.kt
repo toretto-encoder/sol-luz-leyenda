@@ -76,6 +76,10 @@ class MainActivity : Activity() {
     private var keyPadMask = 0
     private var axisPadMask = 0
     private var launcherAxisNavDir = 0
+    private var debugL2AxisPressed = false
+    private var debugR2AxisPressed = false
+    private var lastDebugRoomStepMs = 0L
+    private var debugRoomToast: Toast? = null
 
     private var customKeyA = KEY_UNSET
     private var customKeyB = KEY_UNSET
@@ -185,7 +189,7 @@ class MainActivity : Activity() {
         }
 
         titleView = TextView(this).apply {
-            text = "Soleil 5C"
+            text = "Soleil 5D"
             maxLines = 1
             ellipsize = TextUtils.TruncateAt.END
             setTextColor(Color.parseColor("#F8FAFC"))
@@ -354,7 +358,7 @@ class MainActivity : Activity() {
         }
 
         val appSubtitle = TextView(this).apply {
-            text = "Fase 5C · Trilogía RPG Mega Drive (60 Hz)"
+            text = "Fase 5D · Trilogía RPG Mega Drive (60 Hz)"
             gravity = Gravity.CENTER
             setTextColor(Color.parseColor("#94A3B8"))
             setTextSize(TypedValue.COMPLEX_UNIT_SP, 12f)
@@ -711,6 +715,16 @@ class MainActivity : Activity() {
             return true
         }
 
+        if (DEBUG_TOOLS_ENABLED && activeSlot == GameSlot.SOLEIL &&
+            (event.keyCode == KeyEvent.KEYCODE_BUTTON_L2 || event.keyCode == KeyEvent.KEYCODE_BUTTON_R2)
+        ) {
+            if (event.action == KeyEvent.ACTION_DOWN && event.repeatCount == 0) {
+                hideTouchControlsOnPhysicalInput()
+                stepSoleilDebugRoom(if (event.keyCode == KeyEvent.KEYCODE_BUTTON_L2) -1 else 1)
+            }
+            return true
+        }
+
         val bit = mapKeyCodeToPadBit(event.keyCode)
         if (bit != 0) {
             if (event.action == KeyEvent.ACTION_DOWN) {
@@ -749,6 +763,22 @@ class MainActivity : Activity() {
                 }
                 launcherAxisNavDir = navDir
                 return true
+            }
+
+            if (DEBUG_TOOLS_ENABLED && activeSlot == GameSlot.SOLEIL) {
+                val l2Now = event.getAxisValue(MotionEvent.AXIS_LTRIGGER) > 0.5f ||
+                    event.getAxisValue(MotionEvent.AXIS_BRAKE) > 0.5f
+                val r2Now = event.getAxisValue(MotionEvent.AXIS_RTRIGGER) > 0.5f ||
+                    event.getAxisValue(MotionEvent.AXIS_GAS) > 0.5f
+                if (l2Now && !debugL2AxisPressed) {
+                    hideTouchControlsOnPhysicalInput()
+                    stepSoleilDebugRoom(-1)
+                } else if (r2Now && !debugR2AxisPressed) {
+                    hideTouchControlsOnPhysicalInput()
+                    stepSoleilDebugRoom(1)
+                }
+                debugL2AxisPressed = l2Now
+                debugR2AxisPressed = r2Now
             }
 
             var mask = 0
@@ -1235,6 +1265,33 @@ class MainActivity : Activity() {
             }
             .setNegativeButton("Atrás") { _, _ -> openDebugMenu() }
             .show()
+    }
+
+    private fun stepSoleilDebugRoom(delta: Int) {
+        if (!DEBUG_TOOLS_ENABLED || isLauncherVisible || activeSlot != GameSlot.SOLEIL) {
+            return
+        }
+        val now = android.os.SystemClock.uptimeMillis()
+        if (now - lastDebugRoomStepMs < 200L) {
+            return
+        }
+        lastDebugRoomStepMs = now
+        val target = viewportView.withEngineLock {
+            val cur = engine.getDebugCurrentRoom()
+            if (cur < 0) -1 else (cur + delta + 0x8C) % 0x8C
+        }
+        if (target < 0) {
+            return
+        }
+        val ok = viewportView.withEngineLock { engine.debugWarpRoom(target) }
+        if (ok) {
+            debugRoomToast?.cancel()
+            debugRoomToast = Toast.makeText(
+                this,
+                String.format("Sala 0x%02X (%03d)", target, target),
+                Toast.LENGTH_SHORT
+            ).also { it.show() }
+        }
     }
 
     private fun warpSoleilRoomAndResume(roomId: Int) {
