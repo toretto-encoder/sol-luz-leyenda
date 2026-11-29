@@ -127,12 +127,12 @@ jobs:
         run: |
           set -euo pipefail
           mkdir -p dist
-          cp android/app/build/outputs/apk/debug/app-debug.apk dist/sol-luz-leyenda-fase6e-debug.apk
-          ls -lh dist/sol-luz-leyenda-fase6e-debug.apk
+          cp android/app/build/outputs/apk/debug/app-debug.apk dist/sol-luz-leyenda-fase6f-debug.apk
+          ls -lh dist/sol-luz-leyenda-fase6f-debug.apk
 
       - name: Subir APK como artefacto descargable
         uses: actions/upload-artifact@v4
         with:
-          name: sol-luz-leyenda-fase6e-debug-apk
-          path: dist/sol-luz-leyenda-fase6e-debug.apk
+          name: sol-luz-leyenda-fase6f-debug-apk
+          path: dist/sol-luz-leyenda-fase6f-debug.apk
           retention-days: 30

@@ -174,6 +174,7 @@ private:
                               int actualHScroll,
                               int actualVScroll,
                               bool isPrimary,
+                              bool allowBlankOnly,
                               const ThorPlaneState& prevPlane,
                               ThorPlaneState& outPlane) const;
     void prepareThorFrameContext(const ThorMapContext& prevThorCtx);
