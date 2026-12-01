@@ -212,6 +212,14 @@ bool MemoryBus::warpThorRoom(int roomId) {
     if ((state != 0x0008U && state != 0x000CU) || workRam_[0x1996U] != 0U || readWramWord(0x1A70U) == 0U) {
         return false;
     }
+    if (roomId == 0x10A0C) {
+        // Acceso directo Debug al pasillo superior de 0A-0C (coordenadas oficiales al entrar desde 0A-0B)
+        thorWarpRoomId_ = 0x0A0CU;
+        thorWarpSpawnX_ = 952U;
+        thorWarpSpawnY_ = 232U;
+        thorWarpPending_ = true;
+        return true;
+    }
     RomImage::ThorZoneEntry entry{};
     if (!rom_->findThorZone(roomId, entry)) {
         return false;

@@ -1,6 +1,6 @@
 # Estado del Proyecto — Sol, Luz y Leyenda (Trilogía RPG Mega Drive para Android)
 
-> Última actualización: **Fase 6J (*The Story of Thor*) — Corrección definitiva de `0C-06` (`extend0C06Sides` habilitado sobre su plano primario real Plane B), acceso directo real al Jefe Golem de Piedra (`05-0A` / `05-10 BOSS`), y corrección real del mapa de colisiones para el haz de luz cálida en todas las salidas inferiores (`$FF16F0 bit 7`, tabla de transitabilidad `$00987C` máscara `0x135E` y fila límite real `ty`) (*Soleil* 100 % intacto)** (APK `sol-luz-leyenda-fase6j-debug.apk`). Siguiente paso: verificar **Fase 6J** en Android y arrancar **Fase 7 (*Light Crusader*)**.
+> Última actualización: **Fase 6K (*The Story of Thor*) — `0C-06` verificado OK, acceso directo al pasillo superior de `0A-0C` (`952, 232`) y `0A-0B` (camino al Golem), corrección definitiva de los haces de luz en salidas inferiores (límite `initFunc`, `$40(a0)`, `0E-00` caja ancha, `0E-01` `cmpi.w Y` y exclusiones `07-05`/`0B-0B..0D`/`0C-01`/`0C-03`/`0C-14`/`0C-15`), y limpieza total de bordes en `12-00` (`UCHI.ISLAND`) en `16:9`, `8:7` y `1:1` (*Soleil* 100 % intacto)** (APK `sol-luz-leyenda-fase6k-debug.apk`). Siguiente paso: verificar **Fase 6K** en Android y arrancar **Fase 7 (*Light Crusader*)**.
 
 ## 1. ROMs locales analizadas (NUNCA suben a GitHub — bloqueadas en `.gitignore`)
 - **`rom_local/Soleil (Spain).md`**: `2 MB` (`GM MK-01182-00`, oct 1994), binario directo, Región `'E'` (PAL → motor a 60 Hz), 3 botones (`'J'`), SRAM `8 KB` (`0x200001–0x203FFF`), checksum `0x9878`.
@@ -217,28 +217,31 @@
      - Artefacto `sol-luz-leyenda-fase6h-debug.apk` (`versionCode = 34`, `versionName = "0.7.7-fase6h"`).
 - **Fase 6I (commit `6bde4ef`, probada en Android):**
   - El haz de luz cálida en `08-03` se vio exactamente como se buscaba (OK), pero reveló 3 errores técnicos que se corrigen en Fase 6J: `0C-06` usa Plane B como plano primario (`!primaryIsPlaneB` bloqueaba `extend0C06Sides`), el Jefe Golem de Piedra es `05-0A` (`05-10 BOSS`) y no `0A-0F`, y el mapa de colisiones usa los 4 bits bajos contra la tabla `$00987C` (`0x10` = muro, `0x01`/`0x81` = suelo) en la fila límite inferior (`ty = mapHTiles - 1`), no el bit 7.
-- **Fase 6J (en curso — cierre de los 3 puntos de *The Story of Thor*, *Soleil* 100 % intacto):**
-  1. **Extensión lateral real `16:9` en `0C-06` (`vdp.cpp`):**
-     - Eliminada la condición errónea `!primaryIsPlaneB` en `extend0C06Sides` (en `0C-06` el plano primario es Plane B `$FF173E`), activando la repetición limpia de `16 px` exteriores a ambos lados (suelo marrón abajo y muro de ladrillos de 16 px arriba) sin fundido a negro ni saltos.
-  2. **Acceso directo real al Jefe Golem de Piedra (`MainActivity.kt`):**
-     - Verificado contra las conexiones del Overworld en la ROM (`00-0C WHARF` / `00-0B MARSHY2` → Área `05`) y todas las salas `BOSS`: el Jefe Golem de Piedra (Rock Monster) es **`05-0A` (`05-10 BOSS`)**. Corregido el acceso directo en **Debug**.
-  3. **Haz de luz cálida en salidas inferiores operativo en todo el juego (`vdp.cpp`):**
-     - Selección del mapa de colisiones fiel a la ROM (`($FF16F0 & 0x80) != 0 ? 0x1770 : 0x1766`), comprobación real de transitabilidad mediante la tabla oficial `$00987C` (máscara `0x135E` sobre los 4 bits bajos: `0x01`/`0x81` suelo, `0x10` muro) y lectura de la fila límite real del hueco de salida (`ty = (viewMaxY >> 3) + 1`, con fallback a `(viewMaxY >> 3) - 1` y `mapHTiles - 1`), verificado contra la ROM en `0E-04` (`[136..184]`), `0A-04` (`[232..280]` y `[408..456]`), `08-03` y las demás salas del juego.
-  4. **APK etiquetada con Fase 6J (`build.gradle.kts`, `android-apk.yml`, `NativeEngine.kt`, `MainActivity.kt`):**
-     - Artefacto `sol-luz-leyenda-fase6j-debug.apk` (`versionCode = 36`, `versionName = "0.7.9-fase6j"`).
+- **Fase 6J (commit `8566387`, probada en Android):**
+  - **`0C-06` (Puente Fortaleza) verificado OK y cerrado.**
+  - Haces de luz en salidas inferiores operativos en todo el juego; revisión detallada en Android identificó falsos positivos por invasión de sala siguiente (`07-05`, `0C-15`), confusión `$41`/`$40` (`0C-03`), salas donde no conviene luz (`0C-14`, `0C-01`, `0B-0B..0D`), faltantes `0E-00`/`0E-01`, acceso al pasillo superior de `0A-0C` y defectos de borde en `12-00`.
+- **Fase 6K (en curso — pulido final de *The Story of Thor*, *Soleil* 100 % intacto):**
+  1. **Acceso directo al pasillo superior de `0A-0C` (`memory_bus.cpp`, `MainActivity.kt`):**
+     - Nuevo acceso directo Debug `0A-0C Parte Superior (camino al Golem)` (`0x10A0C` -> `0A-0C` en coordenadas oficiales `952, 232` desde `0A-0B`) y `0A-0B Sala previa a 0A-0C superior` (con todas las llaves/gemas al máximo en **Desbloquear todo**).
+  2. **Pulido definitivo de haces de luz en salidas inferiores (`vdp.cpp`):**
+     - Escaneo acotado a `initFunc` (evita invadir la sala siguiente en ROM: `07-05`, `0C-15`), corte en `$40(a0)`/`rts` (`0C-03`), soporte a cajas `C362` anchas (`0E-00`) y `cmpi.w #Y,$C(a0); bcc/bge` (`0E-01`), y exclusión explícita de `07-05`, `0B-0B`, `0B-0C`, `0B-0D`, `0C-01`, `0C-03`, `0C-14` y `0C-15`.
+  3. **Limpieza de bordes en `12-00` (`UCHI.ISLAND`) (`vdp.cpp`):**
+     - Recorte de `viewMaxX` a `312` para ocultar los marcadores rojo/amarillo de la columna derecha en `16:9`/`8:7`/`1:1` (dejando `4:3` intacto) y bordes superior/inferior limpios en negro puro (`baseCamY..baseCamY+224`) en `1:1` y `8:7` sin clonado ni plataformas adyacentes.
+  4. **APK etiquetada con Fase 6K (`build.gradle.kts`, `android-apk.yml`, `NativeEngine.kt`, `MainActivity.kt`):**
+     - Artefacto `sol-luz-leyenda-fase6k-debug.apk` (`versionCode = 37`, `versionName = "0.7.10-fase6k"`).
 - **Fase 7 (*Light Crusader*, en pausa hasta cerrar estos detalles de Thor):**
   - Análisis inicial completado sobre `rom_local/Light Crusader (Europe) (En,Fr,De,Es).md` (2 MB): 8 plantas en tabla `0x007152`, sala actual `$FFF016` (`planta<<8 | sala`), transición `$FFEFE6` + `$FFEFE8`, tilemap completo en WRAM (`$FFFF0E00`/`$FFFF0F00` macrobloques 16×16 + `$FFFF1000` + `$FFFF5000`), cámara `$FFC8BC/$FFC8BE`, HUD en capa Window (`R18=4`), menú debug oficial `FLOOR`/`ROOM` en `0x027700..0x027A80`. Sin cambios de código todavía.
 
 ## 3. Resumen del estado actual y hoja de ruta
 - **Launcher y juegos:** Pantalla **«Sol, Luz y Leyenda»** con *Soleil*, *The Story of Thor* y *Light Crusader* funcionando a 60 Hz, ROM y guardado SRAM independientes por juego (`soleil_save.srm`, `thor_save.srm`, `lightcrusader_save.srm`).
 - **Soleil (COMPLETADO AL 100 %):** `4:3`, `16:9`, `8:7` y `1:1` reales sin deformación ni cortes, dosel lateral de árboles en `16:9` ajustado al límite de `4:3`, sin ralentizaciones (Turbo 68K), sin popping de sprites y con Modo Depuración (Modo Dios + Desbloquear todo + salto a cualquiera de las 140 salas `0x00..0x8B` y `L2`/`R2`). **Regla:** no tocar ni regresar nada de *Soleil* en las fases siguientes.
-- **The Story of Thor (EN PROGRESO — Fase 6J):**
-  - Verificado OK hasta Fase 6F + glitch de créditos confirmado y resuelto desactivando Turbo 68K en cinemáticas/créditos (`!vdp_.isThorMapActive()`).
-  - Modo Debug completo: zona en vivo (`Thor 6J · Zona XX-YY`), Modo Dios (HP+SP infinitos), Desbloquear todo (4 Espíritus + 7 armas ∞ + objetos + gemas), salto rápido `L2`/`R2`, selector de las 186 zonas oficiales y accesos directos a `05-0A` (Jefe Golem de Piedra) y `0C-06`.
-  - Pendiente de verificar en Android con la APK `sol-luz-leyenda-fase6j-debug.apk`:
-    1. Extensión lateral `16:9` real en `0C-06` (habilitada sobre Plane B).
-    2. Ampliación de SAT a 127 sprites (`$A13100..$A134FF`) en el Jefe Golem de Piedra (`05-0A` / `05-10 BOSS`).
-    3. Haz de luz cálida sutil en salidas inferiores en todo el juego (`0E-04`, `0A-04`, `08-03`, etc.).
+- **The Story of Thor (EN PROGRESO — Fase 6K):**
+  - Verificado OK hasta Fase 6F + glitch de créditos resuelto + `0C-06` verificado OK en Fase 6J.
+  - Modo Debug completo: zona en vivo (`Thor 6K · Zona XX-YY`), Modo Dios (HP+SP infinitos), Desbloquear todo (4 Espíritus + 7 armas ∞ + objetos + gemas/llaves al máximo), salto rápido `L2`/`R2`, selector de las 186 zonas oficiales y accesos directos a `0A-0C` parte superior (`952, 232`), `0A-0B` y `0C-06`.
+  - Pendiente de verificar en Android con la APK `sol-luz-leyenda-fase6k-debug.apk`:
+    1. Acceso al Golem desde `0A-0C Parte Superior` / `0A-0B` y comprobación de SAT 127 sprites (puertas/antorchas).
+    2. Haces de luz en salidas inferiores (`0E-00`, `0E-01` añadidos; `07-05`, `0B-0B..0D`, `0C-01`, `0C-03`, `0C-14`, `0C-15` eliminados).
+    3. Sala `12-00` (`UCHI.ISLAND`) limpia sin defectos rojo/amarillo ni clonados en `16:9`, `8:7` y `1:1`.
   - **Regla:** *Soleil* 100 % intacto en todo momento. Una vez cerrados estos puntos de *The Story of Thor*, retomar **Fase 7 (*Light Crusader*)** (análisis inicial de la ROM ya recogido arriba).
 - **Controles y rendimiento:** Hilo dedicado acoplado a VSync de 60 Hz, audio FM + PSG a 44.100 Hz estéreo, soporte físico y táctil de 3 y 6 botones (verificado en Retroid Pocket Classic `8:7`, Anbernic RG Rotate `1:1` y Retroid Pocket DUO `16:9`), remapeador `A/B/C` + `X/Y/Z/Mode`.
 - **Próximos pasos acordados:**

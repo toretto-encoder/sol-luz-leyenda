@@ -561,6 +561,14 @@ void Vdp::prepareThorFrameContext(const ThorMapContext& prevThorCtx) {
         thorCtx_.viewMinY = std::max(thorCtx_.viewMinY, primary.baseCamY);
         thorCtx_.viewMaxY = std::min(thorCtx_.viewMaxY, primary.baseCamY + 224);
     }
+    // Isla Secreta (12-00, UCHI.ISLAND): recortar la columna derecha con marcadores rojo/amarillo
+    // (cols 39 -> x=312..319) para que 16:9 solo funda agua azul limpia, y fijar los limites
+    // verticales al cuadro activo 224 px para evitar clonados y plataformas adyacentes en 1:1/8:7.
+    if (roomId == 0x1200U) {
+        thorCtx_.viewMaxX = std::min(thorCtx_.viewMaxX, 312);
+        thorCtx_.viewMinY = std::max(thorCtx_.viewMinY, primary.baseCamY);
+        thorCtx_.viewMaxY = std::min(thorCtx_.viewMaxY, primary.baseCamY + 224);
+    }
     // Zona 07-04 (Jefe serpiente de piedra): Plane B (256x32 = 2048x256 px) es el pasillo
     // cuya bahia arquitectonica final de 16 tiles (cols 240..255: 2 pilares + hornacina con
     // estatua + suelo adoquinado de periodo 8) encaja sin costuras; Plane A (128x64) dibuja
@@ -672,6 +680,14 @@ void Vdp::prepareThorFrameContext(const ThorMapContext& prevThorCtx) {
         }
     }
 
+    if (roomId == 0x1200U) {
+        // Bordes superior e inferior limpios en negro puro en 1:1 y 8:7 (sin clonado vertical)
+        thorCtx_.solidTop = true;
+        thorCtx_.solidBottom = true;
+        thorCtx_.oobUseSolidRgba = true;
+        thorCtx_.oobSolidRgba = 0xFF000000U;
+    }
+
     // Ayuda visual sutil para salidas por el borde inferior (Opcion A — haz de luz calida en el
     // suelo): analiza el script de salida activo de la sala ($FF16EC) y el mapa de colisiones en
     // WRAM ($FF1766 / $FF1770) para detectar los huecos transitables exactos de salida hacia abajo.
@@ -679,14 +695,27 @@ void Vdp::prepareThorFrameContext(const ThorMapContext& prevThorCtx) {
     // visible de la pantalla esta en maxCamY + 224 (no en +240).
     ++thorAnimTick_;
     thorCtx_.bottomExitCount = 0;
+    const bool suppressBottomGlow =
+        (roomId == 0x0705U) || (roomId == 0x0B0BU) || (roomId == 0x0B0CU) ||
+        (roomId == 0x0B0DU) || (roomId == 0x0C01U) || (roomId == 0x0C03U) ||
+        (roomId == 0x0C14U) || (roomId == 0x0C15U);
     const int roomVisibleBottomY = std::min(thorCtx_.viewMaxY, maxCamY + 224);
-    if (rom_ != nullptr && rom_->isLoaded() && workRam_ != nullptr && (roomId >> 8) >= 1U) {
+    if (!suppressBottomGlow && rom_ != nullptr && rom_->isLoaded() && workRam_ != nullptr && (roomId >> 8) >= 1U) {
         const uint32_t hdrPtr = readWramLong(0x16ECU);
         if (hdrPtr >= 0x010000U && hdrPtr + 6U < rom_->bytes().size()) {
+            const int16_t initRelOff = static_cast<int16_t>(rom_->read16(hdrPtr));
+            const int32_t initFuncSigned = static_cast<int32_t>(hdrPtr) + static_cast<int32_t>(initRelOff);
             const int16_t relOff = static_cast<int16_t>(rom_->read16(hdrPtr + 2U));
             const int32_t exitFuncSigned = static_cast<int32_t>(hdrPtr + 2U) + static_cast<int32_t>(relOff);
             if (exitFuncSigned >= 0x010000 && static_cast<size_t>(exitFuncSigned + 0x160) < rom_->bytes().size()) {
                 const uint32_t exitFunc = static_cast<uint32_t>(exitFuncSigned);
+                // En la ROM, initFn sigue inmediatamente a exitFn (y tras initFn viene la sala
+                // siguiente): acotar el escaneo a initFunc evita invadir scripts de otras salas
+                // (ej. 07-05, 0C-15).
+                const uint32_t exitFuncEnd =
+                    (initFuncSigned > exitFuncSigned)
+                        ? std::min<uint32_t>(exitFunc + 0x160U, static_cast<uint32_t>(initFuncSigned))
+                        : (exitFunc + 0x160U);
                 auto addExitSpan = [&](int xMin, int xMax, int yBot) {
                     xMin = std::clamp(xMin, thorCtx_.viewMinX, thorCtx_.viewMaxX);
                     xMax = std::clamp(xMax, thorCtx_.viewMinX, thorCtx_.viewMaxX);
@@ -706,11 +735,11 @@ void Vdp::prepareThorFrameContext(const ThorMapContext& prevThorCtx) {
 
                 bool hasBottomBoundaryExit = false;
                 uint32_t bottomCheckPc = 0U;
-                for (uint32_t pc = exitFunc; pc + 18U <= exitFunc + 0x160U; pc += 2U) {
+                for (uint32_t pc = exitFunc; pc + 8U <= exitFuncEnd; pc += 2U) {
                     const uint16_t w0 = rom_->read16(pc);
                     // 1) Caja explicita C362 en el borde inferior:
                     //    move.l #$XXXXYYYY,d1; move.l #$XXXXYYYY,d2; jsr ($0000C362).l
-                    if (w0 == 0x223CU && rom_->read16(pc + 6U) == 0x243CU &&
+                    if (pc + 18U <= exitFuncEnd && w0 == 0x223CU && rom_->read16(pc + 6U) == 0x243CU &&
                         rom_->read16(pc + 12U) == 0x4EB9U && rom_->read32(pc + 14U) == 0x0000C362U) {
                         const uint32_t d1 = rom_->read32(pc + 2U);
                         const uint32_t d2 = rom_->read32(pc + 8U);
@@ -719,7 +748,23 @@ void Vdp::prepareThorFrameContext(const ThorMapContext& prevThorCtx) {
                         const int bx1 = static_cast<int>((d2 >> 16) & 0xFFFFU) * 8 + 8;
                         const int by1 = static_cast<int>(d2 & 0xFFFFU) * 8 + 8;
                         if (by0 >= roomVisibleBottomY - 32 && by1 <= thorCtx_.viewMaxY + 16) {
-                            addExitSpan(bx0, bx1, std::min(by1, roomVisibleBottomY));
+                            if (bx1 - bx0 > 304) {
+                                // Caja de borde inferior completa (ej. 0E-00): delegar al mapa de colisiones
+                                hasBottomBoundaryExit = true;
+                            } else {
+                                addExitSpan(bx0, bx1, std::min(by1, roomVisibleBottomY));
+                            }
+                        }
+                    }
+                    // 1b) Comprobacion directa de coordenada Y inferior (ej. 0E-01):
+                    //     cmpi.w #Y,$000C(a0); bcc/bge -> warp
+                    if (!hasBottomBoundaryExit && pc + 8U <= exitFuncEnd &&
+                        w0 == 0x0C68U && rom_->read16(pc + 4U) == 0x000CU) {
+                        const int cmpY = static_cast<int>(rom_->read16(pc + 2U));
+                        const uint16_t br = rom_->read16(pc + 6U);
+                        if (cmpY >= roomVisibleBottomY - 48 && cmpY <= thorCtx_.viewMaxY + 16 &&
+                            ((br & 0xFF00U) == 0x6400U || (br & 0xFF00U) == 0x6C00U)) {
+                            hasBottomBoundaryExit = true;
                         }
                     }
                     // 2) Comprobacion de borde inferior ($41(a0) bit 3 + bit 1):
@@ -728,8 +773,12 @@ void Vdp::prepareThorFrameContext(const ThorMapContext& prevThorCtx) {
                     if (!hasBottomBoundaryExit && w0 == 0x1028U && rom_->read16(pc + 2U) == 0x0041U) {
                         bool sawBit3 = false;
                         bool sawBit1 = false;
-                        for (uint32_t k = pc + 4U; k + 4U <= pc + 28U; k += 2U) {
+                        const uint32_t kLim = std::min<uint32_t>(pc + 28U, exitFuncEnd);
+                        for (uint32_t k = pc + 4U; k + 4U <= kLim; k += 2U) {
                             const uint16_t kw = rom_->read16(k);
+                            if (kw == 0x4E75U || (kw == 0x1028U && rom_->read16(k + 2U) == 0x0040U)) {
+                                break;
+                            }
                             if (kw == 0x0800U && rom_->read16(k + 2U) == 0x0003U) {
                                 sawBit3 = true;
                             } else if (sawBit3 && kw == 0x0800U && rom_->read16(k + 2U) == 0x0001U) {
@@ -760,7 +809,7 @@ void Vdp::prepareThorFrameContext(const ThorMapContext& prevThorCtx) {
                 // 2a) Si tras el chequeo de borde inferior hay rangos explicitos de X
                 //     (ej. 08-03: cmpi.w #minX,dN; blt; cmpi.w #maxX,dN; bge), extraerlos al pixel!
                 if (hasBottomBoundaryExit && bottomCheckPc > 0U) {
-                    const uint32_t scanLim = std::min<uint32_t>(bottomCheckPc + 0x90U, exitFunc + 0x160U);
+                    const uint32_t scanLim = std::min<uint32_t>(bottomCheckPc + 0x90U, exitFuncEnd);
                     for (uint32_t pc = bottomCheckPc; pc + 14U <= scanLim; pc += 2U) {
                         const uint16_t c1 = rom_->read16(pc);
                         const uint16_t br1 = rom_->read16(pc + 4U);
