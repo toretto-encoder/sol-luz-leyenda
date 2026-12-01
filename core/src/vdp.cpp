@@ -561,13 +561,11 @@ void Vdp::prepareThorFrameContext(const ThorMapContext& prevThorCtx) {
         thorCtx_.viewMinY = std::max(thorCtx_.viewMinY, primary.baseCamY);
         thorCtx_.viewMaxY = std::min(thorCtx_.viewMaxY, primary.baseCamY + 224);
     }
-    // Isla Secreta (12-00, UCHI.ISLAND): recortar la columna derecha con marcadores rojo/amarillo
-    // (cols 39 -> x=312..319) para que 16:9 solo funda agua azul limpia, y fijar los limites
-    // verticales al cuadro activo 224 px para evitar clonados y plataformas adyacentes en 1:1/8:7.
+    // Isla Secreta (12-00, UCHI.ISLAND): recortar a partir de wx=316 para ocultar los marcadores
+    // rojo/amarillo de la columna derecha (wx=320..327) y fundir agua limpia en 16:9, 8:7 y 1:1,
+    // manteniendo el alto vertical completo de la isla en 8:7 y 1:1.
     if (roomId == 0x1200U) {
-        thorCtx_.viewMaxX = std::min(thorCtx_.viewMaxX, 312);
-        thorCtx_.viewMinY = std::max(thorCtx_.viewMinY, primary.baseCamY);
-        thorCtx_.viewMaxY = std::min(thorCtx_.viewMaxY, primary.baseCamY + 224);
+        thorCtx_.viewMaxX = std::min(thorCtx_.viewMaxX, 316);
     }
     // Zona 07-04 (Jefe serpiente de piedra): Plane B (256x32 = 2048x256 px) es el pasillo
     // cuya bahia arquitectonica final de 16 tiles (cols 240..255: 2 pilares + hornacina con
@@ -680,14 +678,6 @@ void Vdp::prepareThorFrameContext(const ThorMapContext& prevThorCtx) {
         }
     }
 
-    if (roomId == 0x1200U) {
-        // Bordes superior e inferior limpios en negro puro en 1:1 y 8:7 (sin clonado vertical)
-        thorCtx_.solidTop = true;
-        thorCtx_.solidBottom = true;
-        thorCtx_.oobUseSolidRgba = true;
-        thorCtx_.oobSolidRgba = 0xFF000000U;
-    }
-
     // Ayuda visual sutil para salidas por el borde inferior (Opcion A — haz de luz calida en el
     // suelo): analiza el script de salida activo de la sala ($FF16EC) y el mapa de colisiones en
     // WRAM ($FF1766 / $FF1770) para detectar los huecos transitables exactos de salida hacia abajo.
@@ -700,7 +690,12 @@ void Vdp::prepareThorFrameContext(const ThorMapContext& prevThorCtx) {
         (roomId == 0x0B0DU) || (roomId == 0x0C01U) || (roomId == 0x0C03U) ||
         (roomId == 0x0C14U) || (roomId == 0x0C15U);
     const int roomVisibleBottomY = std::min(thorCtx_.viewMaxY, maxCamY + 224);
-    if (!suppressBottomGlow && rom_ != nullptr && rom_->isLoaded() && workRam_ != nullptr && (roomId >> 8) >= 1U) {
+    if (roomId == 0x0E01U) {
+        // En 0E-01 la salida inferior es unicamente la alfombra roja central (x=208..304, centro 256);
+        // su script solo comprueba Y >= 0x2A8 sin rango X, lo que iluminaba tambien el suelo izquierdo.
+        thorCtx_.bottomExits[0] = ThorBottomExit{208, 304, roomVisibleBottomY};
+        thorCtx_.bottomExitCount = 1;
+    } else if (!suppressBottomGlow && rom_ != nullptr && rom_->isLoaded() && workRam_ != nullptr && (roomId >> 8) >= 1U) {
         const uint32_t hdrPtr = readWramLong(0x16ECU);
         if (hdrPtr >= 0x010000U && hdrPtr + 6U < rom_->bytes().size()) {
             const int16_t initRelOff = static_cast<int16_t>(rom_->read16(hdrPtr));
@@ -2927,8 +2922,11 @@ void Vdp::renderScanline(int mdY, uint8_t* rgbaOut, int outW, int outH) const {
             }
 
             const bool inActiveArea = inActiveX && inActiveY;
+            const bool thorOobX = useThorExt &&
+                                  ((thorPriOriginX + mdX) < thorCtx_.viewMinX ||
+                                   (thorPriOriginX + mdX) >= thorCtx_.viewMaxX);
             int thorSampleMdX = mdX;
-            if (useThorExt && !inActiveArea) {
+            if (useThorExt && (!inActiveArea || thorOobX)) {
                 if ((!thorCtx_.planeB.active && !thorCtx_.planeBStaticWrap) ||
                     !evalThorCol(mdX, true, thorSampleMdX)) {
                     continue;
@@ -2945,7 +2943,7 @@ void Vdp::renderScanline(int mdY, uint8_t* rgbaOut, int outW, int outH) const {
             int fineY = 0;
 
             if (useThorExt && thorCtx_.planeB.active &&
-                (!inActiveArea || mdX < 8 || mdX >= activeW - 8 || mdY < 8 || mdY >= 216)) {
+                (!inActiveArea || thorOobX || mdX < 8 || mdX >= activeW - 8 || mdY < 8 || mdY >= 216)) {
                 int wx = thorOriginXB + thorSampleMdX;
                 if (thorCtx_.extendRightBay16 && wx >= thorCtx_.viewMaxX) {
                     wx = thorCtx_.viewMaxX - 128 + ((wx - thorCtx_.viewMaxX) & 127);
@@ -3122,8 +3120,11 @@ void Vdp::renderScanline(int mdY, uint8_t* rgbaOut, int outW, int outH) const {
             }
 
             const bool inActiveArea = inActiveX && inActiveY;
+            const bool thorOobX = useThorExt &&
+                                  ((thorPriOriginX + mdX) < thorCtx_.viewMinX ||
+                                   (thorPriOriginX + mdX) >= thorCtx_.viewMaxX);
             int thorSampleMdX = mdX;
-            if (useThorExt && !inActiveArea) {
+            if (useThorExt && (!inActiveArea || thorOobX)) {
                 if (thorCtx_.planeADisabled ||
                     (!thorCtx_.planeA.active && !thorCtx_.planeAStaticWrap && !thorCtx_.extendRightBay16) ||
                     !evalThorCol(mdX, false, thorSampleMdX)) {
@@ -3149,7 +3150,7 @@ void Vdp::renderScanline(int mdY, uint8_t* rgbaOut, int outW, int outH) const {
             int fineY = 0;
 
             if (useThorExt && !useWindow && thorCtx_.planeA.active &&
-                (!inActiveArea || mdX < 8 || mdX >= activeW - 8 || mdY < 8 || mdY >= 216)) {
+                (!inActiveArea || thorOobX || mdX < 8 || mdX >= activeW - 8 || mdY < 8 || mdY >= 216)) {
                 const int wx = thorOriginXA + thorSampleMdX;
                 const uint32_t key = 0x80000000U | (static_cast<uint32_t>(wx >> 3) & 0x0FFFFFFFU);
                 if (key != cachedKeyA) {

@@ -212,6 +212,23 @@ bool MemoryBus::warpThorRoom(int roomId) {
     if ((state != 0x0008U && state != 0x000CU) || workRam_[0x1996U] != 0U || readWramWord(0x1A70U) == 0U) {
         return false;
     }
+    if (roomId == 0x10A00) {
+        // Acceso directo Debug al Jefe Golem II (Rock Monster II) en 0A-00:
+        // El script de objetos de 0A-00 (0x04C6D8..0x04C736) exige que los 11 flags de area
+        // 0x23..0x2D en $FF0E1C esten a 1 y el flag 0x35 (derrotado) este a 0; de lo contrario
+        // salta a 0x04C816 y genera las 3 gargolas. Fijar $FF0E40=0x0A evita que 0x00CA5E
+        // limpie $FF0E1C al cambiar de area, mientras $FF0E41=0xFF fuerza la recarga de 0A-00.
+        workRam_[0x0E40U] = 0x0AU;
+        workRam_[0x0E41U] = 0xFFU;
+        workRam_[0x0E20U] |= 0xF8U; // flags 0x23..0x27 = 1
+        workRam_[0x0E21U] |= 0x3FU; // flags 0x28..0x2D = 1
+        workRam_[0x0E22U] &= static_cast<uint8_t>(~0x20U); // flag 0x35 = 0 (jefe vivo)
+        thorWarpRoomId_ = 0x0A00U;
+        thorWarpSpawnX_ = 256U;
+        thorWarpSpawnY_ = 208U;
+        thorWarpPending_ = true;
+        return true;
+    }
     if (roomId == 0x10A0C) {
         // Acceso directo Debug al pasillo superior de 0A-0C (coordenadas oficiales al entrar desde 0A-0B)
         thorWarpRoomId_ = 0x0A0CU;
