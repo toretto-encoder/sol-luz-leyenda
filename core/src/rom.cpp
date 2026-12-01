@@ -281,6 +281,18 @@ void RomImage::scanSoleilSpritePatches() {
         return;
     }
 
+    // Correccion de bug original de Soleil (1994): la chica fuera de la casa en Pueblo Soleil
+    // (registro NPC en 0x0110F4: FF00 0019 0002 0000) apuntaba por error al dialogo de Ciro el perro
+    // (B628=0x0002) en lugar del texto ininteligible humano "<F3>" (B628=0x0001). El perro Ciro
+    // dentro de la casa usa su propio script en 0x01520E y queda intacto.
+    if (data_.size() > 0x0110FCU &&
+        read16(0x0110F4U) == 0xFF00U &&
+        read16(0x0110F6U) == 0x0019U &&
+        read16(0x0110F8U) == 0x0002U &&
+        read16(0x0110FAU) == 0x0000U) {
+        patchWord16(0x0110F8U, 0x0001U);
+    }
+
     const uint32_t scanEnd = static_cast<uint32_t>(std::min<size_t>(data_.size(), 0x40000U));
     auto addPatch = [this](uint32_t addr, uint16_t origVal, uint16_t extVal) {
         soleilSpritePatches_.push_back(RuntimeWordPatch{addr, origVal, extVal});

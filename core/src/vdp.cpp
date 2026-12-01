@@ -1102,6 +1102,13 @@ uint16_t Vdp::sampleSoleilOobTile(int worldX, int worldY) const {
             }
             return sampleSoleilMetatile(0x000U, fineX16, fineY16);
 
+        case SoleilOobMode::PatosoArena:
+            // Arena de jefe Patoso / Marionetas en salas 0x41 (presente) y 0x74 (pasado, MapA 0x4F):
+            // A la izquierda del muro oliva (tx < 105) y a la derecha del acantilado (tx >= 128),
+            // continuar con tierra/meseta marron uniforme (metatile 0x01D), evitando tanto la roca
+            // roja/lianas de la estancia contigua a la izquierda como el acantilado duplicado a la derecha.
+            return sampleSoleilMetatile(0x01DU, fineX16, fineY16);
+
         case SoleilOobMode::RepeatBorder32Px: {
             // Continuacion organica de los 2 metatiles exteriores (32px) a cada borde:
             // ej. bosque morado de la sala 0x4E (tx=0..1 y tx=18..19) o muros de templo (0x05/0x10).
@@ -1382,8 +1389,12 @@ void Vdp::computeSoleilOobStyle(uint16_t roomId,
         outMode = SoleilOobMode::PulpoCliff;
         return;
     }
-    if (roomId == 0x0058U || roomId == 0x0002U) {
+    if (roomId == 0x0058U || roomId == 0x0002U || roomId == 0x008CU) {
         outMode = SoleilOobMode::LeviatanWalls;
+        return;
+    }
+    if ((roomId == 0x0041U || roomId == 0x0074U) && mapWidthPx == 2048 && viewMinX == 1680) {
+        outMode = SoleilOobMode::PatosoArena;
         return;
     }
     if (roomId == 0x007FU) {
@@ -1645,7 +1656,8 @@ bool Vdp::tryActivateSoleilMap(int mapWidthPx,
         //    Acotar la vista al rango real [$A4FA..$A4FC+320) evita franja negra asimetrica a un
         //    lado y fugas hacia la habitacion contigua en el lado opuesto.
         const bool fixedSingleScreen = (readWramWord(0xA4DEU) != 0U) ||
-                                       (roomId == 0x0002U) || (roomId == 0x0003U) || (roomId == 0x0005U);
+                                       (roomId == 0x0002U) || (roomId == 0x0003U) ||
+                                       (roomId == 0x0005U) || (roomId == 0x008CU);
         if (fixedSingleScreen) {
             mapCtx_.viewMinX = 0;
             mapCtx_.viewMaxX = std::min(mapWidthPx, 320);
@@ -1667,6 +1679,24 @@ bool Vdp::tryActivateSoleilMap(int mapWidthPx,
                 bestCamY >= rawMinY - 16 && bestCamY <= rawMaxY + 16) {
                 mapCtx_.viewMinY = rawMinY;
                 mapCtx_.viewMaxY = rawMaxY + 224;
+            }
+            // Iglesia de Soleil (0x07 presente y 0x85 pasado, MapA 0x0E de 512x1024):
+            // La nave superior acaba en ty=24 (y=384..399), pero en ty=30..31 (y=480..511, cols 22..30)
+            // hay restos de muro de otra estancia que asomaban en la esquina inferior derecha en 16:9.
+            if ((roomId == 0x0007U || roomId == 0x0085U) && bestCamY < 480) {
+                mapCtx_.viewMaxY = std::min(mapCtx_.viewMaxY, 480);
+            }
+            // Arena de Patoso / Marionetas en salas 0x41 (presente) y 0x74 (pasado, MapA 0x4F 2048x1024):
+            // Al comenzar el combate, el script 0x02B7B8 bloquea la camara en (0x06B0, 0x02F0) = (1712, 752),
+            // lo que recortaba viewMinX=1712 y viewMaxX=2032 causando puerta estirada a la izquierda y
+            // acantilado duplicado a la derecha. Fijar [1680..2048) muestra el muro oliva real (tx=105..106)
+            // y el acantilado unico real (tx=125..127), rellenando el exterior con tierra marron 0x01D.
+            if ((roomId == 0x0041U || roomId == 0x0074U) && mapWidthPx == 2048 &&
+                bestCamX >= 1680 && bestCamY >= 700) {
+                mapCtx_.viewMinX = 1680;
+                mapCtx_.viewMaxX = 2048;
+                mapCtx_.viewMinY = 0;
+                mapCtx_.viewMaxY = mapHeightPx;
             }
         }
     }

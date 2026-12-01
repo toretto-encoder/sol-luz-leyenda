@@ -117,18 +117,20 @@ void MemoryBus::applySoleilDebugUnlockAll() {
     if (!romIsSoleil_) {
         return;
     }
-    // 8 manzanas completas (tope legal 0x0040 en 0x0058BC), 9999 Malis y todos los animales (bits 0..18)
+    // 8 manzanas completas (tope legal 0x0040 en 0x0058BC), 9999 Malis y los 15 animales reales
+    // (bits 5..19) mas los 3 botones de menu (bits 0..2: SAVE, TAKE OFF A/B), dejando a 0 los
+    // bits 3 y 4 (iconos secretos de depuracion de los programadores originales: Mano y Ojo).
     writeWramWord(0xFE60U, 0x0040U);
     writeWramWord(0xFE62U, 0x0040U);
     writeWramWord(0xFE66U, 9999U);
-    writeWramWord(0xFE6AU, 0x0007U);
-    writeWramWord(0xFE6CU, 0xFFFFU);
-    writeWramWord(0xFE6EU, 0x0007U);
-    writeWramWord(0xFE70U, 0xFFFFU);
+    writeWramWord(0xFE6AU, 0x000FU);
+    writeWramWord(0xFE6CU, 0xFFE7U);
+    writeWramWord(0xFE6EU, 0x000FU);
+    writeWramWord(0xFE70U, 0xFFE7U);
 }
 
 bool MemoryBus::warpSoleilRoom(int roomId) {
-    if (!romIsSoleil_ || roomId < 0 || roomId > 0x8B) {
+    if (!romIsSoleil_ || roomId < 0 || roomId > 0x8C) {
         return false;
     }
     // Mecanismo oficial de transicion de sala de Soleil (0x006C0E..0x006C1E):

@@ -63,6 +63,7 @@ private:
         FinalBossCosmic,
         JailDarkBricks,
         CabinColumn,
+        PatosoArena,
         RepeatBorder32Px
     };
 

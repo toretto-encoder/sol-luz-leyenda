@@ -204,7 +204,7 @@ class MainActivity : Activity() {
         }
 
         titleView = TextView(this).apply {
-            text = "Soleil 6L"
+            text = "Soleil 5H"
             maxLines = 1
             ellipsize = TextUtils.TruncateAt.END
             setTextColor(Color.parseColor("#F8FAFC"))
@@ -385,7 +385,7 @@ class MainActivity : Activity() {
         }
 
         val appSubtitle = TextView(this).apply {
-            text = "Fase 6L · Trilogía RPG Mega Drive (60 Hz)"
+            text = "Fase 5H · Pulido final Soleil (60 Hz)"
             gravity = Gravity.CENTER
             setTextColor(Color.parseColor("#94A3B8"))
             setTextSize(TypedValue.COMPLEX_UNIT_SP, 12f)
@@ -1265,7 +1265,7 @@ class MainActivity : Activity() {
             "Sala anterior (-1) [Actual: $roomHex]",
             "Sala siguiente (+1) [Actual: $roomHex]",
             "Saltar a zona destacada de Soleil...",
-            "Elegir cualquier sala (0x00 .. 0x8B)..."
+            "Elegir cualquier sala (0x00 .. 0x8C)..."
         )
 
         AlertDialog.Builder(this)
@@ -1308,11 +1308,11 @@ class MainActivity : Activity() {
                         Toast.makeText(this, "Velocidad: ${nextFf}x", Toast.LENGTH_SHORT).show()
                     }
                     4 -> {
-                        val target = if (curRoom > 0) curRoom - 1 else 0x8B
+                        val target = if (curRoom > 0) curRoom - 1 else 0x8C
                         warpSoleilRoomAndResume(target)
                     }
                     5 -> {
-                        val target = if (curRoom in 0 until 0x8B) curRoom + 1 else 0
+                        val target = if (curRoom in 0 until 0x8C) curRoom + 1 else 0
                         warpSoleilRoomAndResume(target)
                     }
                     6 -> openSoleilCuratedWarpMenu()
@@ -1338,12 +1338,12 @@ class MainActivity : Activity() {
     }
 
     private fun openSoleilAllRoomsWarpMenu(curRoom: Int) {
-        val labels = Array(0x8C) { id ->
+        val labels = Array(0x8D) { id ->
             val mark = if (id == curRoom) "  ◀ actual" else ""
             String.format("Sala 0x%02X (%03d)%s", id, id, mark)
         }
         AlertDialog.Builder(this)
-            .setTitle("Todas las salas de Soleil (0x00 .. 0x8B)")
+            .setTitle("Todas las salas de Soleil (0x00 .. 0x8C)")
             .setItems(labels) { _, idx ->
                 warpSoleilRoomAndResume(idx)
             }
@@ -1362,7 +1362,7 @@ class MainActivity : Activity() {
         lastDebugRoomStepMs = now
         val target = viewportView.withEngineLock {
             val cur = engine.getDebugCurrentRoom()
-            if (cur < 0) -1 else (cur + delta + 0x8C) % 0x8C
+            if (cur < 0) -1 else (cur + delta + 0x8D) % 0x8D
         }
         if (target < 0) {
             return
@@ -1887,6 +1887,7 @@ class MainActivity : Activity() {
         private val SOLEIL_CURATED_ROOMS = listOf(
             SoleilWarpTarget(0x06, "Casa de Corona (inicio)"),
             SoleilWarpTarget(0x01, "Pueblo Soleil"),
+            SoleilWarpTarget(0x07, "Iglesia de Soleil"),
             SoleilWarpTarget(0x04, "Campo de entrenamiento Rafresa"),
             SoleilWarpTarget(0x14, "Torre exterior (cielo)"),
             SoleilWarpTarget(0x15, "Bosque / Valle Dalia (dosel 16:9)"),
@@ -1898,6 +1899,7 @@ class MainActivity : Activity() {
             SoleilWarpTarget(0x4E, "Zona suelo morado (corredor)"),
             SoleilWarpTarget(0x57, "Playa tormenta / viento"),
             SoleilWarpTarget(0x58, "Jefe Leviatán (muros 16:9)"),
+            SoleilWarpTarget(0x8C, "Jefe Leviatán — Fin de combate (muros 16:9)"),
             SoleilWarpTarget(0x78, "Jefe Baron (arena inclinable)"),
             SoleilWarpTarget(0x7A, "Jefe Oruga / Ojo (techo cueva)"),
             SoleilWarpTarget(0x7B, "Jefe Manos Azules (estatuas + pinchos)"),
