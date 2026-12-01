@@ -33,7 +33,6 @@ public:
     bool isSoleilMapActive() const;
     bool isThorMapActive() const;
     bool isLightCrusaderMapActive() const;
-    std::string lightCrusaderDiagLine() const;
     bool isSoleilWorldMap() const;
     int soleilMapWidthPx() const;
     int soleilMapHeightPx() const;
@@ -169,7 +168,6 @@ private:
         bool planeAActive{false};
         bool planeBActive{false};
         bool hasTopHud{false};
-        int holdFrames{0};
         int baseCamXA{0};
         int baseCamYA{0};
         int baseHScrollA{0};
@@ -178,6 +176,8 @@ private:
         int baseCamYB{0};
         int baseHScrollB{0};
         int baseVScrollB{0};
+        bool bottomMaskComputed{false};
+        std::array<uint8_t, 40 * 8> bottomReachable{};
     };
 
     void executeDma(MemoryBus& bus);
@@ -221,7 +221,13 @@ private:
                                  int actualHScroll,
                                  int actualVScroll,
                                  bool allowZeroNonZero,
+                                 bool strictFallback,
                                  const uint8_t* wramSrc) const;
+    void computeLightCrusaderBottomMask(int originXA,
+                                        int baseYA,
+                                        int originXB,
+                                        int baseYB,
+                                        const uint8_t* wramSrc);
     bool tryActivateLightCrusaderPlane(uint16_t gridAddr,
                                        uint16_t planeBase,
                                        int actualHScroll,
@@ -304,35 +310,9 @@ private:
     const RomImage* rom_{nullptr};
     SoleilMapContext mapCtx_{};
     ThorMapContext thorCtx_{};
-    struct LcTrEvent {
-        uint8_t ea06{0};
-        char src{'0'};
-        uint8_t planes{0};
-        uint8_t palMask{0};
-    };
-
-    struct LcDiagState {
-        bool found{false};
-        char layer{'-'};
-        int mdX{0};
-        int mdY{0};
-        int wx{0};
-        int wy{0};
-        uint16_t entry{0};
-        uint8_t sprIdx{0};
-        uint16_t sprW0{0};
-        uint16_t sprW2{0};
-        uint16_t sprW3{0};
-        int camX{0};
-        int camY{0};
-        std::array<LcTrEvent, 8> trLog{};
-        int trCount{0};
-    };
-
     LightCrusaderMapContext lcCtx_{};
     bool lcHasSavedWram_{false};
     std::array<uint8_t, 65536> lcSavedWram_{};
-    mutable LcDiagState lcDiag_{};
     uint32_t thorAnimTick_{0};
     std::array<uint8_t, 65536> thorSavedWram_{};
     MenuWallMode menuWallMode_{MenuWallMode::None};

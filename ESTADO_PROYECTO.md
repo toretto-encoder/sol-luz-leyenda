@@ -1,6 +1,6 @@
 # Estado del Proyecto — Sol, Luz y Leyenda (Trilogía RPG Mega Drive para Android)
 
-> Última actualización: ***Soleil* (Fase 5N, commit `ac0a208`) y *The Story of Thor* (Fase 6L, commit `830c468`) COMPLETADOS, VERIFICADOS AL 100 % EN ANDROID Y CERRADOS DEFINITIVAMENTE (NO TOCAR)**. **Fase 7G (*Light Crusader*, APK `sol-luz-leyenda-fase7g-debug.apk`) lista para probar en Android**: restaurada la base sólida de Fase 7D en `vdp.h`/`vdp.cpp` (sin recortes a `4:3` en transiciones, sin accesos rápidos de *Light Crusader*) + sonda diagnóstica temporal de solo lectura (`LC:... | TR:...` en cabecera al pulsar `Select`) para medir con exactitud el resto verde en `1:1` y las transiciones `P0-09 -> P0-0A`.
+> Última actualización: ***Soleil* (Fase 5N, commit `ac0a208`) y *The Story of Thor* (Fase 6L, commit `830c468`) COMPLETADOS, VERIFICADOS AL 100 % EN ANDROID Y CERRADOS DEFINITIVAMENTE (NO TOCAR)**. **Fase 7H (*Light Crusader*, APK `sol-luz-leyenda-fase7h-debug.apk`) lista para probar en Android**: corrección definitiva de costuras/mezcla de salas en transiciones (`16:9` y `1:1`), eliminación definitiva del resto verde inferior en `1:1` (`P0-0C` y `P0-09`, conectividad BFS en `mdY >= 224`) y retirada de la sonda diagnóstica temporal `LC:... | TR:...`.
 
 ## 1. ROMs locales analizadas (NUNCA suben a GitHub — bloqueadas en `.gitignore`)
 - **`rom_local/Soleil (Spain).md`**: `2 MB` (`GM MK-01182-00`, oct 1994), binario directo, Región `'E'` (PAL → motor a 60 Hz), 3 botones (`'J'`), SRAM `8 KB` (`0x200001–0x203FFF`), checksum `0x9878`.
@@ -367,7 +367,17 @@
   2. **Sonda diagnóstica temporal de solo lectura (`vdp.h`, `vdp.cpp`, `engine.cpp`):**
      - Añade a la línea de estado del menú (`Select`, solo en *Light Crusader*) `LC:...` (capa exacta `A`/`B`/`S`, coordenadas y tile/sprite del primer píxel no negro en `mdX=0..48, mdY=248..270`) y `TR:...` (traza de los últimos 8 estados `$FFEA06`, fuente `1/2/H/P/0`, planos y máscara de paletas encendidas durante transiciones). Se retirará en 7H tras aplicar el arreglo definitivo.
   3. **APK Fase 7G (`NativeEngine.kt`, `build.gradle.kts`, `android-apk.yml`):**
-     - Título `Light 7G` y artefacto `sol-luz-leyenda-fase7g-debug.apk` (`versionCode = 52`, `versionName = "0.8.6-fase7g"`).
+     - Título `Light 7G` y artefacto `sol-luz-leyenda-fase7g-debug.apk` (`versionCode = 52`, `versionName = "0.8.6-fase7g"`, commit `18607f0`). Sonda verificada en Android: identificó exactamente el resto verde de `P0-0C` en `1:1` (`LC:A(41,248) w=(692,909) e=2001`, `gy = 14`, aislado en el vacío negro) y la costura en `mdX = 8` / `mdY < 32` durante transiciones en `P0-0D`.
+- **Fase 7H (en curso — fin definitivo de costuras en transiciones y de restos aislados en `1:1`/`8:7` en *Light Crusader*, *Soleil* y *The Story of Thor* 100 % intactos):**
+  1. **Fin definitivo de costuras/mezcla de salas en transiciones (`16:9`, `8:7` y `1:1`) (`vdp.h`, `vdp.cpp`):**
+     - Durante el fundido de salida (`$FFEA06 = 0x02, 0x04, 0x2A, 0x2C`), *Light Crusader* ya descomprimió la sala entrante en `workRam_` (`0x006FEE`) mientras VRAM sigue mostrando la sala saliente. Ahora `prepareLightCrusaderFrameContext()` omite la comprobación de `workRam_` viva durante `0x02/0x04/0x2A/0x2C` y usa exclusivamente `lcSavedWram_`, impidiendo que una falsa coincidencia sobre zonas negras sobrescriba `lcSavedWram_` con la sala nueva (causa exacta de la costura en `mdX = 8` en `16:9` y `mdX < 8 / mdY < 32` en `1:1` en `P0-0D`).
+     - En estados de carga de VRAM con pantalla negra (`$FFEA06 = 0x00, 0x06, 0x20, 0x28, 0x2E` o display apagado `R1 bit 6 = 0`), se invalida `lcHasSavedWram_` y se retiran `holdFrames` y `partialMatches` para impedir que la sala anterior se filtre en `0x08`. Además, el fallback de 16 cuadrantes exige `>= 16/20` coincidencias y `>= 3` tiles no vacíos.
+  2. **Eliminación definitiva de restos aislados en el borde inferior de `1:1` y `8:7` (`vdp.h`, `vdp.cpp`):**
+     - `computeLightCrusaderBottomMask()` ejecuta un BFS 8-conectado de `40×12` tiles (`mdY = 192..287`, sembrado desde `mdY = 192..223`) una sola vez por fotograma al entrar en `mdY >= 224`, recortando automáticamente cualquier tile aislado en el vacío negro inferior (como `LC:A(41,248) w=(692,909)` en `P0-0C` o copas envueltas en `P0-09`) sin tocar ninguna sala conectada (ni `4:3` ni `16:9`).
+  3. **Retirada de la sonda diagnóstica temporal (`vdp.h`, `vdp.cpp`, `engine.cpp`):**
+     - Retirado `lcDiag_` y `LC:... | TR:...` dejando la cabecera limpia.
+  4. **APK Fase 7H (`NativeEngine.kt`, `build.gradle.kts`, `android-apk.yml`):**
+     - Título `Light 7H` y artefacto `sol-luz-leyenda-fase7h-debug.apk` (`versionCode = 53`, `versionName = "0.8.7-fase7h"`).
 
 ## 3. Resumen del estado actual y hoja de ruta
 - **Launcher y juegos:** Pantalla **«Sol, Luz y Leyenda»** con *Soleil*, *The Story of Thor* y *Light Crusader* funcionando a 60 Hz, ROM y guardado SRAM independientes por juego (`soleil_save.srm`, `thor_save.srm`, `lightcrusader_save.srm`).

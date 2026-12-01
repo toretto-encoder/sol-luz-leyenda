@@ -40,7 +40,6 @@ void Vdp::reset() {
     lcCtx_ = {};
     lcHasSavedWram_ = false;
     lcSavedWram_.fill(0);
-    lcDiag_ = {};
     thorAnimTick_ = 0;
     thorSavedWram_.fill(0);
     menuWallMode_ = MenuWallMode::None;
@@ -99,47 +98,6 @@ bool Vdp::isThorMapActive() const {
 
 bool Vdp::isLightCrusaderMapActive() const {
     return lcCtx_.active;
-}
-
-std::string Vdp::lightCrusaderDiagLine() const {
-    char buf[256];
-    if (lcDiag_.found) {
-        if (lcDiag_.layer == 'S') {
-            std::snprintf(buf, sizeof(buf),
-                          "LC:S(%d,%d) i=%u w0=%04X w2=%04X w3=%04X cam=(%d,%d)",
-                          lcDiag_.mdX, lcDiag_.mdY,
-                          static_cast<unsigned>(lcDiag_.sprIdx),
-                          static_cast<unsigned>(lcDiag_.sprW0),
-                          static_cast<unsigned>(lcDiag_.sprW2),
-                          static_cast<unsigned>(lcDiag_.sprW3),
-                          lcDiag_.camX, lcDiag_.camY);
-        } else {
-            std::snprintf(buf, sizeof(buf),
-                          "LC:%c(%d,%d) w=(%d,%d) e=%04X cam=(%d,%d)",
-                          lcDiag_.layer, lcDiag_.mdX, lcDiag_.mdY,
-                          lcDiag_.wx, lcDiag_.wy,
-                          static_cast<unsigned>(lcDiag_.entry),
-                          lcDiag_.camX, lcDiag_.camY);
-        }
-    } else {
-        std::snprintf(buf, sizeof(buf), "LC:none cam=(%d,%d)", lcDiag_.camX, lcDiag_.camY);
-    }
-    std::string out(buf);
-    if (lcDiag_.trCount > 0) {
-        out += " | TR:";
-        for (int i = 0; i < lcDiag_.trCount; ++i) {
-            const auto& e = lcDiag_.trLog[i];
-            char tb[24];
-            std::snprintf(tb, sizeof(tb), "%s%02X:%c%u/%X",
-                          (i > 0) ? " " : "",
-                          static_cast<unsigned>(e.ea06),
-                          e.src,
-                          static_cast<unsigned>(e.planes),
-                          static_cast<unsigned>(e.palMask));
-            out += tb;
-        }
-    }
-    return out;
 }
 
 bool Vdp::isSoleilWorldMap() const {
@@ -2210,6 +2168,7 @@ int Vdp::verifyLightCrusaderPlane(uint16_t gridAddr,
                                   int actualHScroll,
                                   int actualVScroll,
                                   bool allowZeroNonZero,
+                                  bool strictFallback,
                                   const uint8_t* wramSrc) const {
     static constexpr int kSampleX[5] = {24, 96, 160, 224, 296};
     static constexpr int kSampleY[4] = {48, 96, 144, 192};
@@ -2233,6 +2192,12 @@ int Vdp::verifyLightCrusaderPlane(uint16_t gridAddr,
             }
         }
     }
+    if (strictFallback) {
+        if (matches < 16 || nonZero < 3) {
+            return -1;
+        }
+        return matches * 16 + nonZero;
+    }
     if (matches < 12) {
         return -1;
     }
@@ -2246,6 +2211,95 @@ int Vdp::verifyLightCrusaderPlane(uint16_t gridAddr,
         }
     }
     return matches * 16 + nonZero;
+}
+
+void Vdp::computeLightCrusaderBottomMask(int originXA,
+                                         int baseYA,
+                                         int originXB,
+                                         int baseYB,
+                                         const uint8_t* wramSrc) {
+    lcCtx_.bottomReachable.fill(0);
+    lcCtx_.bottomMaskComputed = true;
+    if (wramSrc == nullptr || (!lcCtx_.planeBActive && !lcCtx_.planeAActive)) {
+        return;
+    }
+
+    constexpr int kCols = 40;
+    constexpr int kSeedRows = 4; // mdY = 192..223
+    constexpr int kExtRows = 8;  // mdY = 224..287
+    constexpr int kTotalRows = kSeedRows + kExtRows; // 12 filas (480 celdas)
+
+    uint8_t nonEmpty[kTotalRows * kCols]{};
+    uint8_t visited[kTotalRows * kCols]{};
+    uint16_t queue[kTotalRows * kCols]{};
+    int qHead = 0;
+    int qTail = 0;
+
+    auto cellHasTile = [&](int cx, int ry) -> bool {
+        const int my = 192 + ry * 8 + 4;
+        const int mx0 = cx * 8;
+        const int mx1 = mx0 + 7;
+        if (lcCtx_.planeBActive) {
+            const int wyB = baseYB + my;
+            if (!isVramTileBlank(sampleLightCrusaderTile(0x0E00U, originXB + mx0, wyB, wramSrc)) ||
+                !isVramTileBlank(sampleLightCrusaderTile(0x0E00U, originXB + mx1, wyB, wramSrc))) {
+                return true;
+            }
+        }
+        if (lcCtx_.planeAActive) {
+            const int wyA = baseYA + my;
+            if (!isVramTileBlank(sampleLightCrusaderTile(0x0F00U, originXA + mx0, wyA, wramSrc)) ||
+                !isVramTileBlank(sampleLightCrusaderTile(0x0F00U, originXA + mx1, wyA, wramSrc))) {
+                return true;
+            }
+        }
+        return false;
+    };
+
+    for (int ry = 0; ry < kTotalRows; ++ry) {
+        for (int cx = 0; cx < kCols; ++cx) {
+            if (cellHasTile(cx, ry)) {
+                const int idx = ry * kCols + cx;
+                nonEmpty[idx] = 1;
+                if (ry < kSeedRows) {
+                    visited[idx] = 1;
+                    queue[qTail++] = static_cast<uint16_t>(idx);
+                }
+            }
+        }
+    }
+
+    while (qHead < qTail) {
+        const int cur = queue[qHead++];
+        const int cy = cur / kCols;
+        const int cx = cur - cy * kCols;
+        for (int dy = -1; dy <= 1; ++dy) {
+            const int ny = cy + dy;
+            if (ny < 0 || ny >= kTotalRows) {
+                continue;
+            }
+            for (int dx = -1; dx <= 1; ++dx) {
+                if (dx == 0 && dy == 0) {
+                    continue;
+                }
+                const int nx = cx + dx;
+                if (nx < 0 || nx >= kCols) {
+                    continue;
+                }
+                const int nIdx = ny * kCols + nx;
+                if (nonEmpty[nIdx] && !visited[nIdx]) {
+                    visited[nIdx] = 1;
+                    queue[qTail++] = static_cast<uint16_t>(nIdx);
+                }
+            }
+        }
+    }
+
+    for (int ry = kSeedRows; ry < kTotalRows; ++ry) {
+        for (int cx = 0; cx < kCols; ++cx) {
+            lcCtx_.bottomReachable[(ry - kSeedRows) * kCols + cx] = visited[ry * kCols + cx];
+        }
+    }
 }
 
 bool Vdp::tryActivateLightCrusaderPlane(uint16_t gridAddr,
@@ -2278,11 +2332,12 @@ bool Vdp::tryActivateLightCrusaderPlane(uint16_t gridAddr,
     int bestCamX = 0;
     int bestCamY = 0;
 
-    auto consider = [&](int candX, int candY, bool allowZero) {
+    auto consider = [&](int candX, int candY, bool allowZero, bool strictFallback = false) {
         const int wx = candX & 2047;
         const int wy = candY & 1023;
         const int score = verifyLightCrusaderPlane(
-            gridAddr, wx, wy, planeBase, actualHScroll, actualVScroll, allowZero, wramSrc);
+            gridAddr, wx, wy, planeBase, actualHScroll, actualVScroll,
+            allowZero, strictFallback, wramSrc);
         if (score > bestScore) {
             bestScore = score;
             bestCamX = wx;
@@ -2330,12 +2385,12 @@ bool Vdp::tryActivateLightCrusaderPlane(uint16_t gridAddr,
         considerAligned(baseX, baseY, allowZeroNonZero);
     }
 
-    // 4) Fallback de cuadrante completo (4x4 = 16 candidatos en 2048x1024): siempre exige al menos 1 tile
-    //    no vacio (allowZero=false) para no engancharse jamas a un cuadrante vacio en Plane A.
+    // 4) Fallback de cuadrante completo (4x4 = 16 candidatos en 2048x1024): exige coincidencia estricta
+    //    (>=16/20 y >=3 tiles no vacios) para no engancharse jamas a un cuadrante falso o vacio.
     if (bestScore < 0) {
         for (int qy = 0; qy < 4; ++qy) {
             for (int qx = 0; qx < 4; ++qx) {
-                consider(qx * 512 + actualH, qy * 256 + actualV, false);
+                consider(qx * 512 + actualH, qy * 256 + actualV, false, true);
             }
         }
     }
@@ -2405,79 +2460,66 @@ void Vdp::prepareLightCrusaderFrameContext(const LightCrusaderMapContext& prevLc
     const int wramCamYA = static_cast<int>(readWramWord(0xEA26U));
     const int wramCamXB = static_cast<int>(readWramWord(0xEA3AU));
     const int wramCamYB = static_cast<int>(readWramWord(0xEA3EU));
-    const uint8_t diagEa06 = static_cast<uint8_t>(readWramWord(0xEA06U) & 0xFFU);
+    const uint8_t ea06 = static_cast<uint8_t>(readWramWord(0xEA06U) & 0xFFU);
     const bool hasGameplayTopHud = (!winDown && winVPos == 32 && !winRight && winHPos == 0);
 
-    lcDiag_.found = false;
-    auto pushTrEvent = [&](char src) {
-        uint8_t palMask = 0U;
-        for (int p = 0; p < 4; ++p) {
-            for (int c = 1; c < 16; ++c) {
-                if ((cram_[p * 16 + c] & 0x0EEEU) != 0U) {
-                    palMask |= static_cast<uint8_t>(1U << p);
-                    break;
-                }
-            }
-        }
-        const uint8_t planes = static_cast<uint8_t>((lcCtx_.planeBActive ? 1U : 0U) |
-                                                    (lcCtx_.planeAActive ? 2U : 0U));
-        if (diagEa06 == 0x12U && (lcDiag_.trCount == 0 || lcDiag_.trLog[lcDiag_.trCount - 1].ea06 == 0x12U)) {
+    // Maquina de estados de cambio de sala en Light Crusader ($FFEA06):
+    // - 0x02 / 0x2A: inicia fundido de salida y descomprime ya la sala nueva en WRAM ($006FEE)
+    //   mientras VRAM sigue mostrando la sala saliente.
+    // - 0x04 / 0x2C: espera fin de fundido de salida (VRAM = sala saliente, WRAM = sala nueva).
+    // - 0x00 / 0x06 / 0x20 / 0x28 / 0x2E (o display off): carga VRAM de la sala nueva con pantalla negra.
+    // - 0x08..0x12: sala nueva ya en VRAM y WRAM.
+    const bool isLoadingState = ((regs_[1] & 0x40U) == 0U) ||
+                                (ea06 == 0x00U || ea06 == 0x06U || ea06 == 0x20U ||
+                                 ea06 == 0x28U || ea06 == 0x2EU);
+    const bool isFadeOutState = (ea06 == 0x02U || ea06 == 0x04U ||
+                                 ea06 == 0x2AU || ea06 == 0x2CU);
+
+    if (isLoadingState) {
+        lcHasSavedWram_ = false;
+        if (hasGameplayTopHud) {
+            lcCtx_.active = true;
+            lcCtx_.hasTopHud = true;
             return;
         }
-        if (lcDiag_.trCount > 0) {
-            const auto& prev = lcDiag_.trLog[lcDiag_.trCount - 1];
-            if (prev.ea06 == diagEa06 && prev.src == src && prev.planes == planes && prev.palMask == palMask) {
-                return;
-            }
-        }
-        if (lcDiag_.trCount < 8) {
-            lcDiag_.trLog[lcDiag_.trCount++] = {diagEa06, src, planes, palMask};
-        } else {
-            for (int i = 0; i < 7; ++i) {
-                lcDiag_.trLog[i] = lcDiag_.trLog[i + 1];
-            }
-            lcDiag_.trLog[7] = {diagEa06, src, planes, palMask};
-        }
-    };
-
-    // 1) Plane B ($E000) -> cuadricula de chunks $FFFF0E00 (capa principal del escenario isometrico)
-    lcCtx_.planeBActive = tryActivateLightCrusaderPlane(
-        0x0E00U, planeBBase, hScrollB, vScrollB, wramCamXB, wramCamYB,
-        prevLcCtx.planeBActive, prevLcCtx.baseCamXB, prevLcCtx.baseCamYB,
-        prevLcCtx.baseHScrollB, prevLcCtx.baseVScrollB,
-        false, false, 0, 0,
-        workRam_,
-        lcCtx_.baseCamXB, lcCtx_.baseCamYB, lcCtx_.baseHScrollB, lcCtx_.baseVScrollB);
-
-    if (lcCtx_.planeBActive) {
-        // Instantanea consistente de WRAM en linea 0 solo cuando Plane B (mapa principal) se verifico:
-        // evita corromper lcSavedWram_ con una WRAM a medio sobrescribir durante cambios de sala.
-        std::memcpy(lcSavedWram_.data(), workRam_, lcSavedWram_.size());
-        lcHasSavedWram_ = true;
-
-        // Plane A ($C000) -> cuadricula de chunks $FFFF0F00 (edificios/muros en primer plano).
-        // Con Plane B ya verificado, permitir nonZero==0 en candidatos directos (con >=18/20 coincidencias)
-        // para que edificios situados en los bordes de 16:9, 8:7 o 1:1 nunca se recorten al borde 4:3.
-        lcCtx_.planeAActive = tryActivateLightCrusaderPlane(
-            0x0F00U, planeABase, hScrollA, vScrollA, wramCamXA, wramCamYA,
-            prevLcCtx.planeAActive, prevLcCtx.baseCamXA, prevLcCtx.baseCamYA,
-            prevLcCtx.baseHScrollA, prevLcCtx.baseVScrollA,
-            true, true, lcCtx_.baseCamXB, lcCtx_.baseCamYB,
-            workRam_,
-            lcCtx_.baseCamXA, lcCtx_.baseCamYA, lcCtx_.baseHScrollA, lcCtx_.baseVScrollA);
-
-        lcCtx_.active = true;
-        lcCtx_.hasTopHud = hasGameplayTopHud;
-        lcCtx_.holdFrames = 0;
-        lcDiag_.camX = lcCtx_.baseCamXB;
-        lcDiag_.camY = lcCtx_.baseCamYB;
-        pushTrEvent('1');
+        detectUniformBorderColor();
         return;
     }
 
-    // 2) Durante transiciones/fundidos de cambio de sala, Light Crusader sobrescribe WRAM ($FFFF0E00+)
-    //    mientras la sala saliente sigue fundiendose en VRAM: re-verificar con la instantanea guardada
-    //    mantiene la vista extendida continua sin parpadear a 4:3.
+    // 1) En juego normal y entrada de sala (NO durante fundido de salida 0x02/0x04/0x2A/0x2C):
+    //    verificar Plane B ($E000 -> $FFFF0E00) contra la WRAM viva.
+    //    Omitir este paso durante el fundido de salida impide que la sala entrante en workRam_
+    //    sobrescriba lcSavedWram_ por falsa coincidencia de zonas negras (costura en mdX=8 / mdY<32).
+    if (!isFadeOutState) {
+        lcCtx_.planeBActive = tryActivateLightCrusaderPlane(
+            0x0E00U, planeBBase, hScrollB, vScrollB, wramCamXB, wramCamYB,
+            prevLcCtx.planeBActive, prevLcCtx.baseCamXB, prevLcCtx.baseCamYB,
+            prevLcCtx.baseHScrollB, prevLcCtx.baseVScrollB,
+            false, false, 0, 0,
+            workRam_,
+            lcCtx_.baseCamXB, lcCtx_.baseCamYB, lcCtx_.baseHScrollB, lcCtx_.baseVScrollB);
+
+        if (lcCtx_.planeBActive) {
+            std::memcpy(lcSavedWram_.data(), workRam_, lcSavedWram_.size());
+            lcHasSavedWram_ = true;
+
+            lcCtx_.planeAActive = tryActivateLightCrusaderPlane(
+                0x0F00U, planeABase, hScrollA, vScrollA, wramCamXA, wramCamYA,
+                prevLcCtx.planeAActive, prevLcCtx.baseCamXA, prevLcCtx.baseCamYA,
+                prevLcCtx.baseHScrollA, prevLcCtx.baseVScrollA,
+                true, true, lcCtx_.baseCamXB, lcCtx_.baseCamYB,
+                workRam_,
+                lcCtx_.baseCamXA, lcCtx_.baseCamYA, lcCtx_.baseHScrollA, lcCtx_.baseVScrollA);
+
+            lcCtx_.active = true;
+            lcCtx_.hasTopHud = hasGameplayTopHud;
+            return;
+        }
+    }
+
+    // 2) Durante fundido de salida (0x02/0x04/0x2A/0x2C), Light Crusader ya descomprimio la sala nueva
+    //    en WRAM ($FFFF0E00+) mientras la sala saliente sigue fundiendose en VRAM: usar exclusivamente
+    //    la instantanea lcSavedWram_ mantiene el fundido 100% a pantalla completa sin costuras.
     if (lcHasSavedWram_) {
         const auto readSavedWord = [&](uint16_t addr) -> uint16_t {
             return static_cast<uint16_t>((static_cast<uint16_t>(lcSavedWram_[addr]) << 8) |
@@ -2507,114 +2549,18 @@ void Vdp::prepareLightCrusaderFrameContext(const LightCrusaderMapContext& prevLc
 
             lcCtx_.active = true;
             lcCtx_.hasTopHud = hasGameplayTopHud;
-            lcCtx_.holdFrames = 0;
-            lcDiag_.camX = lcCtx_.baseCamXB;
-            lcDiag_.camY = lcCtx_.baseCamYB;
-            pushTrEvent('2');
             return;
         }
     }
 
-    // 3) Continuidad de transicion de sala (ej. al salir de la sala de guardado del castillo):
-    //    Si VRAM esta a medio limpiar/cargar durante 1-5 frames con HUD activo, mantener los planos
-    //    de la instantanea previa (o activar la nueva WRAM con umbral parcial >= 8/20 en el primer
-    //    frame de entrada) para impedir cualquier parpadeo o corte momentaneo a 4:3.
+    // 3) Si VRAM esta a medio cargar con HUD superior activo, mantener el HUD anclado arriba y pintar
+    //    negro limpio fuera de 4:3 (sin arrastrar instantaneas de la sala anterior).
     if (hasGameplayTopHud) {
-        if (prevLcCtx.planeBActive && lcHasSavedWram_ && prevLcCtx.holdFrames < 6) {
-            lcCtx_ = prevLcCtx;
-            lcCtx_.active = true;
-            lcCtx_.hasTopHud = true;
-            lcCtx_.holdFrames = prevLcCtx.holdFrames + 1;
-
-            const int actualHB = (-hScrollB) & 511;
-            const int actualVB = vScrollB & 255;
-            int stepHB = (actualHB - prevLcCtx.baseHScrollB) & 511;
-            if (stepHB >= 256) stepHB -= 512;
-            int stepVB = (actualVB - prevLcCtx.baseVScrollB) & 255;
-            if (stepVB >= 128) stepVB -= 256;
-            if (std::abs(stepHB) <= 64 && std::abs(stepVB) <= 64) {
-                lcCtx_.baseCamXB = (prevLcCtx.baseCamXB + stepHB) & 2047;
-                lcCtx_.baseCamYB = (prevLcCtx.baseCamYB + stepVB) & 1023;
-                lcCtx_.baseHScrollB = actualHB;
-                lcCtx_.baseVScrollB = actualVB;
-            }
-            if (lcCtx_.planeAActive) {
-                const int actualHA = (-hScrollA) & 511;
-                const int actualVA = vScrollA & 255;
-                int stepHA = (actualHA - prevLcCtx.baseHScrollA) & 511;
-                if (stepHA >= 256) stepHA -= 512;
-                int stepVA = (actualVA - prevLcCtx.baseVScrollA) & 255;
-                if (stepVA >= 128) stepVA -= 256;
-                if (std::abs(stepHA) <= 64 && std::abs(stepVA) <= 64) {
-                    lcCtx_.baseCamXA = (prevLcCtx.baseCamXA + stepHA) & 2047;
-                    lcCtx_.baseCamYA = (prevLcCtx.baseCamYA + stepVA) & 1023;
-                    lcCtx_.baseHScrollA = actualHA;
-                    lcCtx_.baseVScrollA = actualVA;
-                }
-            }
-            pushTrEvent('H');
-            return;
-        }
-
-        // Primer frame de entrada a una sala nueva (tras display off): comprobar coincidencia parcial
-        // (>= 8/20 puntos) contra la WRAM viva alineada a actualH/actualV.
-        const int actualHB = (-hScrollB) & 511;
-        const int actualVB = vScrollB & 255;
-        int dHB = (actualHB - (wramCamXB & 511)) & 511;
-        if (dHB >= 256) dHB -= 512;
-        int dVB = (actualVB - (wramCamYB & 255)) & 255;
-        if (dVB >= 128) dVB -= 256;
-        const int candXB = (wramCamXB + dHB) & 2047;
-        const int candYB = (wramCamYB + dVB) & 1023;
-
-        static constexpr int kSampleX[5] = {24, 96, 160, 224, 296};
-        static constexpr int kSampleY[4] = {48, 96, 144, 192};
-        int partialMatches = 0;
-        for (int sy : kSampleY) {
-            const int vramRow = ((sy + vScrollB) & 255) >> 3;
-            for (int sx : kSampleX) {
-                const int vramCol = ((sx - hScrollB) & 511) >> 3;
-                const uint16_t actual = readVramWord(static_cast<uint16_t>(
-                    planeBBase + (vramRow * 64 + vramCol) * 2));
-                const uint16_t expected = sampleLightCrusaderTile(0x0E00U, candXB + sx, candYB + sy, workRam_);
-                if (actual == expected) {
-                    ++partialMatches;
-                }
-            }
-        }
-        if (partialMatches >= 8) {
-            std::memcpy(lcSavedWram_.data(), workRam_, lcSavedWram_.size());
-            lcHasSavedWram_ = true;
-            lcCtx_.active = true;
-            lcCtx_.hasTopHud = true;
-            lcCtx_.planeBActive = true;
-            lcCtx_.baseCamXB = candXB;
-            lcCtx_.baseCamYB = candYB;
-            lcCtx_.baseHScrollB = actualHB;
-            lcCtx_.baseVScrollB = actualVB;
-
-            const int actualHA = (-hScrollA) & 511;
-            const int actualVA = vScrollA & 255;
-            int dHA = (actualHA - (wramCamXA & 511)) & 511;
-            if (dHA >= 256) dHA -= 512;
-            int dVA = (actualVA - (wramCamYA & 255)) & 255;
-            if (dVA >= 128) dVA -= 256;
-            lcCtx_.planeAActive = true;
-            lcCtx_.baseCamXA = (wramCamXA + dHA) & 2047;
-            lcCtx_.baseCamYA = (wramCamYA + dVA) & 1023;
-            lcCtx_.baseHScrollA = actualHA;
-            lcCtx_.baseVScrollA = actualVA;
-            pushTrEvent('P');
-            return;
-        }
-
         lcCtx_.active = true;
         lcCtx_.hasTopHud = true;
-        pushTrEvent('0');
         return;
     }
 
-    pushTrEvent('X');
     detectUniformBorderColor();
 }
 
@@ -3239,8 +3185,10 @@ void Vdp::renderScanline(int mdY, uint8_t* rgbaOut, int outW, int outH) const {
     // cuando el 68000 empieza a descomprimir la sala siguiente en WRAM durante el cambio de sala.
     const uint8_t* const lcWram = lcHasSavedWram_ ? lcSavedWram_.data() : workRam_;
     int lcOriginXA = 0;
+    int lcBaseYA = 0;
     int lcWorldYA = 0;
     int lcOriginXB = 0;
+    int lcBaseYB = 0;
     int lcWorldYB = 0;
     if (useLcExt) {
         if (lcCtx_.planeAActive) {
@@ -3251,7 +3199,8 @@ void Vdp::renderScanline(int mdY, uint8_t* rgbaOut, int outW, int outH) const {
             int dV = (actualVA - lcCtx_.baseVScrollA) & 255;
             if (dV >= 128) dV -= 256;
             lcOriginXA = lcCtx_.baseCamXA + dH;
-            lcWorldYA = lcCtx_.baseCamYA + dV + mdY;
+            lcBaseYA = lcCtx_.baseCamYA + dV;
+            lcWorldYA = lcBaseYA + mdY;
         }
         if (lcCtx_.planeBActive) {
             const int actualHB = (-hScrollB) & 511;
@@ -3261,7 +3210,12 @@ void Vdp::renderScanline(int mdY, uint8_t* rgbaOut, int outW, int outH) const {
             int dV = (actualVB - lcCtx_.baseVScrollB) & 255;
             if (dV >= 128) dV -= 256;
             lcOriginXB = lcCtx_.baseCamXB + dH;
-            lcWorldYB = lcCtx_.baseCamYB + dV + mdY;
+            lcBaseYB = lcCtx_.baseCamYB + dV;
+            lcWorldYB = lcBaseYB + mdY;
+        }
+        if (mdY >= 224 && mdY < 288 && !lcCtx_.bottomMaskComputed &&
+            (lcCtx_.planeBActive || lcCtx_.planeAActive)) {
+            computeLightCrusaderBottomMask(lcOriginXA, lcBaseYA, lcOriginXB, lcBaseYB, lcWram);
         }
     }
 
@@ -3523,6 +3477,10 @@ void Vdp::renderScanline(int mdY, uint8_t* rgbaOut, int outW, int outH) const {
             if (useLcExt && !inActiveArea && !lcCtx_.planeBActive) {
                 continue;
             }
+            if (useLcExt && lcCtx_.bottomMaskComputed && mdY >= 224 && mdY < 288 && mdX >= 0 && mdX < 320 &&
+                !lcCtx_.bottomReachable[((mdY - 224) >> 3) * 40 + (mdX >> 3)]) {
+                continue;
+            }
             const bool lcInTopHudB = lcTopHudLine && inActiveX;
             const bool thorOobX = useThorExt &&
                                   ((thorPriOriginX + mdX) < thorCtx_.viewMinX ||
@@ -3756,6 +3714,11 @@ void Vdp::renderScanline(int mdY, uint8_t* rgbaOut, int outW, int outH) const {
             const bool inWinH = inActiveArea && (winRight ? (mdX >= winHPos) : (mdX < winHPos));
             const bool useWindow = lcInTopHudA || (inActiveArea && (inWinV || inWinH));
             if (useLcExt && !useWindow && !inActiveArea && !lcCtx_.planeAActive) {
+                continue;
+            }
+            if (useLcExt && !useWindow && lcCtx_.bottomMaskComputed && mdY >= 224 && mdY < 288 &&
+                mdX >= 0 && mdX < 320 &&
+                !lcCtx_.bottomReachable[((mdY - 224) >> 3) * 40 + (mdX >> 3)]) {
                 continue;
             }
             if (thorCtx_.active && thorCtx_.planeADisabled && !useWindow) {
@@ -4089,17 +4052,6 @@ void Vdp::renderScanline(int mdY, uint8_t* rgbaOut, int outW, int outH) const {
                         if (shEnabled && (highPrio || colorIdx == 0x0EU)) {
                             shBuf[dstX] = 1;
                         }
-                        if (useLcExt && !lcDiag_.found && mdY >= 248 && mdY <= 270 && mdX >= 0 && mdX <= 48 &&
-                            (cramRgba_[1][fullColor & 0x3FU] & 0x00FFFFFFU) != 0U) {
-                            lcDiag_.found = true;
-                            lcDiag_.layer = 'S';
-                            lcDiag_.mdX = mdX;
-                            lcDiag_.mdY = mdY;
-                            lcDiag_.sprIdx = spriteIdx;
-                            lcDiag_.sprW0 = word0;
-                            lcDiag_.sprW2 = word2;
-                            lcDiag_.sprW3 = word3;
-                        }
                     }
                 }
             }
@@ -4205,36 +4157,6 @@ void Vdp::renderScanline(int mdY, uint8_t* rgbaOut, int outW, int outH) const {
                 drawLabel(29,  "VIDA JUGADOR");
                 drawLabel(146, "MAGIA");
                 drawLabel(221, "VIDA ENEMIGO");
-            }
-        }
-    }
-
-    if (useLcExt && !lcDiag_.found && mdY >= 248 && mdY <= 270) {
-        for (int mx = 0; mx <= 48; ++mx) {
-            const int dx = offsetX + mx;
-            if (dx < 0 || dx >= renderW) {
-                continue;
-            }
-            const uint8_t pr = prioBuf[dx];
-            const uint8_t ci = colBuf[dx] & 0x3FU;
-            if (pr > 0 && (cramRgba_[1][ci] & 0x00FFFFFFU) != 0U) {
-                lcDiag_.found = true;
-                lcDiag_.mdX = mx;
-                lcDiag_.mdY = mdY;
-                if (pr == 1 || pr == 4) {
-                    lcDiag_.layer = 'B';
-                    lcDiag_.wx = lcOriginXB + mx;
-                    lcDiag_.wy = lcWorldYB;
-                    lcDiag_.entry = sampleLightCrusaderTile(0x0E00U, lcDiag_.wx, lcDiag_.wy, lcWram);
-                } else if (pr == 2 || pr == 5) {
-                    lcDiag_.layer = 'A';
-                    lcDiag_.wx = lcOriginXA + mx;
-                    lcDiag_.wy = lcWorldYA;
-                    lcDiag_.entry = sampleLightCrusaderTile(0x0F00U, lcDiag_.wx, lcDiag_.wy, lcWram);
-                } else {
-                    lcDiag_.layer = '?';
-                }
-                break;
             }
         }
     }
