@@ -230,10 +230,14 @@
 ## 3. Resumen del estado actual y hoja de ruta
 - **Launcher y juegos:** Pantalla **«Sol, Luz y Leyenda»** con *Soleil*, *The Story of Thor* y *Light Crusader* funcionando a 60 Hz, ROM y guardado SRAM independientes por juego (`soleil_save.srm`, `thor_save.srm`, `lightcrusader_save.srm`).
 - **Soleil (COMPLETADO AL 100 %):** `4:3`, `16:9`, `8:7` y `1:1` reales sin deformación ni cortes, dosel lateral de árboles en `16:9` ajustado al límite de `4:3`, sin ralentizaciones (Turbo 68K), sin popping de sprites y con Modo Depuración (Modo Dios + Desbloquear todo + salto a cualquiera de las 140 salas `0x00..0x8B` y `L2`/`R2`). **Regla:** no tocar ni regresar nada de *Soleil* en las fases siguientes.
-- **The Story of Thor (EN PROGRESO — Fase 6F lista para pruebas):**
-  - Modo Debug completo: zona en vivo (`Thor 6F · Zona XX-YY`), Modo Dios (HP+SP infinitos), Desbloquear todo (4 Espíritus + 7 armas ∞ + objetos + gemas), salto rápido `L2`/`R2` y selector de las 186 zonas oficiales.
-  - Pantalla extendida `16:9`, `8:7` y `1:1` sin glitches post-interiores, sin parpadeo en cambios de zona, sin salto de 1 frame del HUD en `16:9`, `11-00`/`11-01` a pantalla completa, jefe serpiente (`07-04`) sin cortes, agua real en `0C-08`/`0C-0A`, fondo sólido con salida limpia en interiores (`0F-00`), jefes `0C-15` y `0B-0F` sin reflejos ni envoltorios verticales en `1:1`/`8:7` y disolución suave en salas estrechas.
-  - Pendiente: verificar Fase 6F en Android (`16:9`, `8:7` y `1:1`) para cerrar *The Story of Thor* y pasar a Fase 7 (*Light Crusader*).
+- **The Story of Thor (EN PROGRESO — Fase 6I, commit `6bde4ef`, pendiente de revisión en nueva conversación):**
+  - Verificado OK hasta Fase 6F + glitch de créditos confirmado y resuelto desactivando Turbo 68K en cinemáticas/créditos (`!vdp_.isThorMapActive()`).
+  - Modo Debug completo: zona en vivo (`Thor 6I · Zona XX-YY`), Modo Dios (HP+SP infinitos), Desbloquear todo (4 Espíritus + 7 armas ∞ + objetos + gemas), salto rápido `L2`/`R2`, selector de las 186 zonas oficiales y accesos directos a `0A-0F` (Golem) y `0C-06`.
+  - Pendiente de revisar/corregir con el usuario en la nueva conversación sobre la APK `sol-luz-leyenda-fase6i-debug.apk`:
+    1. Extensión lateral `16:9` de `0C-06` (`extend0C06Sides` en `vdp.cpp`).
+    2. Ampliación de SAT a 127 sprites (`$A13100..$A134FF`) y verificación real en el jefe Golem de piedra (confirmar si el jefe de las puertas que desaparecen es `0A-0F` u otra sala).
+    3. Haz de luz cálida sutil en salidas inferiores (Opción A en `vdp.cpp`, ej. `0A-04`, `08-03`, `0E-04`).
+  - **Regla:** *Soleil* 100 % intacto en todo momento. Una vez cerrados estos puntos de *The Story of Thor*, retomar **Fase 7 (*Light Crusader*)** (análisis inicial de la ROM ya recogido arriba).
 - **Controles y rendimiento:** Hilo dedicado acoplado a VSync de 60 Hz, audio FM + PSG a 44.100 Hz estéreo, soporte físico y táctil de 3 y 6 botones (verificado en Retroid Pocket Classic `8:7`, Anbernic RG Rotate `1:1` y Retroid Pocket DUO `16:9`), remapeador `A/B/C` + `X/Y/Z/Mode`.
 - **Próximos pasos acordados:**
   1. **Fase 6 — *The Story of Thor* (`rom_local/Story of Thor.bin`, 3 MB, 6 botones `'J6'`, SRAM `$A130F1`):**
