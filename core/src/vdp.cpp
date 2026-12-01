@@ -788,7 +788,7 @@ void Vdp::prepareThorFrameContext(const ThorMapContext& prevThorCtx) {
                 //     (mientras que 0x10/0x00 son muros con tipo 0 = 0xFF).
                 if (hasBottomBoundaryExit && thorCtx_.bottomExitCount == 0) {
                     const uint16_t collStruct =
-                        ((readWramByte(0x16F0U) & 0x80U) != 0U) ? 0x1770U : 0x1766U;
+                        ((workRam_[0x16F0U] & 0x80U) != 0U) ? 0x1770U : 0x1766U;
                     const uint32_t collPtr = readWramLong(collStruct);
                     const uint16_t collShift = readWramWord(static_cast<uint16_t>(collStruct + 8U));
                     if (collPtr >= 0x00FF2000U && collPtr < 0x00FFFFF0U && collShift >= 4U && collShift <= 10U) {
