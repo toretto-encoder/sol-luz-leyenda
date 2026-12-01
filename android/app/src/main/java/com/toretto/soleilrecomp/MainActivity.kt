@@ -1593,7 +1593,6 @@ class MainActivity : Activity() {
             "Velocidad rápida: ${ff}x (toca para cambiar)",
             "Sala anterior (-1 / L2) [Actual: $roomTag]",
             "Sala siguiente (+1 / R2) [Actual: $roomTag]",
-            "Saltar a zona destacada de Light Crusader...",
             "Elegir cualquier sala ($roomCount salas)..."
         )
 
@@ -1638,25 +1637,10 @@ class MainActivity : Activity() {
                     }
                     4 -> stepLightCrusaderDebugRoom(-1, closeMenu = true)
                     5 -> stepLightCrusaderDebugRoom(1, closeMenu = true)
-                    6 -> openLightCrusaderCuratedWarpMenu()
-                    7 -> openLightCrusaderAllRoomsWarpMenu(curRoom)
+                    6 -> openLightCrusaderAllRoomsWarpMenu(curRoom)
                 }
             }
             .setNegativeButton("Cerrar", null)
-            .show()
-    }
-
-    private fun openLightCrusaderCuratedWarpMenu() {
-        val labels = LIGHT_CRUSADER_CURATED_ROOMS.map {
-            "${formatLightCrusaderRoomId(it.roomId)} — ${it.label}"
-        }.toTypedArray()
-
-        AlertDialog.Builder(this)
-            .setTitle("Saltar a zona destacada de Light Crusader")
-            .setItems(labels) { _, idx ->
-                warpLightCrusaderRoomAndResume(LIGHT_CRUSADER_CURATED_ROOMS[idx].roomId)
-            }
-            .setNegativeButton("Atrás") { _, _ -> openDebugMenu() }
             .show()
     }
 
@@ -2139,26 +2123,6 @@ class MainActivity : Activity() {
             SoleilWarpTarget(0x0F00, "Casa del Jefe (CHIEF)"),
             SoleilWarpTarget(0x1000, "Mazmorra Secreta (ALTET.DUNGEON)"),
             SoleilWarpTarget(0x1200, "Isla Secreta (UCHI.ISLAND)")
-        )
-
-        private val LIGHT_CRUSADER_CURATED_ROOMS = listOf(
-            SoleilWarpTarget(0x0009, "★ [7D] Ciudad P0-09 — Edificios completos 16:9/8:7/1:1 + HUD + Menús ES"),
-            SoleilWarpTarget(0x0002, "★ [7D] Castillo Guardado P0-02 — Salir de sala sin parpadeo a 4:3"),
-            SoleilWarpTarget(0x0001, "★ [7D] Castillo Pasillo P0-01 — Transiciones 16:9 limpias + HUD nítido"),
-            SoleilWarpTarget(0x000A, "★ [7D] Granja vacas P0-0A — Edificios y bordes 1:1/8:7/16:9"),
-            SoleilWarpTarget(0x0000, "★ [7D] Castillo Trono P0-00 — HUD nítido + Equipo/Magia en castellano"),
-            SoleilWarpTarget(0x0100, "★ [7D] Planta B1 — Inicio mazmorra (transición 16:9 sin cortes)"),
-            SoleilWarpTarget(0x012D, "★ Planta B1 — Sala especial Plane A (0x012D)"),
-            SoleilWarpTarget(0x012E, "★ Planta B1 — Sala especial Plane A (0x012E)"),
-            SoleilWarpTarget(0x0200, "★ Planta B2 — Inicio"),
-            SoleilWarpTarget(0x0300, "★ Planta B3 — Inicio"),
-            SoleilWarpTarget(0x0400, "★ Planta B4 — Inicio"),
-            SoleilWarpTarget(0x042C, "★ Planta B4 — Sala especial (0x042C)"),
-            SoleilWarpTarget(0x0500, "★ Planta B5 — Inicio"),
-            SoleilWarpTarget(0x0531, "★ Planta B5 — Sala especial (0x0531)"),
-            SoleilWarpTarget(0x0600, "★ Planta B6 — Inicio"),
-            SoleilWarpTarget(0x0700, "★ Planta Final — P7-00"),
-            SoleilWarpTarget(0x0704, "★ Planta Final — P7-04")
         )
     }
 }

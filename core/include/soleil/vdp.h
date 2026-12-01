@@ -167,7 +167,6 @@ private:
         bool planeAActive{false};
         bool planeBActive{false};
         bool hasTopHud{false};
-        int holdFrames{0};
         int baseCamXA{0};
         int baseCamYA{0};
         int baseHScrollA{0};
@@ -176,6 +175,9 @@ private:
         int baseCamYB{0};
         int baseHScrollB{0};
         int baseVScrollB{0};
+        std::array<uint16_t, 16> maxWorldYByCol{
+            1024, 1024, 1024, 1024, 1024, 1024, 1024, 1024,
+            1024, 1024, 1024, 1024, 1024, 1024, 1024, 1024};
     };
 
     void executeDma(MemoryBus& bus);
@@ -304,6 +306,7 @@ private:
     ThorMapContext thorCtx_{};
     LightCrusaderMapContext lcCtx_{};
     bool lcHasSavedWram_{false};
+    uint16_t lcSavedRoomId_{0xFFFFU};
     std::array<uint8_t, 65536> lcSavedWram_{};
     uint32_t thorAnimTick_{0};
     std::array<uint8_t, 65536> thorSavedWram_{};

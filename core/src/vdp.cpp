@@ -38,6 +38,7 @@ void Vdp::reset() {
     thorCtx_ = {};
     lcCtx_ = {};
     lcHasSavedWram_ = false;
+    lcSavedRoomId_ = 0xFFFFU;
     lcSavedWram_.fill(0);
     thorAnimTick_ = 0;
     thorSavedWram_.fill(0);
@@ -2362,7 +2363,71 @@ void Vdp::prepareLightCrusaderFrameContext(const LightCrusaderMapContext& prevLc
     const int wramCamYA = static_cast<int>(readWramWord(0xEA26U));
     const int wramCamXB = static_cast<int>(readWramWord(0xEA3AU));
     const int wramCamYB = static_cast<int>(readWramWord(0xEA3EU));
+    const uint16_t subState = readWramWord(0xEA06U);
+    const uint16_t roomId = readWramWord(0xF016U);
     const bool hasGameplayTopHud = (!winDown && winVPos == 32 && !winRight && winHPos == 0);
+
+    // En estados de inicializacion/carga de sala de Light Crusader ($FFEA06 = 0x00, 0x02, 0x06,
+    // 0x20, 0x28, 0x2E), WRAM y VRAM estan cambiando de sala: invalidar la instantanea anterior y
+    // dejar los bordes exteriores en negro puro manteniendo el HUD anclado arriba sin parpadeos.
+    const bool isLcRoomLoadState =
+        (subState == 0x0000U || subState == 0x0002U || subState == 0x0006U ||
+         subState == 0x0020U || subState == 0x0028U || subState == 0x002EU);
+    if (isLcRoomLoadState) {
+        lcHasSavedWram_ = false;
+        lcSavedRoomId_ = 0xFFFFU;
+        if (hasGameplayTopHud) {
+            lcCtx_.active = true;
+            lcCtx_.hasTopHud = true;
+        } else {
+            detectUniformBorderColor();
+        }
+        return;
+    }
+
+    auto computeBottomWrapCutoff = [&](const uint8_t* wramSrc) {
+        lcCtx_.maxWorldYByCol.fill(1024U);
+        if (wramSrc == nullptr || lcCtx_.baseCamYB < 512) {
+            return;
+        }
+        auto readSrcWord = [&](uint16_t addr) -> uint16_t {
+            return static_cast<uint16_t>((static_cast<uint16_t>(wramSrc[addr]) << 8) |
+                                         wramSrc[static_cast<uint16_t>(addr + 1U)]);
+        };
+        auto isChunkRowEmpty = [&](uint16_t gridAddr, int gx, int gy, int rowInChunk) -> bool {
+            const uint8_t chunkId = wramSrc[static_cast<uint16_t>(gridAddr + static_cast<uint16_t>(gy * 16 + gx))];
+            const uint16_t rowBase = static_cast<uint16_t>(0x1000U + static_cast<uint16_t>(chunkId) * 128U +
+                                                           static_cast<uint16_t>(rowInChunk * 16));
+            for (int pair = 0; pair < 8; ++pair) {
+                const int16_t pairOff = static_cast<int16_t>(readSrcWord(static_cast<uint16_t>(rowBase + pair * 2)) & 0xFFFEU);
+                const uint16_t w0 = readSrcWord(static_cast<uint16_t>((0x5000 + static_cast<int>(pairOff)) & 0xFFFF));
+                const uint16_t w1 = readSrcWord(static_cast<uint16_t>((0x5000 + static_cast<int>(pairOff) + 2) & 0xFFFF));
+                if (w0 != 0U || w1 != 0U) {
+                    return false;
+                }
+            }
+            return true;
+        };
+
+        // En salas grandes como P0-09, las copas superiores de arboles/arbustos que sobresalen por
+        // encima de worldY=0 envuelven modulo 1024 hacia el fondo de gy=15 (worldY=1008..1023),
+        // quedando separadas de la sala por filas completamente vacias y asomando abajo en 1:1.
+        for (int gx = 0; gx < 16; ++gx) {
+            const bool botHasTile = !isChunkRowEmpty(0x0E00U, gx, 15, 7) ||
+                                    !isChunkRowEmpty(0x0F00U, gx, 15, 7);
+            if (!botHasTile) {
+                continue;
+            }
+            for (int r = 6; r >= 0; --r) {
+                const bool emptyRow = isChunkRowEmpty(0x0E00U, gx, 15, r) &&
+                                      isChunkRowEmpty(0x0F00U, gx, 15, r);
+                if (emptyRow) {
+                    lcCtx_.maxWorldYByCol[gx] = static_cast<uint16_t>(960 + (r + 1) * 8);
+                    break;
+                }
+            }
+        }
+    };
 
     // 1) Plane B ($E000) -> cuadricula de chunks $FFFF0E00 (capa principal del escenario isometrico)
     lcCtx_.planeBActive = tryActivateLightCrusaderPlane(
@@ -2378,6 +2443,8 @@ void Vdp::prepareLightCrusaderFrameContext(const LightCrusaderMapContext& prevLc
         // evita corromper lcSavedWram_ con una WRAM a medio sobrescribir durante cambios de sala.
         std::memcpy(lcSavedWram_.data(), workRam_, lcSavedWram_.size());
         lcHasSavedWram_ = true;
+        lcSavedRoomId_ = roomId;
+        computeBottomWrapCutoff(lcSavedWram_.data());
 
         // Plane A ($C000) -> cuadricula de chunks $FFFF0F00 (edificios/muros en primer plano).
         // Con Plane B ya verificado, permitir nonZero==0 en candidatos directos (con >=18/20 coincidencias)
@@ -2392,14 +2459,20 @@ void Vdp::prepareLightCrusaderFrameContext(const LightCrusaderMapContext& prevLc
 
         lcCtx_.active = true;
         lcCtx_.hasTopHud = hasGameplayTopHud;
-        lcCtx_.holdFrames = 0;
         return;
     }
 
-    // 2) Durante transiciones/fundidos de cambio de sala, Light Crusader sobrescribe WRAM ($FFFF0E00+)
-    //    mientras la sala saliente sigue fundiendose en VRAM: re-verificar con la instantanea guardada
-    //    mantiene la vista extendida continua sin parpadear a 4:3.
-    if (lcHasSavedWram_) {
+    // Si estamos en fin de fundido de salida ($FFEA06 = 0x04 / 0x2C) y workRam_ ya no coincide con VRAM,
+    // 0x00364E ya empezo a cargar la sala nueva en WRAM/VRAM: invalidar lcSavedWram_ para nunca dibujar
+    // indices de la sala vieja con graficos VRAM de la sala nueva fuera del area 4:3.
+    if (subState == 0x0004U || subState == 0x002CU) {
+        lcHasSavedWram_ = false;
+        lcSavedRoomId_ = 0xFFFFU;
+    }
+
+    // 2) Fallback seguro a lcSavedWram_ solo dentro de la misma sala (si WRAM se actualiza a mitad
+    //    de un frame de juego normal mientras VRAM sigue mostrando la misma sala).
+    if (lcHasSavedWram_ && lcSavedRoomId_ == roomId) {
         const auto readSavedWord = [&](uint16_t addr) -> uint16_t {
             return static_cast<uint16_t>((static_cast<uint16_t>(lcSavedWram_[addr]) << 8) |
                                          lcSavedWram_[static_cast<uint16_t>(addr + 1U)]);
@@ -2418,6 +2491,7 @@ void Vdp::prepareLightCrusaderFrameContext(const LightCrusaderMapContext& prevLc
             lcCtx_.baseCamXB, lcCtx_.baseCamYB, lcCtx_.baseHScrollB, lcCtx_.baseVScrollB);
 
         if (lcCtx_.planeBActive) {
+            computeBottomWrapCutoff(lcSavedWram_.data());
             lcCtx_.planeAActive = tryActivateLightCrusaderPlane(
                 0x0F00U, planeABase, hScrollA, vScrollA, savedCamXA, savedCamYA,
                 prevLcCtx.planeAActive, prevLcCtx.baseCamXA, prevLcCtx.baseCamYA,
@@ -2428,102 +2502,14 @@ void Vdp::prepareLightCrusaderFrameContext(const LightCrusaderMapContext& prevLc
 
             lcCtx_.active = true;
             lcCtx_.hasTopHud = hasGameplayTopHud;
-            lcCtx_.holdFrames = 0;
             return;
         }
     }
 
-    // 3) Continuidad de transicion de sala (ej. al salir de la sala de guardado del castillo):
-    //    Si VRAM esta a medio limpiar/cargar durante 1-5 frames con HUD activo, mantener los planos
-    //    de la instantanea previa (o activar la nueva WRAM con umbral parcial >= 8/20 en el primer
-    //    frame de entrada) para impedir cualquier parpadeo o corte momentaneo a 4:3.
+    // 3) Transicion de sala limpia: mantener el HUD anclado arriba (lcCtx_.active = true) con
+    //    planeBActive = false / planeAActive = false para pintar negro puro fuera del area 4:3
+    //    sin arrastrar nunca tiles ni sprites residuales de la sala anterior.
     if (hasGameplayTopHud) {
-        if (prevLcCtx.planeBActive && lcHasSavedWram_ && prevLcCtx.holdFrames < 6) {
-            lcCtx_ = prevLcCtx;
-            lcCtx_.active = true;
-            lcCtx_.hasTopHud = true;
-            lcCtx_.holdFrames = prevLcCtx.holdFrames + 1;
-
-            const int actualHB = (-hScrollB) & 511;
-            const int actualVB = vScrollB & 255;
-            int stepHB = (actualHB - prevLcCtx.baseHScrollB) & 511;
-            if (stepHB >= 256) stepHB -= 512;
-            int stepVB = (actualVB - prevLcCtx.baseVScrollB) & 255;
-            if (stepVB >= 128) stepVB -= 256;
-            if (std::abs(stepHB) <= 64 && std::abs(stepVB) <= 64) {
-                lcCtx_.baseCamXB = (prevLcCtx.baseCamXB + stepHB) & 2047;
-                lcCtx_.baseCamYB = (prevLcCtx.baseCamYB + stepVB) & 1023;
-                lcCtx_.baseHScrollB = actualHB;
-                lcCtx_.baseVScrollB = actualVB;
-            }
-            if (lcCtx_.planeAActive) {
-                const int actualHA = (-hScrollA) & 511;
-                const int actualVA = vScrollA & 255;
-                int stepHA = (actualHA - prevLcCtx.baseHScrollA) & 511;
-                if (stepHA >= 256) stepHA -= 512;
-                int stepVA = (actualVA - prevLcCtx.baseVScrollA) & 255;
-                if (stepVA >= 128) stepVA -= 256;
-                if (std::abs(stepHA) <= 64 && std::abs(stepVA) <= 64) {
-                    lcCtx_.baseCamXA = (prevLcCtx.baseCamXA + stepHA) & 2047;
-                    lcCtx_.baseCamYA = (prevLcCtx.baseCamYA + stepVA) & 1023;
-                    lcCtx_.baseHScrollA = actualHA;
-                    lcCtx_.baseVScrollA = actualVA;
-                }
-            }
-            return;
-        }
-
-        // Primer frame de entrada a una sala nueva (tras display off): comprobar coincidencia parcial
-        // (>= 8/20 puntos) contra la WRAM viva alineada a actualH/actualV.
-        const int actualHB = (-hScrollB) & 511;
-        const int actualVB = vScrollB & 255;
-        int dHB = (actualHB - (wramCamXB & 511)) & 511;
-        if (dHB >= 256) dHB -= 512;
-        int dVB = (actualVB - (wramCamYB & 255)) & 255;
-        if (dVB >= 128) dVB -= 256;
-        const int candXB = (wramCamXB + dHB) & 2047;
-        const int candYB = (wramCamYB + dVB) & 1023;
-
-        static constexpr int kSampleX[5] = {24, 96, 160, 224, 296};
-        static constexpr int kSampleY[4] = {48, 96, 144, 192};
-        int partialMatches = 0;
-        for (int sy : kSampleY) {
-            const int vramRow = ((sy + vScrollB) & 255) >> 3;
-            for (int sx : kSampleX) {
-                const int vramCol = ((sx - hScrollB) & 511) >> 3;
-                const uint16_t actual = readVramWord(static_cast<uint16_t>(
-                    planeBBase + (vramRow * 64 + vramCol) * 2));
-                const uint16_t expected = sampleLightCrusaderTile(0x0E00U, candXB + sx, candYB + sy, workRam_);
-                if (actual == expected) {
-                    ++partialMatches;
-                }
-            }
-        }
-        if (partialMatches >= 8) {
-            std::memcpy(lcSavedWram_.data(), workRam_, lcSavedWram_.size());
-            lcHasSavedWram_ = true;
-            lcCtx_.active = true;
-            lcCtx_.hasTopHud = true;
-            lcCtx_.planeBActive = true;
-            lcCtx_.baseCamXB = candXB;
-            lcCtx_.baseCamYB = candYB;
-            lcCtx_.baseHScrollB = actualHB;
-            lcCtx_.baseVScrollB = actualVB;
-
-            const int actualHA = (-hScrollA) & 511;
-            const int actualVA = vScrollA & 255;
-            int dHA = (actualHA - (wramCamXA & 511)) & 511;
-            if (dHA >= 256) dHA -= 512;
-            int dVA = (actualVA - (wramCamYA & 255)) & 255;
-            if (dVA >= 128) dVA -= 256;
-            lcCtx_.planeAActive = true;
-            lcCtx_.baseCamXA = (wramCamXA + dHA) & 2047;
-            lcCtx_.baseCamYA = (wramCamYA + dVA) & 1023;
-            lcCtx_.baseHScrollA = actualHA;
-            lcCtx_.baseVScrollA = actualVA;
-            return;
-        }
-
         lcCtx_.active = true;
         lcCtx_.hasTopHud = true;
         return;
@@ -2545,6 +2531,10 @@ void Vdp::prepareFrameMapContext() {
     menuWallScrollY_ = 0;
     borderRgb_ = {0, 0, 0};
     if (workRam_ == nullptr || (regs_[1] & 0x40U) == 0U) {
+        if (rom_ != nullptr && rom_->isLoaded() && rom_->header().gameId == GameId::LightCrusader) {
+            lcHasSavedWram_ = false;
+            lcSavedRoomId_ = 0xFFFFU;
+        }
         return;
     }
 
@@ -3475,12 +3465,18 @@ void Vdp::renderScanline(int mdY, uint8_t* rgbaOut, int outW, int outH) const {
             } else if (useLcExt && lcCtx_.planeBActive && !lcInTopHudB &&
                        (!inActiveArea || mdY < 32 || mdX < 8 || mdX >= activeW - 8 || mdY >= 216)) {
                 const int wx = lcOriginXB + mdX;
-                const uint32_t key = 0x70000000U | (static_cast<uint32_t>(wx >> 3) & 0x0FFFFFFFU);
-                if (key != cachedKeyB) {
-                    cachedKeyB = key;
-                    cachedEntryB = sampleLightCrusaderTile(0x0E00U, wx, lcWorldYB, lcWram);
+                const bool lcBotWrapClip = (mdY >= 224) && (wx >= 0 && wx < 2048) &&
+                                           (lcWorldYB >= static_cast<int>(lcCtx_.maxWorldYByCol[(wx >> 7) & 15]));
+                if (lcBotWrapClip) {
+                    entry = 0;
+                } else {
+                    const uint32_t key = 0x70000000U | (static_cast<uint32_t>(wx >> 3) & 0x0FFFFFFFU);
+                    if (key != cachedKeyB) {
+                        cachedKeyB = key;
+                        cachedEntryB = sampleLightCrusaderTile(0x0E00U, wx, lcWorldYB, lcWram);
+                    }
+                    entry = cachedEntryB;
                 }
-                entry = cachedEntryB;
                 fineX = wx & 7;
                 fineY = lcWorldYB & 7;
             } else if (oobIsFinalBoss && oobPixel) {
@@ -3694,12 +3690,18 @@ void Vdp::renderScanline(int mdY, uint8_t* rgbaOut, int outW, int outH) const {
             } else if (useLcExt && !useWindow && lcCtx_.planeAActive &&
                        (!inActiveArea || mdY < 32 || mdX < 8 || mdX >= activeW - 8 || mdY >= 216)) {
                 const int wx = lcOriginXA + mdX;
-                const uint32_t key = 0x90000000U | (static_cast<uint32_t>(wx >> 3) & 0x0FFFFFFFU);
-                if (key != cachedKeyA) {
-                    cachedKeyA = key;
-                    cachedEntryA = sampleLightCrusaderTile(0x0F00U, wx, lcWorldYA, lcWram);
+                const bool lcBotWrapClip = (mdY >= 224) && (wx >= 0 && wx < 2048) &&
+                                           (lcWorldYA >= static_cast<int>(lcCtx_.maxWorldYByCol[(wx >> 7) & 15]));
+                if (lcBotWrapClip) {
+                    entry = 0;
+                } else {
+                    const uint32_t key = 0x90000000U | (static_cast<uint32_t>(wx >> 3) & 0x0FFFFFFFU);
+                    if (key != cachedKeyA) {
+                        cachedKeyA = key;
+                        cachedEntryA = sampleLightCrusaderTile(0x0F00U, wx, lcWorldYA, lcWram);
+                    }
+                    entry = cachedEntryA;
                 }
-                entry = cachedEntryA;
                 fineX = wx & 7;
                 fineY = lcWorldYA & 7;
             } else if (oobHasTiles && !mapCtx_.targetPlaneB && oobPixel) {
@@ -3963,6 +3965,10 @@ void Vdp::renderScanline(int mdY, uint8_t* rgbaOut, int outW, int outH) const {
                     if (lcTopHudLine && mdX >= 0 && mdX < activeW) {
                         continue;
                     }
+                    if (useLcExt && !lcCtx_.planeBActive &&
+                        (!inActiveY || mdX < 0 || mdX >= activeW || (outH > 224 && mdY < 32))) {
+                        continue;
+                    }
 
                     const int sampleX = hFlip ? (widthPx - 1 - sx) : sx;
                     const int tileCol = sampleX >> 3;
@@ -4125,6 +4131,12 @@ void Vdp::renderScanline(int mdY, uint8_t* rgbaOut, int outW, int outH) const {
             } else {
                 std::memcpy(rowOut + dstX * 4, &borderRgba, 4U);
             }
+            continue;
+        }
+        if (useLcExt && !lcCtx_.planeBActive &&
+            !(lcTopHudLine && mdX >= 0 && mdX < activeW) &&
+            (!inActiveY || mdX < 0 || mdX >= activeW || (outH > 224 && mdY < 32))) {
+            std::memcpy(rowOut + dstX * 4, &opaqueBlack, 4U);
             continue;
         }
 
