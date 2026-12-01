@@ -19,4 +19,5 @@
 ## Reglas estrictas
 - **NUNCA** subir la ROM ni archivos con copyright a GitHub. Mantener siempre la carpeta `rom_local/` y las extensiones `.md`, `.bin`, `.gen` y `.smd` en `.gitignore`.
 - Avanzar por fases pequeñas y verificables. No romper lo que ya funciona.
+- **REGLA PERMANENTE DE PRUEBAS (OBLIGATORIA SIEMPRE):** Por cada cambio, arreglo o escena concreta que se implemente en cualquier juego (mientras `DEBUG_TOOLS_ENABLED` esté activo), añadir **siempre** un acceso directo en **Debug → Saltar a zona destacada** (al principio de la lista) que active automáticamente **todos los flags, triggers, línea temporal y entrada/coordenadas necesarios** para poder comprobar ese cambio o combate al instante sin jugar hasta allí.
 - Cuando la conversación se vuelva larga o pesada en consumo de tokens, actualizar un resumen limpio del estado del proyecto en `ESTADO_PROYECTO.md` y avisar al usuario para compactar o abrir un chat nuevo sin perder contexto.

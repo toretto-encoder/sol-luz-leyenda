@@ -1683,8 +1683,17 @@ bool Vdp::tryActivateSoleilMap(int mapWidthPx,
             // Iglesia de Soleil (0x07 presente y 0x85 pasado, MapA 0x0E de 512x1024):
             // La nave superior acaba en ty=24 (y=384..399), pero en ty=30..31 (y=480..511, cols 22..30)
             // hay restos de muro de otra estancia que asomaban en la esquina inferior derecha en 16:9.
-            if ((roomId == 0x0007U || roomId == 0x0085U) && bestCamY < 480) {
-                mapCtx_.viewMaxY = std::min(mapCtx_.viewMaxY, 480);
+            // Comprobar tambien la firma directa de MapA 0x0E en WRAM evita que aparezca 1 fotograma
+            // justo al salir por la puerta (cuando $FE76 ya cambio a 0x0001 durante el fundido).
+            const bool isChurchMap0E =
+                (roomId == 0x0007U || roomId == 0x0085U) ||
+                (mapWidthPx == 512 && mapHeightPx == 1024 && rowStrideBytes == 64 &&
+                 (readWramWord(0x2C04U) & metatileMask) == 0x000U &&
+                 (readWramWord(static_cast<uint16_t>(0x2C04U + 24U * 64U + 6U * 2U)) & metatileMask) == 0x009U &&
+                 (readWramWord(static_cast<uint16_t>(0x2C04U + 24U * 64U + 7U * 2U)) & metatileMask) == 0x0B3U &&
+                 (readWramWord(static_cast<uint16_t>(0x2C04U + 30U * 64U + 22U * 2U)) & metatileMask) == 0x008U);
+            if (isChurchMap0E && bestCamY < 480) {
+                mapCtx_.viewMaxY = std::min(mapCtx_.viewMaxY, 464);
             }
             // Arena de Patoso / Marionetas en salas 0x41 (presente) y 0x74 (pasado, MapA 0x4F 2048x1024):
             // Al comenzar el combate, el script 0x02B7B8 bloquea la camara en (0x06B0, 0x02F0) = (1712, 752),

@@ -130,7 +130,62 @@ void MemoryBus::applySoleilDebugUnlockAll() {
 }
 
 bool MemoryBus::warpSoleilRoom(int roomId) {
-    if (!romIsSoleil_ || roomId < 0 || roomId > 0x8C) {
+    if (!romIsSoleil_) {
+        return false;
+    }
+    // Accesos directos Debug con todos los triggers/flags/entradas necesarios listos para probar:
+    if (roomId == 0x10019) {
+        // Pueblo de Iris — Chica junto a casa de Ciro (sin entender humanos: flag 0x7D=0, 0x42=0)
+        workRam_[0xC50FU] &= static_cast<uint8_t>(~0x20U); // flag 0x7D = 0
+        workRam_[0xC508U] &= static_cast<uint8_t>(~0x04U); // flag 0x42 = 0 (Ciro 1.er dialogo)
+        writeWramWord(0xFE76U, 0x0019U);
+        writeWramWord(0xFE78U, 0x0003U); // Entrada 3: justo delante de la casa de Ciro y la chica
+        writeWramWord(0xA4D6U, 0x0001U);
+        return true;
+    }
+    if (roomId == 0x10041) {
+        // Jefe Patoso / Marionetas (Presente 0x41, entrada 0x0B junto a la arena)
+        workRam_[0xC506U] &= static_cast<uint8_t>(~0x02U); // flag 0x31 = 0 (Patoso vivo)
+        workRam_[0xC51AU] &= static_cast<uint8_t>(~0x08U); // flag 0xD3 = 0 (Maestro Marioneta vivo)
+        workRam_[0xC519U] &= static_cast<uint8_t>(~0x80U); // flag 0xCF = 0 (Presente)
+        workRam_[0xC53FU] &= static_cast<uint8_t>(~0x80U); // reset bloqueo camara Patoso
+        writeWramWord(0xFE76U, 0x0041U);
+        writeWramWord(0xFE78U, 0x000BU); // Entrada 11: puerta de ladrillo de la arena de Patoso
+        writeWramWord(0xA4D6U, 0x0001U);
+        return true;
+    }
+    if (roomId == 0x10074) {
+        // Jefe Patoso / Marionetas (Pasado 0x74, entrada 0x0B junto a la arena)
+        workRam_[0xC506U] &= static_cast<uint8_t>(~0x02U); // flag 0x31 = 0 (Patoso vivo)
+        workRam_[0xC51AU] &= static_cast<uint8_t>(~0x08U); // flag 0xD3 = 0 (Maestro Marioneta vivo)
+        workRam_[0xC519U] |= 0x80U;                        // flag 0xCF = 1 (Pasado)
+        workRam_[0xC51AU] &= static_cast<uint8_t>(~0x80U); // flag 0xD7 = 0 (Pasado activo)
+        workRam_[0xC53FU] &= static_cast<uint8_t>(~0x80U); // reset bloqueo camara Patoso
+        writeWramWord(0xFE76U, 0x0074U);
+        writeWramWord(0xFE78U, 0x000BU);
+        writeWramWord(0xA4D6U, 0x0001U);
+        return true;
+    }
+    if (roomId == 0x10042) {
+        // Jefe Maestro Marioneta (Presente 0x42)
+        workRam_[0xC51AU] &= static_cast<uint8_t>(~0x08U); // flag 0xD3 = 0 (jefe vivo)
+        workRam_[0xC519U] &= static_cast<uint8_t>(~0x80U); // flag 0xCF = 0 (Presente)
+        writeWramWord(0xFE76U, 0x0042U);
+        writeWramWord(0xFE78U, 0x0000U);
+        writeWramWord(0xA4D6U, 0x0001U);
+        return true;
+    }
+    if (roomId == 0x10075) {
+        // Jefe Maestro Marioneta (Pasado 0x75)
+        workRam_[0xC51AU] &= static_cast<uint8_t>(~0x08U); // flag 0xD3 = 0 (jefe vivo)
+        workRam_[0xC519U] |= 0x80U;                        // flag 0xCF = 1 (Pasado)
+        workRam_[0xC51AU] &= static_cast<uint8_t>(~0x80U); // flag 0xD7 = 0 (Pasado activo)
+        writeWramWord(0xFE76U, 0x0075U);
+        writeWramWord(0xFE78U, 0x0000U);
+        writeWramWord(0xA4D6U, 0x0001U);
+        return true;
+    }
+    if (roomId < 0 || roomId > 0x8C) {
         return false;
     }
     // Mecanismo oficial de transicion de sala de Soleil (0x006C0E..0x006C1E):

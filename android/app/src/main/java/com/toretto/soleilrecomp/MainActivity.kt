@@ -204,7 +204,7 @@ class MainActivity : Activity() {
         }
 
         titleView = TextView(this).apply {
-            text = "Soleil 5H"
+            text = "Soleil 5I"
             maxLines = 1
             ellipsize = TextUtils.TruncateAt.END
             setTextColor(Color.parseColor("#F8FAFC"))
@@ -385,7 +385,7 @@ class MainActivity : Activity() {
         }
 
         val appSubtitle = TextView(this).apply {
-            text = "Fase 5H · Pulido final Soleil (60 Hz)"
+            text = "Fase 5I · Pulido final Soleil (60 Hz)"
             gravity = Gravity.CENTER
             setTextColor(Color.parseColor("#94A3B8"))
             setTextSize(TypedValue.COMPLEX_UNIT_SP, 12f)
@@ -1325,7 +1325,7 @@ class MainActivity : Activity() {
 
     private fun openSoleilCuratedWarpMenu() {
         val labels = SOLEIL_CURATED_ROOMS.map {
-            String.format("0x%02X — %s", it.roomId, it.label)
+            String.format("0x%02X — %s", it.roomId and 0xFF, it.label)
         }.toTypedArray()
 
         AlertDialog.Builder(this)
@@ -1885,9 +1885,14 @@ class MainActivity : Activity() {
         private const val SLOT_MENU = 8
 
         private val SOLEIL_CURATED_ROOMS = listOf(
+            SoleilWarpTarget(0x10041, "★ Jefe Patoso / Marionetas — Presente (listo)"),
+            SoleilWarpTarget(0x10074, "★ Jefe Patoso / Marionetas — Pasado (listo)"),
+            SoleilWarpTarget(0x10042, "★ Jefe Maestro Marioneta — Presente (listo)"),
+            SoleilWarpTarget(0x10075, "★ Jefe Maestro Marioneta — Pasado (listo)"),
+            SoleilWarpTarget(0x10019, "★ Pueblo de Iris — Chica texto Ciro (listo)"),
+            SoleilWarpTarget(0x07, "★ Iglesia de Soleil — Salida inferior"),
             SoleilWarpTarget(0x06, "Casa de Corona (inicio)"),
             SoleilWarpTarget(0x01, "Pueblo Soleil"),
-            SoleilWarpTarget(0x07, "Iglesia de Soleil"),
             SoleilWarpTarget(0x04, "Campo de entrenamiento Rafresa"),
             SoleilWarpTarget(0x14, "Torre exterior (cielo)"),
             SoleilWarpTarget(0x15, "Bosque / Valle Dalia (dosel 16:9)"),

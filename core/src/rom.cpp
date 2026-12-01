@@ -281,16 +281,17 @@ void RomImage::scanSoleilSpritePatches() {
         return;
     }
 
-    // Correccion de bug original de Soleil (1994): la chica fuera de la casa en Pueblo Soleil
-    // (registro NPC en 0x0110F4: FF00 0019 0002 0000) apuntaba por error al dialogo de Ciro el perro
-    // (B628=0x0002) en lugar del texto ininteligible humano "<F3>" (B628=0x0001). El perro Ciro
-    // dentro de la casa usa su propio script en 0x01520E y queda intacto.
-    if (data_.size() > 0x0110FCU &&
-        read16(0x0110F4U) == 0xFF00U &&
-        read16(0x0110F6U) == 0x0019U &&
-        read16(0x0110F8U) == 0x0002U &&
-        read16(0x0110FAU) == 0x0000U) {
-        patchWord16(0x0110F8U, 0x0001U);
+    // Correccion de bug original de Soleil (1994): en Pueblo de Iris (Sala 0x19, script 0x0150F0),
+    // la chica fuera de la casa de Ciro (0x015144: 0001 0018 0002 0000) llama al grupo 0x18 que
+    // comparte puntero 0x1C6CAE con el grupo 0x19 (casa de Ciro), por lo que B628=0x0002 mostraba
+    // por error el dialogo del perro Ciro ("CIRO: No me gustan los heroes...") en lugar del texto
+    // ininteligible humano "<F3>" (B628=0x0001). Ciro dentro de la casa (0x01520E) queda intacto.
+    if (data_.size() > 0x01514CU &&
+        read16(0x015144U) == 0x0001U &&
+        read16(0x015146U) == 0x0018U &&
+        read16(0x015148U) == 0x0002U &&
+        read16(0x01514AU) == 0x0000U) {
+        patchWord16(0x015148U, 0x0001U);
     }
 
     const uint32_t scanEnd = static_cast<uint32_t>(std::min<size_t>(data_.size(), 0x40000U));
