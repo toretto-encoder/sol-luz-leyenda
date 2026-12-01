@@ -387,6 +387,15 @@ int16_t MemoryBus::clampSoleilCameraTarget(int16_t rawTarget, bool isY) const {
         return rawTarget;
     }
 
+    // En Maestro Marioneta (0x42 presente y 0x75 pasado, MapA 0x50 de 512x512), el combate
+    // bloquea $A4FA=$A4FC=176 (0x00B0), lo que en 16:9 desplazaba la camara 37 px a la derecha
+    // sacando el muro derecho fuera del borde. Clamping con [0..mapMax] mantiene la camara fija
+    // en 139 (muro derecho exactamente a ras de pantalla, sin ningun desplazamiento al empezar).
+    const uint16_t roomId = readWramWord(0xFE76U);
+    if ((roomId == 0x0042U || roomId == 0x0075U) && mapMax > 0) {
+        return clampAxisWithPadding(rawTarget, 0, mapMax, pad);
+    }
+
     const int rawMin = static_cast<int>(static_cast<int16_t>(readWramWord(isY ? 0xA4FEU : 0xA4FAU)));
     const int rawMax = static_cast<int>(static_cast<int16_t>(readWramWord(isY ? 0xA500U : 0xA4FCU)));
     if (rawMax < rawMin) {
