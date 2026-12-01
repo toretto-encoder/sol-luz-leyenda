@@ -1,6 +1,6 @@
 # Estado del Proyecto — Sol, Luz y Leyenda (Trilogía RPG Mega Drive para Android)
 
-> Última actualización: **Fase 5N (cierre definitivo de *Soleil*, APK `sol-luz-leyenda-fase5n-debug.apk`, pendiente de verificación rápida en `8:7` y `1:1`) — *The Story of Thor* 100 % intacto (Fase 6L, commit `830c468`)**. Verificado OK en 5M: Maestro Marioneta (`0x42`/`0x75`) perfecto en `16:9` y `4:3`. En 5N: en `8:7` y `1:1`, los muros de ladrillo superior (`y < 16`) e inferior (`y >= 256`, respetando la puerta `tx=22..23`) tienen prioridad alta (`0x8000`) y arriba de `y=0` se continúa ladrillo (`0x0DE`) para que el jefe y la marioneta queden ocultos de forma natural tras los muros sin tapar el HUD. Siguiente paso tras confirmar 5N: arrancar **Fase 7 (*Light Crusader*)**.
+> Última actualización: ***Soleil* (Fase 5N, commit `ac0a208`, APK `sol-luz-leyenda-fase5n-debug.apk`) y *The Story of Thor* (Fase 6L, commit `830c468`) COMPLETADOS, VERIFICADOS AL 100 % EN ANDROID Y CERRADOS DEFINITIVAMENTE (NO TOCAR)**. Siguiente paso en nueva conversación: arrancar **Fase 7 (*Light Crusader*)** manteniendo *Soleil* y *The Story of Thor* 100 % intactos y aplicando siempre la regla permanente de `INSTRUCCIONES.md` (acceso directo en **Debug → Saltar a zona destacada** con todos los triggers/flags listos por cada cambio).
 
 ## 1. ROMs locales analizadas (NUNCA suben a GitHub — bloqueadas en `.gitignore`)
 - **`rom_local/Soleil (Spain).md`**: `2 MB` (`GM MK-01182-00`, oct 1994), binario directo, Región `'E'` (PAL → motor a 60 Hz), 3 botones (`'J'`), SRAM `8 KB` (`0x200001–0x203FFF`), checksum `0x9878`.
@@ -276,28 +276,28 @@
      - El motor de cámara del 68000 en `0x018950` compara `$A4F2` con `$A4FA` y forzaba la cámara hasta `176` aunque `$A520` estuviera acotado a `139`. Ahora `write16` también limita `$A4FA <= mapMax - padX` (`139` en `16:9`) en `0x42` y `0x75`, manteniendo el muro derecho a ras de pantalla sin moverse ni 1 píxel al empezar el combate y conservando `$A4FC` intacto para los límites del jugador (`0x018874`).
   2. **APK etiquetada con Fase 5M (`build.gradle.kts`, `android-apk.yml`, `NativeEngine.kt`, `MainActivity.kt`):**
      - Artefacto `sol-luz-leyenda-fase5m-debug.apk` (`versionCode = 44`, `versionName = "0.7.17-fase5m"`). Verificado OK en `16:9` y `4:3`.
-- **Fase 5N (en curso — cierre definitivo de *Soleil*, *The Story of Thor* 100 % intacto):**
-  1. **Oclusión limpia tras los muros superior e inferior en Maestro Marioneta (`0x42`/`0x75`) en `8:7` y `1:1` (`vdp.cpp`):**
+- **Fase 5N (commit `ac0a208`, probada y verificada al 100 % en Android — *Soleil* CERRADO DEFINITIVAMENTE, *The Story of Thor* 100 % intacto):**
+  1. **Oclusión limpia tras los muros superior e inferior en Maestro Marioneta (`0x42`/`0x75`) en `8:7` y `1:1` (`vdp.cpp`) — VERIFICADO OK:**
      - Por encima del muro superior (`ty < 0` en `1:1`), `SoleilOobMode::MarionetaArena` continúa con ladrillos (`0x0DE`) con prioridad alta (`0x8000`) en lugar de suelo.
      - En `renderScanline()` (`outH > 224`), los muros superior (`soleilWorldY < 16`) e inferior (`soleilWorldY >= 256`, respetando el hueco de la puerta `tx = 22..23`) reciben prioridad alta (`0x8000`), de modo que el Maestro Marioneta y la marioneta quedan ocultos de forma natural tras los ladrillos sin sobrepasar el muro ni tapar el HUD. `4:3` y `16:9` no se modifican.
   2. **APK etiquetada con Fase 5N (`build.gradle.kts`, `android-apk.yml`, `NativeEngine.kt`, `MainActivity.kt`):**
      - Artefacto `sol-luz-leyenda-fase5n-debug.apk` (`versionCode = 45`, `versionName = "0.7.18-fase5n"`).
-- **Fase 7 (*Light Crusader*, en pausa hasta cerrar el pulido final de *Soleil*):**
+- **Fase 7 (*Light Crusader*, lista para arrancar en nueva conversación):**
   - Análisis inicial completado sobre `rom_local/Light Crusader (Europe) (En,Fr,De,Es).md` (2 MB): 8 plantas en tabla `0x007152`, sala actual `$FFF016` (`planta<<8 | sala`), transición `$FFEFE6` + `$FFEFE8`, tilemap completo en WRAM (`$FFFF0E00`/`$FFFF0F00` macrobloques 16×16 + `$FFFF1000` + `$FFFF5000`), cámara `$FFC8BC/$FFC8BE`, HUD en capa Window (`R18=4`), menú debug oficial `FLOOR`/`ROOM` en `0x027700..0x027A80`. Sin cambios de código todavía.
 
 ## 3. Resumen del estado actual y hoja de ruta
 - **Launcher y juegos:** Pantalla **«Sol, Luz y Leyenda»** con *Soleil*, *The Story of Thor* y *Light Crusader* funcionando a 60 Hz, ROM y guardado SRAM independientes por juego (`soleil_save.srm`, `thor_save.srm`, `lightcrusader_save.srm`).
-- **Soleil (VERIFICADO — pulido mínimo pendiente tras partida completa):** `4:3`, `16:9`, `8:7` y `1:1` reales sin deformación ni cortes, dosel lateral de árboles en `16:9` ajustado al límite de `4:3`, sin ralentizaciones (Turbo 68K), sin popping de sprites y con Modo Depuración (Modo Dios + Desbloquear todo + salto a cualquiera de las 140 salas `0x00..0x8B` y `L2`/`R2`). **Siguiente paso inmediato:** corregir unos detalles menores detectados por el usuario en una partida completa (el usuario adjuntará capturas en la nueva conversación).
+- **Soleil (COMPLETADO Y VERIFICADO AL 100 % — Fase 5N, commit `ac0a208`):**
+  - `4:3`, `16:9`, `8:7` y `1:1` reales sin deformación ni cortes, dosel lateral de árboles en `16:9` ajustado al límite de `4:3`, arenas de jefes y salas especiales pulidas (incl. Leviatán `0x58`/`0x02`/`0x8C`, Patoso `0x41`/`0x74`, Maestro Marioneta `0x42`/`0x75`, Iglesia `0x07`/`0x85`), corrección en memoria del bug original de 1994 en el texto de la chica de Pueblo de Iris (`0x015148`), sin ralentizaciones (Turbo 68K), sin popping de sprites y con Modo Depuración completo (`0x00..0x8C`, accesos directos con flags listos, sin iconos debug Mano/Ojo).
+  - **Regla:** no tocar ni regresar nada de *Soleil* en fases siguientes.
 - **The Story of Thor (COMPLETADO Y VERIFICADO AL 100 % — Fase 6L, commit `830c468`):**
   - `4:3`, `16:9`, `8:7` y `1:1` reales sin deformación ni popping, HUD sincronizado, transiciones sin parpadeo, créditos finales limpios (Turbo 68K auto-desactivado fuera de mapa), límite de sprites ampliado de 80 a 127 (Rock Monster II en `0A-00` con puertas y antorchas intactas), haces de luz sutiles en salidas inferiores (incl. `0E-01` ajustado a la alfombra roja), `0C-06` y `12-00` perfectos, y Modo Debug completo (`Thor 6L · Zona XX-YY`).
-  - **Regla:** no tocar ni regresar nada de *The Story of Thor* durante el pulido de *Soleil* ni en fases siguientes.
+  - **Regla:** no tocar ni regresar nada de *The Story of Thor* en fases siguientes.
 - **Controles y rendimiento:** Hilo dedicado acoplado a VSync de 60 Hz, audio FM + PSG a 44.100 Hz estéreo, soporte físico y táctil de 3 y 6 botones (verificado en Retroid Pocket Classic `8:7`, Anbernic RG Rotate `1:1` y Retroid Pocket DUO `16:9`), remapeador `A/B/C` + `X/Y/Z/Mode`.
 - **Próximos pasos acordados:**
-  1. **Pulido final de *Soleil* (Fase 5H / revisión post-partida completa):**
-     - Corregir los detalles menores documentados por el usuario en capturas manteniendo *The Story of Thor* 100 % intacto.
-  2. **Fase 7 — *Light Crusader* (`rom_local/Light Crusader (Europe) (En,Fr,De,Es).md`, 2 MB):**
-     - Perfil extendido (`16:9`, `8:7`, `1:1`) para su motor isométrico, HUD, menús y Modo Debug.
-  3. **Fase 8 — Edición Definitiva («La Trinidad Dorada»):**
+  1. **Fase 7 — *Light Crusader* (`rom_local/Light Crusader (Europe) (En,Fr,De,Es).md`, 2 MB):**
+     - Perfil extendido (`16:9`, `8:7`, `1:1`) completamente aislado para su motor isométrico, HUD, menús y Modo Debug (con accesos directos «listos para probar» por cada cambio, según regla permanente de `INSTRUCCIONES.md`), sin tocar *Soleil* ni *The Story of Thor*.
+  2. **Fase 8 — Edición Definitiva («La Trinidad Dorada»):**
      - Retirar `DEBUG_TOOLS_ENABLED` (incluyendo botón `Debug` y atajos `L2`/`R2`), diseño visual final del launcher y menús, sistema propio de logros offline, filtros visuales (CRT/Scanlines/LCD), soporte de BSO remasterizada local, trucos opcionales y Save States.
 
 ## 4. Notas técnicas
