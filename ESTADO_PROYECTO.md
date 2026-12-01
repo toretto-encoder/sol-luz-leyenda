@@ -323,9 +323,11 @@
   4. **Traducción al castellano de menús y HUD de *Light Crusader* (`rom.cpp`, `vdp.cpp`):**
      - Traducidos en memoria todos los menús del juego (Inicio, Cargar/Copiar/Borrar partida, Menú principal, Inventario, Equipo, Magia, Mapa, Modo, Guardar, Idioma, Vida/Oro/Tiempo/Piso), alojando las 5 etiquetas más largas (`INICIO`, `INVENTARIO`, `GUARDAR`, `EQUIPO`, `MAPA`) en el hueco libre verificado `0x027D50..0x027DC0`.
      - Franja roja del HUD traducida en vivo en `Vdp::renderScanline()` (`VIDA JUGADOR`, `MAGIA`, `VIDA ENEMIGO`) cuando el idioma está en Español (`$FFFFF1 == 3`), usando los índices vivos de CRAM (compatible con fundidos y con `4:3`, `16:9`, `8:7` y `1:1`).
-  5. **Accesos directos Debug y APK Fase 7C (`MainActivity.kt`, `NativeEngine.kt`, `build.gradle.kts`, `android-apk.yml`):**
+  5. **Corrección del bypass de checksum en arranque (`rom.cpp`, hotfix commit `0e89a75`):**
+     - Corregida la dirección exacta del bucle de checksum (`0x00038E..0x0003AE`, antes apuntaba 2 bytes antes a `0x00038C`) y recalculado el checksum de cabecera (`0x00018E`) en memoria tras aplicar las traducciones de menús, eliminando el pantallazo rojo en el arranque.
+  6. **Accesos directos Debug y APK Fase 7C (`MainActivity.kt`, `NativeEngine.kt`, `build.gradle.kts`, `android-apk.yml`):**
      - Accesos directos `[7C]` al principio de **Debug → Saltar a zona destacada de Light Crusader** (`P0-09`, `P0-0A`, `P0-01`, `P0-00`, `P1-00`).
-     - Título `Light 7C` y artefacto `sol-luz-leyenda-fase7c-debug.apk` (`versionCode = 48`, `versionName = "0.8.2-fase7c"`).
+     - Título `Light 7C` y artefacto `sol-luz-leyenda-fase7c-debug.apk` (`versionCode = 48`, `versionName = "0.8.2-fase7c"`, commit `0e89a75`). Pendiente de revisión de los detalles detectados por el usuario en el siguiente chat.
 
 ## 3. Resumen del estado actual y hoja de ruta
 - **Launcher y juegos:** Pantalla **«Sol, Luz y Leyenda»** con *Soleil*, *The Story of Thor* y *Light Crusader* funcionando a 60 Hz, ROM y guardado SRAM independientes por juego (`soleil_save.srm`, `thor_save.srm`, `lightcrusader_save.srm`).
