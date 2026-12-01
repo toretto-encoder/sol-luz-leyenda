@@ -1111,13 +1111,10 @@ uint16_t Vdp::sampleSoleilOobTile(int worldX, int worldY) const {
 
         case SoleilOobMode::MarionetaArena:
             // Arena del jefe Maestro Marioneta en salas 0x42 (presente) y 0x75 (pasado, MapA 0x50):
-            // Al bloquear la camara en (0x00B0, 0x0020) = (176, 32), cerrar simetricamente ambos
-            // laterales con el borde de muro vertical real (0x07F en tx=10 y tx=31) y muro de
-            // ladrillos del propio cuarto (0x0DE) en el resto, eliminando las franjas de sombra duplicadas.
-            if ((tx == 10 || tx == 31) && ty >= 1 && ty <= 15) {
-                return sampleSoleilMetatile(0x07FU, fineX16, fineY16);
-            }
-            return sampleSoleilMetatile(0x0DEU, fineX16, fineY16);
+            // Mantiene exactamente el mapa real sin cambios antes, durante y despues del combate
+            // (viewMinX=0..viewMaxX=512); mas alla del borde derecho real (tx >= 32) continua con
+            // suelo/terreno uniforme (0x01D), sin ladrillos anadidos ni franjas duplicadas.
+            return sampleSoleilMetatile(0x01DU, fineX16, fineY16);
 
         case SoleilOobMode::RepeatBorder32Px: {
             // Continuacion organica de los 2 metatiles exteriores (32px) a cada borde:
@@ -1407,8 +1404,7 @@ void Vdp::computeSoleilOobStyle(uint16_t roomId,
         outMode = SoleilOobMode::PatosoArena;
         return;
     }
-    if ((roomId == 0x0042U || roomId == 0x0075U) && mapWidthPx == 512 &&
-        viewMinX == 176 && viewMaxX == 496) {
+    if ((roomId == 0x0042U || roomId == 0x0075U) && mapWidthPx == 512) {
         outMode = SoleilOobMode::MarionetaArena;
         return;
     }
@@ -1721,6 +1717,15 @@ bool Vdp::tryActivateSoleilMap(int mapWidthPx,
                 mapCtx_.viewMaxX = 2048;
                 mapCtx_.viewMinY = 0;
                 mapCtx_.viewMaxY = mapHeightPx;
+            }
+            // Arena de Maestro Marioneta en salas 0x42 (presente) y 0x75 (pasado, MapA 0x50 512x512):
+            // Al iniciar el combate, 0x028EB0 bloquea la camara en (176, 32); conservar la vista completa
+            // del mapa [0..512)x[0..512) evita cualquier cambio visual brusco al empezar/acabar el jefe.
+            if ((roomId == 0x0042U || roomId == 0x0075U) && mapWidthPx == 512 && mapHeightPx == 512) {
+                mapCtx_.viewMinX = 0;
+                mapCtx_.viewMaxX = 512;
+                mapCtx_.viewMinY = 0;
+                mapCtx_.viewMaxY = 512;
             }
         }
     }

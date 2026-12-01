@@ -21,7 +21,7 @@ enum class GameSlot(
     SOLEIL(
         gameId = 1,
         title = "Soleil",
-        shortTitle = "Soleil 5J",
+        shortTitle = "Soleil 5K",
         subtitle = "Nextech · 1994 · 4:3 / 16:9 / 8:7 / 1:1",
         romFileName = "soleil_local_rom.bin",
         sramFileName = "soleil_save.srm",
