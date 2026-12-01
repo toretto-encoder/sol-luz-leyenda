@@ -1,6 +1,6 @@
 # Estado del Proyecto — Sol, Luz y Leyenda (Trilogía RPG Mega Drive para Android)
 
-> Última actualización: ***Soleil* (Fase 5N, commit `ac0a208`) y *The Story of Thor* (Fase 6L, commit `830c468`) COMPLETADOS, VERIFICADOS AL 100 % EN ANDROID Y CERRADOS DEFINITIVAMENTE (NO TOCAR)**. **Fase 7E (*Light Crusader*, APK `sol-luz-leyenda-fase7e-debug.apk`) lista para probar en Android**: eliminación del artefacto verde inferior izquierdo en `1:1` (recorte automático por columna de tiles superiores envueltos en `gy = 15`), transiciones de sala 100 % limpias sin suciedad en `16:9`/`8:7`/`1:1` (`P0-09 -> P0-0A`, `P0-0D -> P0-0C`, etc.) y retirada temporal de la lista de accesos rápidos de *Light Crusader*.
+> Última actualización: ***Soleil* (Fase 5N, commit `ac0a208`) y *The Story of Thor* (Fase 6L, commit `830c468`) COMPLETADOS, VERIFICADOS AL 100 % EN ANDROID Y CERRADOS DEFINITIVAMENTE (NO TOCAR)**. **Fase 7F (*Light Crusader*, APK `sol-luz-leyenda-fase7f-debug.apk`) lista para probar en Android**: corrección de regresión 7E (restaurado fundido de salida a pantalla completa en `0x2C` vía `lcSavedWram_` manteniendo limpieza en `0x2E`) y recorte por columna de 16 px con detección visual de tiles negros (`isTileVisuallyBlack`) para el artefacto inferior en `1:1`.
 
 ## 1. ROMs locales analizadas (NUNCA suben a GitHub — bloqueadas en `.gitignore`)
 - **`rom_local/Soleil (Spain).md`**: `2 MB` (`GM MK-01182-00`, oct 1994), binario directo, Región `'E'` (PAL → motor a 60 Hz), 3 botones (`'J'`), SRAM `8 KB` (`0x200001–0x203FFF`), checksum `0x9878`.
@@ -353,7 +353,14 @@
   3. **Retirada temporal de accesos rápidos de *Light Crusader* (`MainActivity.kt`):**
      - Eliminada la opción `Saltar a zona destacada de Light Crusader...` y `LIGHT_CRUSADER_CURATED_ROOMS` del menú Debug (conservando `Turbo 68K`, `Modo Dios`, `Desbloquear todo`, `Velocidad rápida`, `-1/+1` y selector de salas, y sin tocar *Soleil* ni *The Story of Thor*).
   4. **APK Fase 7E (`NativeEngine.kt`, `build.gradle.kts`, `android-apk.yml`):**
-     - Título `Light 7E` y artefacto `sol-luz-leyenda-fase7e-debug.apk` (`versionCode = 50`, `versionName = "0.8.4-fase7e"`).
+     - Título `Light 7E` y artefacto `sol-luz-leyenda-fase7e-debug.apk` (`versionCode = 50`, `versionName = "0.8.4-fase7e"`, commit `6f6cf59`). Detectadas dos regresiones en Android: invalidar `lcSavedWram_` en `$FFEA06 = 0x2C` cortaba el fundido de salida a `4:3` (porque `0x006FEE` descomprime la sala nueva en WRAM al inicio de `0x2A` antes del fundido), y comprobar `w0 != 0` en lugar de tiles visualmente negros impedía recortar el resto verde en `1:1`.
+- **Fase 7F (en curso — corrección exacta de transiciones y artefacto `1:1` en *Light Crusader*, *Soleil* y *The Story of Thor* 100 % intactos):**
+  1. **Fundido de salida a pantalla completa restaurado + fin de suciedad en carga (`vdp.h`, `vdp.cpp`):**
+     - Restaurado el uso de `lcSavedWram_` durante todo el fundido de salida (`$FFEA06 = 0x2C`, sin exigir `lcSavedRoomId == roomId` porque `0x003594` cambia `$FFF016` en `0x2A`), manteniendo la invalidación y negro limpio exclusivamente en los estados de carga `0x00/0x02/0x06/0x20/0x28/0x2E` y display apagado (`R1 bit 6 = 0`), sin `holdFrames` ni `partialMatches`.
+  2. **Recorte exacto por columna de 16 px con detección visual de negro en `gy = 15` (`vdp.h`, `vdp.cpp`):**
+     - `maxWorldYByPair[128]` evalúa cada columna de 16 px en `gy = 15` comprobando `isVramTileBlank` + píxeles negros en CRAM (cuando la paleta está encendida), eliminando el resto verde inferior izquierdo en `1:1` (`P0-09`) aunque los tiles vacíos usen índices distintos de `0x0000`.
+  3. **APK Fase 7F (`NativeEngine.kt`, `build.gradle.kts`, `android-apk.yml`):**
+     - Título `Light 7F` y artefacto `sol-luz-leyenda-fase7f-debug.apk` (`versionCode = 51`, `versionName = "0.8.5-fase7f"`).
 
 ## 3. Resumen del estado actual y hoja de ruta
 - **Launcher y juegos:** Pantalla **«Sol, Luz y Leyenda»** con *Soleil*, *The Story of Thor* y *Light Crusader* funcionando a 60 Hz, ROM y guardado SRAM independientes por juego (`soleil_save.srm`, `thor_save.srm`, `lightcrusader_save.srm`).
