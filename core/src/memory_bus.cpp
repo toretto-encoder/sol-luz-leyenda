@@ -325,19 +325,22 @@ void MemoryBus::applyLightCrusaderGodModeFrame() {
         return;
     }
 
-    // Buscar la entidad de Sir David (tipo 0) en la lista enlazada de entidades ($FFD000, igual que 0x0043A2)
+    // Buscar la entidad de Sir David (tipo 0 en byte 0 del descriptor, igual que cmp.b (a0),d3 en 0x0043B8)
     uint32_t entAddr = 0xD000U;
-    for (int iter = 0; iter < 64 && entAddr <= 0xDF00U; ++iter) {
+    for (int iter = 0; iter < 128 && entAddr <= 0xE700U; ++iter) {
         const uint16_t hdr = readWramWord(static_cast<uint16_t>(entAddr));
         if ((hdr & 0x8000U) != 0U) {
             const uint32_t descPtr =
                 (static_cast<uint32_t>(readWramWord(static_cast<uint16_t>(entAddr + 2U))) << 16) |
                 static_cast<uint32_t>(readWramWord(static_cast<uint16_t>(entAddr + 4U)));
-            if (descPtr < romSize_ && rom_->read16(descPtr) == 0x0000U) {
+            if (descPtr < romSize_ && rom_->read8(descPtr) == 0x00U) {
                 const uint16_t maxHp = static_cast<uint16_t>(
                     std::max<int>(100, static_cast<int>(workRam_[0xEB00U]) * 10));
                 if (readWramWord(static_cast<uint16_t>(entAddr + 0x38U)) < maxHp) {
                     writeWramWord(static_cast<uint16_t>(entAddr + 0x38U), maxHp);
+                }
+                if (readWramWord(0xF010U) < maxHp) {
+                    writeWramWord(0xF010U, maxHp);
                 }
                 break;
             }

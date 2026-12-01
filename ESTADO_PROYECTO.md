@@ -1,6 +1,6 @@
 # Estado del Proyecto — Sol, Luz y Leyenda (Trilogía RPG Mega Drive para Android)
 
-> Última actualización: ***Soleil* (Fase 5N, commit `ac0a208`) y *The Story of Thor* (Fase 6L, commit `830c468`) COMPLETADOS, VERIFICADOS AL 100 % EN ANDROID Y CERRADOS DEFINITIVAMENTE (NO TOCAR)**. **Fase 7H (*Light Crusader*, APK `sol-luz-leyenda-fase7h-debug.apk`) lista para probar en Android**: corrección definitiva de costuras/mezcla de salas en transiciones (`16:9` y `1:1`), eliminación definitiva del resto verde inferior en `1:1` (`P0-0C` y `P0-09`, conectividad BFS en `mdY >= 224`) y retirada de la sonda diagnóstica temporal `LC:... | TR:...`.
+> Última actualización: ***Soleil* (Fase 5N, commit `ac0a208`) y *The Story of Thor* (Fase 6L, commit `830c468`) COMPLETADOS, VERIFICADOS AL 100 % EN ANDROID Y CERRADOS DEFINITIVAMENTE (NO TOCAR)**. **Fase 7I (*Light Crusader*, APK `sol-luz-leyenda-fase7i-debug.apk`) lista para probar en Android**: jardineras/objetos de Plane A visibles desde el primer fotograma al entrar en `P0-05` (`16:9`), corrección del Modo Dios (`cmp.b` en descriptor de Sir David + `$FFF010`) y coordenadas Y de sprites con signo para evitar ocultaciones en *Terremoto*. Verificados OK en 7H: transiciones limpias y eliminación definitiva del residuo inferior en `1:1`.
 
 ## 1. ROMs locales analizadas (NUNCA suben a GitHub — bloqueadas en `.gitignore`)
 - **`rom_local/Soleil (Spain).md`**: `2 MB` (`GM MK-01182-00`, oct 1994), binario directo, Región `'E'` (PAL → motor a 60 Hz), 3 botones (`'J'`), SRAM `8 KB` (`0x200001–0x203FFF`), checksum `0x9878`.
@@ -377,7 +377,16 @@
   3. **Retirada de la sonda diagnóstica temporal (`vdp.h`, `vdp.cpp`, `engine.cpp`):**
      - Retirado `lcDiag_` y `LC:... | TR:...` dejando la cabecera limpia.
   4. **APK Fase 7H (`NativeEngine.kt`, `build.gradle.kts`, `android-apk.yml`):**
-     - Título `Light 7H` y artefacto `sol-luz-leyenda-fase7h-debug.apk` (`versionCode = 53`, `versionName = "0.8.7-fase7h"`).
+     - Título `Light 7H` y artefacto `sol-luz-leyenda-fase7h-debug.apk` (`versionCode = 53`, `versionName = "0.8.7-fase7h"`, commit `21a4f37`). Verificados OK en Android: transiciones 100 % limpias y eliminación total del resto verde inferior en `1:1`.
+- **Fase 7I (en curso — jardineras de `P0-05` desde el primer frame, corrección de Modo Dios y sprites durante Terremoto en *Light Crusader*, *Soleil* y *The Story of Thor* 100 % intactos):**
+  1. **Objetos de Plane A en los bordes visibles desde el primer fotograma (`P0-05` en `16:9`) (`vdp.cpp`):**
+     - En `tryActivateLightCrusaderPlane()`, cuando `hasRefCam == true` (Plane B ya verificado), ahora se evalúa `considerAligned(refCamX, refCamY, allowZeroNonZero)` **en primer lugar** (antes que `prevActive` y `wramCamXA/Y`). Así, cuando los 20 puntos centrales de Plane A están vacíos (`0 == 0`, como las 4 jardineras de `P0-05` situadas en `mdX >= 310`), Plane A siempre hereda el cuadrante exacto de Plane B en lugar de empatar a `20/20` en un cuadrante vacío antiguo.
+  2. **Corrección del Modo Dios en *Light Crusader* (`memory_bus.cpp`):**
+     - La rutina oficial `0x0043B8` identifica a Sir David comprobando 1 byte (`cmp.b (a0),d3`), no 2 bytes (`read16 == 0x0000`). Corregido a `rom_->read8(descPtr) == 0x00U`, ampliado el recorrido de entidades (`iter < 128 && entAddr <= 0xE700U`) y sincronizada también la copia de vida `$FFF010`.
+  3. **Sprites durante la magia Terremoto (`vdp.cpp`):**
+     - Sustituida la exclusión `lcWrappedY = ((word0 & 0xFE00U) != 0U)` por lectura con signo de 16 bits (`static_cast<int>(static_cast<int16_t>(word0)) - 128`) en `useLcExt && !interlace2`, evitando tanto envoltorios verticales como ocultaciones puntuales si el temblor de cámara activa bits altos en `word0`.
+  4. **APK Fase 7I (`NativeEngine.kt`, `build.gradle.kts`, `android-apk.yml`):**
+     - Título `Light 7I` y artefacto `sol-luz-leyenda-fase7i-debug.apk` (`versionCode = 54`, `versionName = "0.8.8-fase7i"`).
 
 ## 3. Resumen del estado actual y hoja de ruta
 - **Launcher y juegos:** Pantalla **«Sol, Luz y Leyenda»** con *Soleil*, *The Story of Thor* y *Light Crusader* funcionando a 60 Hz, ROM y guardado SRAM independientes por juego (`soleil_save.srm`, `thor_save.srm`, `lightcrusader_save.srm`).

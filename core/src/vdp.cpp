@@ -2345,6 +2345,23 @@ bool Vdp::tryActivateLightCrusaderPlane(uint16_t gridAddr,
         }
     };
 
+    // Ajuste de bits bajos a actualH / actualV para absorber temblores de pantalla ($FFEFF6) o retraso de 1 frame.
+    auto considerAligned = [&](int rawX, int rawY, bool allowZero) {
+        int dH = (actualH - (rawX & 511)) & 511;
+        if (dH >= 256) dH -= 512;
+        int dV = (actualV - (rawY & 255)) & 255;
+        if (dV >= 128) dV -= 256;
+        consider(rawX + dH, rawY + dV, allowZero);
+    };
+
+    // 0) Si Plane B ya se verifico, probar su misma camara alineada a este plano EN PRIMER LUGAR:
+    //    en salas donde Plane A esta vacio en los 20 puntos centrales (ej. P0-05 con jardineras solo
+    //    en el borde derecho de 16:9), esto evita que un cuadrante vacio antiguo de prevCamX/wramCamX
+    //    empate a 20/20 con ceros y oculte los objetos de Plane A en el borde.
+    if (hasRefCam) {
+        considerAligned(refCamX, refCamY, allowZeroNonZero);
+    }
+
     // 1) Continuidad desde el fotograma anterior via delta de scroll del VDP
     if (prevActive) {
         int stepH = (actualH - prevHScroll) & 511;
@@ -2356,23 +2373,8 @@ bool Vdp::tryActivateLightCrusaderPlane(uint16_t gridAddr,
         }
     }
 
-    // 2) Candidato directo desde los registros de camara de Light Crusader, ajustando los bits
-    //    bajos a actualH / actualV para absorber temblores de pantalla ($FFEFF6) o retraso de 1 frame.
-    auto considerAligned = [&](int rawX, int rawY, bool allowZero) {
-        int dH = (actualH - (rawX & 511)) & 511;
-        if (dH >= 256) dH -= 512;
-        int dV = (actualV - (rawY & 255)) & 255;
-        if (dV >= 128) dV -= 256;
-        consider(rawX + dH, rawY + dV, allowZero);
-    };
-
+    // 2) Candidato directo desde los registros de camara de Light Crusader
     considerAligned(wramCamX, wramCamY, allowZeroNonZero);
-
-    // 2b) Si Plane B ya se verifico, probar su misma camara alineada a este plano (crucial para Plane A
-    //     en exteriores como la ciudad donde los edificios solo asoman en los bordes de la pantalla).
-    if (hasRefCam && bestScore < 0) {
-        considerAligned(refCamX, refCamY, allowZeroNonZero);
-    }
 
     // 3) Candidato secundario desde ($FFC8BC + 0x0480, $FFC8BE + 0x01E0) (0x005A44)
     if (bestScore < 0) {
@@ -3948,16 +3950,17 @@ void Vdp::renderScanline(int mdY, uint8_t* rgbaOut, int outW, int outH) const {
         const uint16_t word3 = readVramWord(static_cast<uint16_t>(base + 6U));
 
         const bool interlace2 = (regs_[12] & 0x06U) == 0x06U;
-        const bool lcWrappedY = useLcExt && !interlace2 && ((word0 & 0xFE00U) != 0U);
         const int sprY = interlace2
                              ? (static_cast<int>(word0 & 0x03FFU) - 256)
-                             : (static_cast<int>(word0 & 0x01FFU) - 128);
+                             : (useLcExt
+                                    ? (static_cast<int>(static_cast<int16_t>(word0)) - 128)
+                                    : (static_cast<int>(word0 & 0x01FFU) - 128));
         const int sizeH = static_cast<int>((word1 >> 10) & 0x03U) + 1;
         const int sizeV = static_cast<int>((word1 >> 8) & 0x03U) + 1;
         const uint8_t nextLink = static_cast<uint8_t>(word1 & 0x7FU);
         const int heightPx = sizeV * 8;
 
-        if (!lcWrappedY && mdY >= sprY && mdY < sprY + heightPx) {
+        if (mdY >= sprY && mdY < sprY + heightPx) {
             if (spritesOnLine >= maxSpritesPerLine || spriteDots >= maxSpriteDots) {
                 break;
             }
