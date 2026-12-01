@@ -1111,9 +1111,12 @@ uint16_t Vdp::sampleSoleilOobTile(int worldX, int worldY) const {
 
         case SoleilOobMode::MarionetaArena:
             // Arena del jefe Maestro Marioneta en salas 0x42 (presente) y 0x75 (pasado, MapA 0x50):
-            // Mantiene exactamente el mapa real sin cambios antes, durante y despues del combate
-            // (viewMinX=0..viewMaxX=512); mas alla del borde derecho real (tx >= 32) continua con
-            // suelo/terreno uniforme (0x01D), sin ladrillos anadidos ni franjas duplicadas.
+            // Por encima del muro superior (ty < 0 en 1:1), continuar con ladrillos del muro (0x0DE)
+            // con prioridad alta (0x8000) para ocultar al jefe tras el muro sin tapar el HUD.
+            // En el resto, continuar con suelo/terreno uniforme (0x01D).
+            if (ty < 0) {
+                return static_cast<uint16_t>(sampleSoleilMetatile(0x0DEU, fineX16, fineY16) | 0x8000U);
+            }
             return sampleSoleilMetatile(0x01DU, fineX16, fineY16);
 
         case SoleilOobMode::RepeatBorder32Px: {
@@ -3250,6 +3253,16 @@ void Vdp::renderScanline(int mdY, uint8_t* rgbaOut, int outW, int outH) const {
                         mapCtx_.rowStrideBytes, mapCtx_.metatileMask);
                 }
                 entry = cachedEntryA;
+                if (mapCtx_.oobMode == SoleilOobMode::MarionetaArena && outH > 224 &&
+                    (soleilWorldY < 16 || soleilWorldY >= 256)) {
+                    // En 8:7 y 1:1, dar prioridad alta a los muros superior e inferior fuera del
+                    // cuadro 4:3 (respetando el hueco de la puerta en tx=22..23) para que el jefe
+                    // y la marioneta queden ocultos tras los ladrillos sin tapar el HUD.
+                    const int tx = wx >> 4;
+                    if (soleilWorldY < 16 || (tx != 22 && tx != 23)) {
+                        entry |= 0x8000U;
+                    }
+                }
                 fineX = wx & 7;
                 fineY = soleilWorldY & 7;
             } else if (widenCanopyA) {

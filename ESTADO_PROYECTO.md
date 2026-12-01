@@ -1,6 +1,6 @@
 # Estado del Proyecto — Sol, Luz y Leyenda (Trilogía RPG Mega Drive para Android)
 
-> Última actualización: **Fase 5M (cierre definitivo de *Soleil*, APK `sol-luz-leyenda-fase5m-debug.apk`, pendiente de verificación rápida de Maestro Marioneta `0x42`/`0x75`) — *The Story of Thor* 100 % intacto (Fase 6L, commit `830c468`)**. En 5M: además de `$A520`, `MemoryBus::write16` acota ahora `$A4FA` a `139` (`mapMax - padX`) en Maestro Marioneta (`0x42` y `0x75`) para impedir que el motor de cámara del 68000 (`0x018950`) fuerce `$A4F2 >= $A4FA` y desplace la pantalla `37 px` a la derecha al arrancar el combate, manteniendo `$A4FC` intacto para los límites del jugador (`0x018874`). Siguiente paso tras confirmar 5M: arrancar **Fase 7 (*Light Crusader*)**.
+> Última actualización: **Fase 5N (cierre definitivo de *Soleil*, APK `sol-luz-leyenda-fase5n-debug.apk`, pendiente de verificación rápida en `8:7` y `1:1`) — *The Story of Thor* 100 % intacto (Fase 6L, commit `830c468`)**. Verificado OK en 5M: Maestro Marioneta (`0x42`/`0x75`) perfecto en `16:9` y `4:3`. En 5N: en `8:7` y `1:1`, los muros de ladrillo superior (`y < 16`) e inferior (`y >= 256`, respetando la puerta `tx=22..23`) tienen prioridad alta (`0x8000`) y arriba de `y=0` se continúa ladrillo (`0x0DE`) para que el jefe y la marioneta queden ocultos de forma natural tras los muros sin tapar el HUD. Siguiente paso tras confirmar 5N: arrancar **Fase 7 (*Light Crusader*)**.
 
 ## 1. ROMs locales analizadas (NUNCA suben a GitHub — bloqueadas en `.gitignore`)
 - **`rom_local/Soleil (Spain).md`**: `2 MB` (`GM MK-01182-00`, oct 1994), binario directo, Región `'E'` (PAL → motor a 60 Hz), 3 botones (`'J'`), SRAM `8 KB` (`0x200001–0x203FFF`), checksum `0x9878`.
@@ -275,7 +275,13 @@
   1. **Acotado de `$A4FA` en `MemoryBus::write16` para Maestro Marioneta (`0x42` y `0x75`) (`memory_bus.cpp`):**
      - El motor de cámara del 68000 en `0x018950` compara `$A4F2` con `$A4FA` y forzaba la cámara hasta `176` aunque `$A520` estuviera acotado a `139`. Ahora `write16` también limita `$A4FA <= mapMax - padX` (`139` en `16:9`) en `0x42` y `0x75`, manteniendo el muro derecho a ras de pantalla sin moverse ni 1 píxel al empezar el combate y conservando `$A4FC` intacto para los límites del jugador (`0x018874`).
   2. **APK etiquetada con Fase 5M (`build.gradle.kts`, `android-apk.yml`, `NativeEngine.kt`, `MainActivity.kt`):**
-     - Artefacto `sol-luz-leyenda-fase5m-debug.apk` (`versionCode = 44`, `versionName = "0.7.17-fase5m"`).
+     - Artefacto `sol-luz-leyenda-fase5m-debug.apk` (`versionCode = 44`, `versionName = "0.7.17-fase5m"`). Verificado OK en `16:9` y `4:3`.
+- **Fase 5N (en curso — cierre definitivo de *Soleil*, *The Story of Thor* 100 % intacto):**
+  1. **Oclusión limpia tras los muros superior e inferior en Maestro Marioneta (`0x42`/`0x75`) en `8:7` y `1:1` (`vdp.cpp`):**
+     - Por encima del muro superior (`ty < 0` en `1:1`), `SoleilOobMode::MarionetaArena` continúa con ladrillos (`0x0DE`) con prioridad alta (`0x8000`) en lugar de suelo.
+     - En `renderScanline()` (`outH > 224`), los muros superior (`soleilWorldY < 16`) e inferior (`soleilWorldY >= 256`, respetando el hueco de la puerta `tx = 22..23`) reciben prioridad alta (`0x8000`), de modo que el Maestro Marioneta y la marioneta quedan ocultos de forma natural tras los ladrillos sin sobrepasar el muro ni tapar el HUD. `4:3` y `16:9` no se modifican.
+  2. **APK etiquetada con Fase 5N (`build.gradle.kts`, `android-apk.yml`, `NativeEngine.kt`, `MainActivity.kt`):**
+     - Artefacto `sol-luz-leyenda-fase5n-debug.apk` (`versionCode = 45`, `versionName = "0.7.18-fase5n"`).
 - **Fase 7 (*Light Crusader*, en pausa hasta cerrar el pulido final de *Soleil*):**
   - Análisis inicial completado sobre `rom_local/Light Crusader (Europe) (En,Fr,De,Es).md` (2 MB): 8 plantas en tabla `0x007152`, sala actual `$FFF016` (`planta<<8 | sala`), transición `$FFEFE6` + `$FFEFE8`, tilemap completo en WRAM (`$FFFF0E00`/`$FFFF0F00` macrobloques 16×16 + `$FFFF1000` + `$FFFF5000`), cámara `$FFC8BC/$FFC8BE`, HUD en capa Window (`R18=4`), menú debug oficial `FLOOR`/`ROOM` en `0x027700..0x027A80`. Sin cambios de código todavía.
 
