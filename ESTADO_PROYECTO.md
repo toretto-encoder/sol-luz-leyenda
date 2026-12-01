@@ -1,6 +1,6 @@
 # Estado del Proyecto — Sol, Luz y Leyenda (Trilogía RPG Mega Drive para Android)
 
-> Última actualización: ***Soleil* (Fase 5N, commit `ac0a208`) y *The Story of Thor* (Fase 6L, commit `830c468`) COMPLETADOS, VERIFICADOS AL 100 % EN ANDROID Y CERRADOS DEFINITIVAMENTE (NO TOCAR)**. **Fase 7A (*Light Crusader*, APK `sol-luz-leyenda-fase7a-debug.apk`) implementada y lista para prueba en Android**: Modo Debug completo (Modo Dios, Desbloquear todo, `P0-00` en cabecera en vivo, salto rápido `L2`/`R2`, selector de las 360 salas y accesos directos en «Zona destacada») + primera versión jugable en pantalla extendida (`16:9`, `8:7` y `1:1`) totalmente aislada de *Soleil* y *The Story of Thor*.
+> Última actualización: ***Soleil* (Fase 5N, commit `ac0a208`) y *The Story of Thor* (Fase 6L, commit `830c468`) COMPLETADOS, VERIFICADOS AL 100 % EN ANDROID Y CERRADOS DEFINITIVAMENTE (NO TOCAR)**. **Fase 7A (*Light Crusader*, commit `aca0ba2`, APK `sol-luz-leyenda-fase7a-debug.apk`) probada con éxito en Android**: primera base jugable en `16:9`, `8:7` y `1:1` + Modo Debug completo (360 salas, `L2`/`R2`, Modo Dios, Desbloquear todo y accesos directos). Siguiente paso en nueva conversación: **Fase 7B (*Light Crusader*)** para pulir los detalles visuales/HUD/salas detectados por el usuario en sus pruebas, manteniendo *Soleil* y *The Story of Thor* 100 % intactos y aplicando siempre la regla permanente de `INSTRUCCIONES.md`.
 
 ## 1. ROMs locales analizadas (NUNCA suben a GitHub — bloqueadas en `.gitignore`)
 - **`rom_local/Soleil (Spain).md`**: `2 MB` (`GM MK-01182-00`, oct 1994), binario directo, Región `'E'` (PAL → motor a 60 Hz), 3 botones (`'J'`), SRAM `8 KB` (`0x200001–0x203FFF`), checksum `0x9878`.
@@ -282,7 +282,7 @@
      - En `renderScanline()` (`outH > 224`), los muros superior (`soleilWorldY < 16`) e inferior (`soleilWorldY >= 256`, respetando el hueco de la puerta `tx = 22..23`) reciben prioridad alta (`0x8000`), de modo que el Maestro Marioneta y la marioneta quedan ocultos de forma natural tras los ladrillos sin sobrepasar el muro ni tapar el HUD. `4:3` y `16:9` no se modifican.
   2. **APK etiquetada con Fase 5N (`build.gradle.kts`, `android-apk.yml`, `NativeEngine.kt`, `MainActivity.kt`):**
      - Artefacto `sol-luz-leyenda-fase5n-debug.apk` (`versionCode = 45`, `versionName = "0.7.18-fase5n"`).
-- **Fase 7A (en curso — arranque de *Light Crusader*, *Soleil* y *The Story of Thor* 100 % intactos):**
+- **Fase 7A (commit `aca0ba2`, probada en Android — primera base jugable OK, *Soleil* y *The Story of Thor* 100 % intactos):**
   1. **Análisis interno completo de `rom_local/Light Crusader (Europe) (En,Fr,De,Es).md` (2 MB, `GM MK-01187-00`, Treasure 1995):**
      - Tabla oficial de **8 plantas y 360 salas** en `0x007152` (`P0` Ciudad: 24, `P1..P6` B1..B6: 48/50/63/53/63/54, `P7` Final: 5, `0` entradas vacías).
      - Estado principal en `$FFEA04` (`0x001C`/`0x0020` = partida activa), planta/sala actual en `$FFF016` (`planta<<8 | sala`), recarga limpia oficial de sala (`0x003598`) mediante `$FFF016`, `$FFEFE0=0` y `$FFEA06=0x002A`.
