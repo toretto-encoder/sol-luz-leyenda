@@ -392,13 +392,17 @@ bool MemoryBus::warpLightCrusaderRoom(int roomId) {
         return false;
     }
     const int baseRoomId = roomId & 0xFFFF;
-    if (!rom_->findLightCrusaderRoom(baseRoomId)) {
+    RomImage::LightCrusaderRoomEntry roomEntry{};
+    if (!rom_->findLightCrusaderRoom(baseRoomId, roomEntry)) {
         return false;
     }
 
     // Mecanismo oficial del selector Debug ROOM de Light Crusader (0x027A68 + 0x003B18 -> 0x003598):
-    // $FFF016 = (planta << 8) | sala, $FFEFE0 = 0 (entrada por defecto), $FFEA06 = 0x002A recarga limpia.
+    // $FFF016 = (planta << 8) | sala, $FFEB30/$FFEB32 = (isoX, isoY) de la puerta de entrada de la sala
+    // (leido por 0x007326 al generar a Sir David), $FFEFE0 = 0, $FFEA06 = 0x002A recarga limpia.
     writeWramWord(0xF016U, static_cast<uint16_t>(baseRoomId));
+    writeWramWord(0xEB30U, roomEntry.spawnX);
+    writeWramWord(0xEB32U, roomEntry.spawnY);
     writeWramWord(0xEFE0U, 0x0000U);
     workRam_[0xEFE8U] = 0x00U;
     workRam_[0xEC0FU] = 0x00U;

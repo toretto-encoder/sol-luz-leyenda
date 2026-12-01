@@ -1,6 +1,6 @@
 # Estado del Proyecto — Sol, Luz y Leyenda (Trilogía RPG Mega Drive para Android)
 
-> Última actualización: ***Soleil* (Fase 5N, commit `ac0a208`) y *The Story of Thor* (Fase 6L, commit `830c468`) COMPLETADOS, VERIFICADOS AL 100 % EN ANDROID Y CERRADOS DEFINITIVAMENTE (NO TOCAR)**. **Fase 7B (*Light Crusader*, APK `sol-luz-leyenda-fase7b-debug.apk`) lista para probar en Android**: HUD centrado limpio en `16:9`, fin de sprites envueltos fuera de escena en `16:9` y `1:1`/`8:7`, fin del recorte superior de columnas/NPCs en `1:1`/`8:7`, transiciones de sala sin parpadeo a `4:3` y barrido horizontal isométrico suavizado en 32 bits, con accesos directos Debug listos al principio de la lista.
+> Última actualización: ***Soleil* (Fase 5N, commit `ac0a208`) y *The Story of Thor* (Fase 6L, commit `830c468`) COMPLETADOS, VERIFICADOS AL 100 % EN ANDROID Y CERRADOS DEFINITIVAMENTE (NO TOCAR)**. **Fase 7C (*Light Crusader*, APK `sol-luz-leyenda-fase7c-debug.apk`) lista para probar en Android**: fin de artefactos inferiores en `1:1`/`8:7` (corte exacto de envoltorio del mapa `2048×1024` y sprites Y envueltos), fin del corte momentáneo a `4:3` en `16:9` al entrar en salas (búsqueda de los 16 cuadrantes + continuidad en transición), saltos Debug aterrizando sobre suelo válido en las 360 salas (`$FFEB30/$FFEB32`) y traducción completa al castellano de menús y HUD (`VIDA JUGADOR`, `MAGIA`, `VIDA ENEMIGO`).
 
 ## 1. ROMs locales analizadas (NUNCA suben a GitHub — bloqueadas en `.gitignore`)
 - **`rom_local/Soleil (Spain).md`**: `2 MB` (`GM MK-01182-00`, oct 1994), binario directo, Región `'E'` (PAL → motor a 60 Hz), 3 botones (`'J'`), SRAM `8 KB` (`0x200001–0x203FFF`), checksum `0x9878`.
@@ -311,7 +311,21 @@
      - Helpers de proyección isométrica en punto fijo de 32 bits (`0x1FFD20` para sprites en `0x0017B2` y `0x1FFD50` para cámara en `0x005A14`) que restan `isoX - isoY` y promedian `(isoX + isoY)/2` en 16.16 antes de truncar a píxeles, eliminando el batido alterno `2-4-2-4 px` (vibración a 30 Hz) al caminar en horizontal sin alterar velocidad ni físicas.
   6. **Accesos directos Debug y APK Fase 7B (`MainActivity.kt`, `NativeEngine.kt`, `build.gradle.kts`, `android-apk.yml`):**
      - Añadidos al principio de **Debug → Saltar a zona destacada de Light Crusader** los accesos directos `[7B]` (`P0-09`, `P0-0A`, `P0-01`, `P0-00`).
-     - Título `Light 7B` y artefacto `sol-luz-leyenda-fase7b-debug.apk` (`versionCode = 47`, `versionName = "0.8.1-fase7b"`).
+     - Título `Light 7B` y artefacto `sol-luz-leyenda-fase7b-debug.apk` (`versionCode = 47`, `versionName = "0.8.1-fase7b"`). Verificados OK en Android: barrido horizontal muy suave, HUD centrado `16:9`, sin objetos extraños fuera de escena en `16:9`.
+- **Fase 7C (en curso — fin de artefactos `1:1`/`8:7`, transiciones `16:9`, warps Debug en suelo y menús/HUD en castellano en *Light Crusader*, *Soleil* y *The Story of Thor* 100 % intactos):**
+  1. **Fin definitivo de artefactos inferiores en `1:1` y `8:7` (`vdp.cpp`):**
+     - `sampleLightCrusaderTile()` devuelve `0` fuera del lienzo real `[0..2047]×[0..1023]`, evitando que al llegar a `worldY >= 1024` en la parte baja de `1:1`/`8:7` (`P0-09`, `P0-0A`) `(worldY >> 6) & 15` envuelva hacia `gy = 0` dibujando el borde superior del mapa abajo a la izquierda.
+     - Además, en el bucle de sprites se omiten sprites con `(word0 & 0xFE00) != 0` en modos extendidos de *Light Crusader* para impedir envoltorios verticales de 9 bits en `1:1` y `8:7`.
+  2. **Fin del corte momentáneo a `4:3` en `16:9` al entrar en salas (`vdp.cpp`):**
+     - Ampliado `tryActivateLightCrusaderPlane()` con un fallback rápido de los 16 cuadrantes `512×256` dentro de `2048×1024` cuando el scroll cambia de cuadrante 1 frame antes que `$FFEA3A`/`$FFC8BC`, ajustado el umbral de verificación para salas pequeñas/oscuras (`matches >= 12` con `nonZero >= 2`) y mantenida la continuidad de `lcCtx_.active` durante el cambio de sala (`$FFEA06 >= 0x2A`).
+  3. **Saltos Debug sobre suelo válido en las 360 salas (`rom.h`, `rom.cpp`, `memory_bus.cpp`):**
+     - `scanLightCrusaderData()` lee la primera puerta oficial (`0xCxxx`) de cada sala en la tabla `0x007152` (358/360 salas, fallback `0x0080, 0x0080`) y `warpLightCrusaderRoom()` escribe `(spawnX, spawnY)` en `$FFEB30/$FFEB32` antes de disparar `$FFEA06 = 0x002A`, evitando que Sir David aparezca flotando en el vacío.
+  4. **Traducción al castellano de menús y HUD de *Light Crusader* (`rom.cpp`, `vdp.cpp`):**
+     - Traducidos en memoria todos los menús del juego (Inicio, Cargar/Copiar/Borrar partida, Menú principal, Inventario, Equipo, Magia, Mapa, Modo, Guardar, Idioma, Vida/Oro/Tiempo/Piso), alojando las 5 etiquetas más largas (`INICIO`, `INVENTARIO`, `GUARDAR`, `EQUIPO`, `MAPA`) en el hueco libre verificado `0x027D50..0x027DC0`.
+     - Franja roja del HUD traducida en vivo en `Vdp::renderScanline()` (`VIDA JUGADOR`, `MAGIA`, `VIDA ENEMIGO`) cuando el idioma está en Español (`$FFFFF1 == 3`), usando los índices vivos de CRAM (compatible con fundidos y con `4:3`, `16:9`, `8:7` y `1:1`).
+  5. **Accesos directos Debug y APK Fase 7C (`MainActivity.kt`, `NativeEngine.kt`, `build.gradle.kts`, `android-apk.yml`):**
+     - Accesos directos `[7C]` al principio de **Debug → Saltar a zona destacada de Light Crusader** (`P0-09`, `P0-0A`, `P0-01`, `P0-00`, `P1-00`).
+     - Título `Light 7C` y artefacto `sol-luz-leyenda-fase7c-debug.apk` (`versionCode = 48`, `versionName = "0.8.2-fase7c"`).
 
 ## 3. Resumen del estado actual y hoja de ruta
 - **Launcher y juegos:** Pantalla **«Sol, Luz y Leyenda»** con *Soleil*, *The Story of Thor* y *Light Crusader* funcionando a 60 Hz, ROM y guardado SRAM independientes por juego (`soleil_save.srm`, `thor_save.srm`, `lightcrusader_save.srm`).

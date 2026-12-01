@@ -2139,7 +2139,7 @@ uint16_t Vdp::sampleLightCrusaderTile(uint16_t gridAddr,
                                       int worldX,
                                       int worldY,
                                       const uint8_t* wramSrc) const {
-    if (wramSrc == nullptr) {
+    if (wramSrc == nullptr || worldX < 0 || worldX >= 2048 || worldY < 0 || worldY >= 1024) {
         return 0;
     }
     auto readWord = [&](uint16_t addr) -> uint16_t {
@@ -2189,10 +2189,10 @@ int Vdp::verifyLightCrusaderPlane(uint16_t gridAddr,
             }
         }
     }
-    if (matches < 15) {
+    if (matches < 12) {
         return -1;
     }
-    if (nonZero < 2 && matches < 20) {
+    if (nonZero < 2 && (nonZero < 1 || matches < 18)) {
         return -1;
     }
     return matches * 16 + nonZero;
@@ -2268,6 +2268,16 @@ bool Vdp::tryActivateLightCrusaderPlane(uint16_t gridAddr,
         const int baseX = static_cast<int>(static_cast<int16_t>(readSrcWord(0xC8BCU))) + 0x0480;
         const int baseY = static_cast<int>(static_cast<int16_t>(readSrcWord(0xC8BEU))) + 0x01E0;
         considerAligned(baseX, baseY);
+    }
+
+    // 4) Fallback de cuadrante completo (4x4 = 16 candidatos en 2048x1024): al entrar en una sala
+    //    nueva cuyo cuadrante cambia 1 frame antes de actualizar $FFEA3A/$FFC8BC, fija el plano al instante.
+    if (bestScore < 0) {
+        for (int qy = 0; qy < 4; ++qy) {
+            for (int qx = 0; qx < 4; ++qx) {
+                consider(qx * 512 + actualH, qy * 256 + actualV);
+            }
+        }
     }
 
     if (bestScore < 0) {
@@ -2394,6 +2404,17 @@ void Vdp::prepareLightCrusaderFrameContext(const LightCrusaderMapContext& prevLc
             lcCtx_.hasTopHud = (!winDown && winVPos == 32 && !winRight && winHPos == 0);
             return;
         }
+    }
+
+    // Si seguimos en partida activa (con HUD superior) durante la carga/transicion de sala ($FFEA06 >= 0x2A
+    // o pantalla recien limpiada en el primer frame de entrada), mantener lcCtx_.active para evitar el corte
+    // momentaneo a 4:3 (franjas laterales) mientras VRAM termina de recibir la nueva sala.
+    const bool hasGameplayTopHud = (!winDown && winVPos == 32 && !winRight && winHPos == 0);
+    const uint16_t subMode = readWramWord(0xEA06U);
+    if (hasGameplayTopHud && (prevLcCtx.active || subMode >= 0x002AU)) {
+        lcCtx_.active = true;
+        lcCtx_.hasTopHud = true;
+        return;
     }
 
     detectUniformBorderColor();
@@ -3766,6 +3787,7 @@ void Vdp::renderScanline(int mdY, uint8_t* rgbaOut, int outW, int outH) const {
         const uint16_t word3 = readVramWord(static_cast<uint16_t>(base + 6U));
 
         const bool interlace2 = (regs_[12] & 0x06U) == 0x06U;
+        const bool lcWrappedY = useLcExt && !interlace2 && ((word0 & 0xFE00U) != 0U);
         const int sprY = interlace2
                              ? (static_cast<int>(word0 & 0x03FFU) - 256)
                              : (static_cast<int>(word0 & 0x01FFU) - 128);
@@ -3774,7 +3796,7 @@ void Vdp::renderScanline(int mdY, uint8_t* rgbaOut, int outW, int outH) const {
         const uint8_t nextLink = static_cast<uint8_t>(word1 & 0x7FU);
         const int heightPx = sizeV * 8;
 
-        if (mdY >= sprY && mdY < sprY + heightPx) {
+        if (!lcWrappedY && mdY >= sprY && mdY < sprY + heightPx) {
             if (spritesOnLine >= maxSpritesPerLine || spriteDots >= maxSpriteDots) {
                 break;
             }
@@ -3896,6 +3918,83 @@ void Vdp::renderScanline(int mdY, uint8_t* rgbaOut, int outW, int outH) const {
     const bool thorAnySolid = thorCtx_.solidLeft || thorCtx_.solidRight || thorCtx_.solidTop || thorCtx_.solidBottom;
     const bool checkFileSelectCorner = maskMenusTo43 && menuWallMode_ == MenuWallMode::FileSelectGrid &&
                                        (mdY < 16 || mdY >= 208);
+
+    // Traduccion al castellano de la franja inferior del HUD de Light Crusader ("VIDA JUGADOR", "MAGIA",
+    // "VIDA ENEMIGO") cuando el idioma en partida esta en Espanol ($FFFFF1 == 3). Usa los indices vivos
+    // de CRAM (rojo de fondo + tinta oscura), por lo que acompana automaticamente fundidos y funciona en
+    // 4:3, 16:9, 8:7 y 1:1.
+    if (rom_ != nullptr && rom_->header().gameId == GameId::LightCrusader && workRam_ != nullptr &&
+        workRam_[0xFFF1U] == 3U && !winDown && winVPos == 32 && !winRight && winHPos == 0) {
+        const uint16_t lcMode = readWramWord(0xEA04U);
+        const int hudWinY = (useLcExt && lcCtx_.hasTopHud) ? dstY : mdY;
+        const bool onHudTextRow = (lcMode == 0x001CU || lcMode == 0x0020U) &&
+                                  (hudWinY >= 26 && hudWinY <= 31) &&
+                                  (offsetX >= 0 && offsetX + 320 <= renderW);
+        if (onHudTextRow) {
+            const uint8_t redIdx = colBuf[offsetX + 4];
+            uint8_t inkIdx = 0U;
+            bool foundInk = false;
+            for (int mx = 16; mx < 112; ++mx) {
+                const uint8_t c = colBuf[offsetX + mx];
+                if (c != redIdx) {
+                    inkIdx = c;
+                    foundInk = true;
+                    break;
+                }
+            }
+            if (foundInk) {
+                const int row = hudWinY - 26; // 0..5
+                auto glyphRow = [&](char ch) -> uint8_t {
+                    // 5x6 bitmap (bits 4..0 -> izquierda a derecha)
+                    static constexpr uint8_t kA[6] = {0x0E, 0x11, 0x11, 0x1F, 0x11, 0x11};
+                    static constexpr uint8_t kD[6] = {0x1E, 0x11, 0x11, 0x11, 0x11, 0x1E};
+                    static constexpr uint8_t kE[6] = {0x1F, 0x10, 0x1E, 0x10, 0x10, 0x1F};
+                    static constexpr uint8_t kG[6] = {0x0E, 0x11, 0x10, 0x17, 0x11, 0x0E};
+                    static constexpr uint8_t kI[6] = {0x1F, 0x04, 0x04, 0x04, 0x04, 0x1F};
+                    static constexpr uint8_t kJ[6] = {0x07, 0x02, 0x02, 0x02, 0x12, 0x0C};
+                    static constexpr uint8_t kM[6] = {0x11, 0x1B, 0x15, 0x11, 0x11, 0x11};
+                    static constexpr uint8_t kN[6] = {0x11, 0x19, 0x15, 0x13, 0x11, 0x11};
+                    static constexpr uint8_t kO[6] = {0x0E, 0x11, 0x11, 0x11, 0x11, 0x0E};
+                    static constexpr uint8_t kR[6] = {0x1E, 0x11, 0x11, 0x1E, 0x14, 0x13};
+                    static constexpr uint8_t kU[6] = {0x11, 0x11, 0x11, 0x11, 0x11, 0x0E};
+                    static constexpr uint8_t kV[6] = {0x11, 0x11, 0x11, 0x11, 0x0A, 0x04};
+                    switch (ch) {
+                        case 'A': return kA[row];
+                        case 'D': return kD[row];
+                        case 'E': return kE[row];
+                        case 'G': return kG[row];
+                        case 'I': return kI[row];
+                        case 'J': return kJ[row];
+                        case 'M': return kM[row];
+                        case 'N': return kN[row];
+                        case 'O': return kO[row];
+                        case 'R': return kR[row];
+                        case 'U': return kU[row];
+                        case 'V': return kV[row];
+                        default:  return 0x00U;
+                    }
+                };
+                for (int mx = 12; mx < 308; ++mx) {
+                    colBuf[offsetX + mx] = redIdx;
+                }
+                auto drawLabel = [&](int startMdX, const char* text) {
+                    int cx = startMdX;
+                    for (const char* p = text; *p != '\0'; ++p) {
+                        const uint8_t bits = glyphRow(*p);
+                        for (int bx = 0; bx < 5; ++bx) {
+                            if ((bits & (0x10U >> bx)) != 0U) {
+                                colBuf[offsetX + cx + bx] = inkIdx;
+                            }
+                        }
+                        cx += 6;
+                    }
+                };
+                drawLabel(24,  "VIDA JUGADOR");
+                drawLabel(145, "MAGIA");
+                drawLabel(224, "VIDA ENEMIGO");
+            }
+        }
+    }
 
     for (int dstX = 0; dstX < renderW; ++dstX) {
         const int mdX = dstX - offsetX;

@@ -3,6 +3,7 @@
 #include <algorithm>
 #include <cctype>
 #include <cstdio>
+#include <cstring>
 
 namespace soleil {
 
@@ -768,6 +769,36 @@ void RomImage::scanLightCrusaderData() {
         for (uint32_t r = 0U; r < nRooms; ++r) {
             LightCrusaderRoomEntry entry{};
             entry.roomId = static_cast<uint16_t>((floor << 8) | r);
+            entry.spawnX = 0x0080U;
+            entry.spawnY = 0x0080U;
+
+            // Extraer coordenadas (isoX, isoY) de la primera puerta oficial (registro 0xCxxx)
+            // de la sala (358/360 salas) para que Sir David aparezca siempre sobre suelo valido.
+            const uint32_t roomEntryAddr = fPtr + r * 4U;
+            if (roomEntryAddr + 4U <= data_.size()) {
+                const int16_t relOff = static_cast<int16_t>(read16(roomEntryAddr + 2U));
+                const int64_t listAddrSigned = static_cast<int64_t>(roomEntryAddr + 2U) + static_cast<int64_t>(relOff);
+                if (listAddrSigned >= 0 && static_cast<uint64_t>(listAddrSigned + 8U) <= data_.size()) {
+                    uint32_t p = static_cast<uint32_t>(listAddrSigned);
+                    for (int k = 0; k < 64 && p + 8U <= data_.size(); ++k) {
+                        const uint16_t w0 = read16(p);
+                        if (w0 == 0xFFFFU) {
+                            break;
+                        }
+                        if ((w0 & 0x8000U) != 0U) {
+                            if ((w0 & 0xF000U) == 0xC000U) {
+                                entry.spawnX = read16(p + 4U);
+                                entry.spawnY = read16(p + 6U);
+                                break;
+                            }
+                            p += 8U;
+                        } else {
+                            p += 6U;
+                        }
+                    }
+                }
+            }
+
             char buf[48];
             std::snprintf(buf, sizeof(buf), "P%u-%02X — %s (Sala %u)", floor, r, floorName, r);
             entry.name = buf;
@@ -910,16 +941,112 @@ void RomImage::applyLightCrusaderRuntimePatches() {
             patchWord16(a, 0x4E71U); // nop
         }
     }
+
+    // 3) Traduccion al castellano de los menus de Light Crusader (en memoria, sin tocar la ROM en disco):
+    //    La ROM europea trae dialogos y objetos en espanol, pero dejo los menus codificados en ingles.
+    auto patchAsciiInPlace = [&](uint32_t addr, const char* expected, const char* replacement) {
+        const size_t expLen = std::strlen(expected);
+        const size_t repLen = std::strlen(replacement);
+        if (repLen > expLen || addr + expLen + 1U > data_.size()) {
+            return;
+        }
+        for (size_t i = 0; i < expLen; ++i) {
+            if (data_[addr + i] != static_cast<uint8_t>(expected[i])) {
+                return;
+            }
+        }
+        if (data_[addr + expLen] != 0x00U) {
+            return;
+        }
+        for (size_t i = 0; i < repLen; ++i) {
+            data_[addr + i] = static_cast<uint8_t>(replacement[i]);
+        }
+        data_[addr + repLen] = 0x00U;
+    };
+
+    patchAsciiInPlace(0x022492U, "GAME_START",    "EMPEZAR");
+    patchAsciiInPlace(0x022556U, "COPY_FILE",     "COPIAR");
+    patchAsciiInPlace(0x0225DAU, "COPY_TO",       "DESTINO");
+    patchAsciiInPlace(0x0226F4U, "DELETE_FILE",   "BORRAR");
+    patchAsciiInPlace(0x022852U, "LIFE",          "VIDA");
+    patchAsciiInPlace(0x022858U, "LOAD_SELECT",   "SELECCIONAR");
+    patchAsciiInPlace(0x022A3CU, "FILE ",         "DATO ");
+    patchAsciiInPlace(0x022A49U, "NEW GAME ",     "NUEVA    ");
+    patchAsciiInPlace(0x022BA2U, "PRESS START",   "PULSA START");
+    patchAsciiInPlace(0x02631EU, "ARE_YOU_SURE?", "ESTAS_SEGURO?");
+    patchAsciiInPlace(0x02657EU, "MODE",          "MODO");
+    patchAsciiInPlace(0x0265A8U, "DAMAGE NUMBER", "NUM. DE DANO");
+    patchAsciiInPlace(0x0265B6U, "WINDOW ON",     "VENTANA");
+    patchAsciiInPlace(0x0265C0U, "ITEM AUTO USE", "USO AUTO.");
+    patchAsciiInPlace(0x0265CEU, "MOUSE ENABLE",  "ACTIV. RATON");
+    patchAsciiInPlace(0x0265DBU, "MODE0",         "MODO0");
+    patchAsciiInPlace(0x0265E1U, "MODE1",         "MODO1");
+    patchAsciiInPlace(0x0265E7U, "MODE2",         "MODO2");
+    patchAsciiInPlace(0x0265EDU, "MODE3",         "MODO3");
+    patchAsciiInPlace(0x0266A2U, "MAIN",          "MENU");
+    patchAsciiInPlace(0x0268BCU, "SORT",          "ORD.");
+    patchAsciiInPlace(0x026D0CU, "MAGIC",         "MAGIA");
+    patchAsciiInPlace(0x027028U, "DOCUMENT",      "NOTAS");
+    patchAsciiInPlace(0x0273B6U, "LIFE ",         "VIDA ");
+    patchAsciiInPlace(0x0273C0U, "GOLD ",         "ORO  ");
+    patchAsciiInPlace(0x0273C8U, "PLAY TIME ",    "TIEMPO    ");
+    patchAsciiInPlace(0x02786AU, "FLOOR ",        "PISO  ");
+    patchAsciiInPlace(0x027962U, "FLOOR",         "PISO");
+    patchAsciiInPlace(0x027CB4U, "LANGUAGE",      "IDIOMA");
+    patchAsciiInPlace(0x027CD6U, "LANGUAGE",      "IDIOMA");
+
+    // 5 etiquetas ligeramente mas largas en castellano (INICIO, INVENTARIO, GUARDAR, EQUIPO, MAPA)
+    // alojadas en el hueco libre 0xFF verificado de 0x027D50..0x027DC0 (dentro de +-32 KB).
+    bool menuFreeSpace = (data_.size() >= 0x027DC0U);
+    if (menuFreeSpace) {
+        for (uint32_t a = 0x027D50U; a < 0x027DC0U; ++a) {
+            if (data_[a] != 0xFFU) {
+                menuFreeSpace = false;
+                break;
+            }
+        }
+    }
+    if (menuFreeSpace) {
+        uint32_t cursor = 0x027D50U;
+        auto redirectMenuString = [&](uint32_t offsetFieldAddr, uint16_t expectedRel, const char* text) {
+            if (read16(offsetFieldAddr) != expectedRel) {
+                return;
+            }
+            const size_t len = std::strlen(text);
+            if (cursor + len + 2U > 0x027DC0U) {
+                return;
+            }
+            const uint32_t strAddr = cursor;
+            for (size_t i = 0; i < len; ++i) {
+                data_[cursor++] = static_cast<uint8_t>(text[i]);
+            }
+            data_[cursor++] = 0x00U;
+            if ((cursor & 1U) != 0U) {
+                data_[cursor++] = 0xFFU;
+            }
+            const int32_t rel = static_cast<int32_t>(strAddr) - static_cast<int32_t>(offsetFieldAddr);
+            if (rel >= -32768 && rel <= 32767) {
+                patchWord16(offsetFieldAddr, static_cast<uint16_t>(static_cast<int16_t>(rel)));
+            }
+        };
+
+        redirectMenuString(0x02243EU, 0xFFF6U, "INICIO");
+        redirectMenuString(0x026816U, 0xFFF2U, "INVENTARIO");
+        redirectMenuString(0x026AA2U, 0xFFF6U, "GUARDAR");
+        redirectMenuString(0x026B78U, 0xFFF6U, "EQUIPO");
+        redirectMenuString(0x027176U, 0xFFF8U, "MAPA");
+    }
 }
 
 const std::vector<RomImage::LightCrusaderRoomEntry>& RomImage::lightCrusaderRooms() const {
     return lightCrusaderRooms_;
 }
 
-bool RomImage::findLightCrusaderRoom(int roomId) const {
+bool RomImage::findLightCrusaderRoom(int roomId, LightCrusaderRoomEntry& out) const {
     const uint16_t target = static_cast<uint16_t>(roomId & 0xFFFF);
     for (const auto& r : lightCrusaderRooms_) {
         if (r.roomId == target) {
+            out = r;
             return true;
         }
     }

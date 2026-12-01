@@ -83,11 +83,13 @@ public:
     // - Omite el bucle redundante de checksum en arranque
     struct LightCrusaderRoomEntry {
         uint16_t roomId{0};
+        uint16_t spawnX{0x0080};
+        uint16_t spawnY{0x0080};
         std::string name;
     };
     void applyLightCrusaderRuntimePatches();
     const std::vector<LightCrusaderRoomEntry>& lightCrusaderRooms() const;
-    bool findLightCrusaderRoom(int roomId) const;
+    bool findLightCrusaderRoom(int roomId, LightCrusaderRoomEntry& out) const;
 
     std::string summaryLine() const;
 
