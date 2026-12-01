@@ -548,6 +548,7 @@ void Vdp::prepareThorFrameContext(const ThorMapContext& prevThorCtx) {
     thorCtx_.viewMaxY = std::clamp(maxCamY + 240, 224, primary.mapHeightPx);
 
     const uint16_t roomId = readWramWord(0x0E40U);
+    thorCtx_.roomId = roomId;
     // Jefe Final (0B-0F, "Bienvenido a la nada"): en 8:7 y 1:1 fijar los limites verticales al
     // cuadro activo 224 px para evitar que Plane B (f16=0303 envolvente) envuelva las columnas
     // azules inferiores (rows 27..31) encima de la frente del jefe.
@@ -655,6 +656,59 @@ void Vdp::prepareThorFrameContext(const ThorMapContext& prevThorCtx) {
                 }
                 if (thorCtx_.solidBottom) {
                     thorCtx_.viewMaxY = std::min(thorCtx_.viewMaxY, primary.baseCamY + 224);
+                }
+            }
+        } else if (prevThorCtx.active && prevThorCtx.roomId == roomId &&
+                   prevThorCtx.solidLeft && prevThorCtx.solidRight && prevThorCtx.oobUseSolidRgba) {
+            // Histeresis por zona (ej. 0C-06): el suelo lateral marron tiene motas sueltas que, al
+            // desplazar la camara, hacen fallar la deteccion estricta en algunos fotogramas y el
+            // borde 16:9 parpadeaba entre marron solido y degradado a negro. Si en esta misma zona
+            // ya se detecto borde solido, mantenerlo mientras el color dominante de ambos bordes
+            // siga siendo el mismo en >= 80 % de las muestras (actualizando el color en vivo).
+            auto dominantEdgeColor = [&](int xA, int xB, uint32_t& outRgba) -> bool {
+                uint32_t samples[56];
+                int n = 0;
+                for (int y = 4; y < 224 && n + 1 < 56; y += 8) {
+                    uint8_t r = 0, g = 0, b = 0;
+                    sampleActiveLayerRgb(xA, y, r, g, b);
+                    samples[n++] = static_cast<uint32_t>(r) | (static_cast<uint32_t>(g) << 8) |
+                                   (static_cast<uint32_t>(b) << 16) | 0xFF000000U;
+                    sampleActiveLayerRgb(xB, y, r, g, b);
+                    samples[n++] = static_cast<uint32_t>(r) | (static_cast<uint32_t>(g) << 8) |
+                                   (static_cast<uint32_t>(b) << 16) | 0xFF000000U;
+                }
+                int bestCount = 0;
+                uint32_t best = 0xFF000000U;
+                for (int i = 0; i < n; ++i) {
+                    int c = 0;
+                    for (int j = 0; j < n; ++j) {
+                        if (samples[j] == samples[i]) {
+                            ++c;
+                        }
+                    }
+                    if (c > bestCount) {
+                        bestCount = c;
+                        best = samples[i];
+                    }
+                }
+                outRgba = best;
+                return n > 0 && bestCount * 5 >= n * 4;
+            };
+            uint32_t domL = 0, domR = 0;
+            if (dominantEdgeColor(0, 3, domL) && dominantEdgeColor(316, 319, domR) && domL == domR) {
+                thorCtx_.solidLeft = true;
+                thorCtx_.solidRight = true;
+                thorCtx_.solidTop = prevThorCtx.solidTop;
+                thorCtx_.solidBottom = prevThorCtx.solidBottom;
+                thorCtx_.oobUseSolidRgba = true;
+                thorCtx_.oobSolidRgba = domL;
+                if (maxCamY == 0) {
+                    if (thorCtx_.solidTop) {
+                        thorCtx_.viewMinY = std::max(thorCtx_.viewMinY, primary.baseCamY);
+                    }
+                    if (thorCtx_.solidBottom) {
+                        thorCtx_.viewMaxY = std::min(thorCtx_.viewMaxY, primary.baseCamY + 224);
+                    }
                 }
             }
         }

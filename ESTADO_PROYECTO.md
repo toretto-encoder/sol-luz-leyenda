@@ -1,6 +1,6 @@
 # Estado del Proyecto — Sol, Luz y Leyenda (Trilogía RPG Mega Drive para Android)
 
-> Última actualización: **Fase 6F (*The Story of Thor*) — Eliminación del parpadeo en transiciones de zona (`Display OFF` a negro puro + lectura fija desde `thorSavedWram_` de línea 0), extensión real en `11-00`/`11-01` (`KOYA.CLIFF`), ocultado limpio de Ali al salir de la cabaña `0F-00` en `8:7`/`1:1` y bordes verticales de jefes sin reflejos invertidos (`0C-15` y Jefe Final `0B-0F`) (*Soleil* 100 % intacto)** (APK `sol-luz-leyenda-fase6f-debug.apk`). Siguiente paso: verificar **Fase 6F** en Android para cerrar *The Story of Thor* al 100 % y arrancar **Fase 7 (*Light Crusader*)**.
+> Última actualización: **Fase 6G (*The Story of Thor*) — Fin del parpadeo lateral en `0C-06` en `16:9` mediante histéresis por zona (`thorCtx_.roomId`), análisis del límite original de 80 sprites en el Golem de piedra y diagnóstico abierto del glitch en créditos finales (*Soleil* 100 % intacto)** (APK `sol-luz-leyenda-fase6g-debug.apk`). Siguiente paso: probar **Fase 6G** en `0C-06`, comprobar si el glitch de créditos ocurre en `4:3` / sin Turbo 68K, y decidir sobre la ampliación de sprites (>80) y la ayuda visual para salidas inferiores antes de retomar **Fase 7 (*Light Crusader*)**.
 
 ## 1. ROMs locales analizadas (NUNCA suben a GitHub — bloqueadas en `.gitignore`)
 - **`rom_local/Soleil (Spain).md`**: `2 MB` (`GM MK-01182-00`, oct 1994), binario directo, Región `'E'` (PAL → motor a 60 Hz), 3 botones (`'J'`), SRAM `8 KB` (`0x200001–0x203FFF`), checksum `0x9878`.
@@ -194,6 +194,17 @@
      - En `0B-0F` ("Bienvenido a la nada"), los límites verticales se ajustan al cuadro activo de `224 px` para evitar que Plane B (`f16 = 0303`) envuelva las columnas azules inferiores sobre la frente del jefe.
   5. **APK etiquetada con Fase 6F (`build.gradle.kts`, `android-apk.yml`, `NativeEngine.kt`, `MainActivity.kt`):**
      - Artefacto `sol-luz-leyenda-fase6f-debug.apk` (`versionCode = 32`, `versionName = "0.7.5-fase6f"`).
+- **Fase 6G (en curso — correcciones detectadas tras completar *The Story of Thor*, *Soleil* 100 % intacto):**
+  1. **Fin del parpadeo lateral en `0C-06` en `16:9` (`vdp.h`, `vdp.cpp`):**
+     - Histéresis por zona (`thorCtx_.roomId`): si ya se detectó borde sólido en la sala actual, se mantiene mientras el color dominante de ambos bordes laterales coincida en ≥ 80 % de las muestras (actualizando el color en vivo), evitando que las motas sueltas del suelo marrón alternen entre marrón sólido y degradado a negro.
+  2. **Análisis del jefe Golem de piedra (puertas que desaparecen):**
+     - Confirmado en la ROM original: las puertas y antorchas son sprites y se alcanza el tope software de **80 sprites** (`cmpi.w #$0050,d2` en 12 puntos `0x00A548..0x00B8D6`, buffer SAT `$FF13CC..$FF164B`). Solucionable en Fase 6H ampliando el límite por encima de 80 sprites si el usuario lo desea.
+  3. **Glitch en escena de créditos finales (pendiente de prueba rápida):**
+     - La escena no usa el perfil extendido `16:9` (franjas negras laterales); pendiente comprobar si se reproduce en `4:3` o con `Turbo 68K` desactivado.
+  4. **APK etiquetada con Fase 6G (`build.gradle.kts`, `android-apk.yml`, `NativeEngine.kt`, `MainActivity.kt`):**
+     - Artefacto `sol-luz-leyenda-fase6g-debug.apk` (`versionCode = 33`, `versionName = "0.7.6-fase6g"`).
+- **Fase 7 (*Light Crusader*, en pausa hasta cerrar estos detalles de Thor):**
+  - Análisis inicial completado sobre `rom_local/Light Crusader (Europe) (En,Fr,De,Es).md` (2 MB): 8 plantas en tabla `0x007152`, sala actual `$FFF016` (`planta<<8 | sala`), transición `$FFEFE6` + `$FFEFE8`, tilemap completo en WRAM (`$FFFF0E00`/`$FFFF0F00` macrobloques 16×16 + `$FFFF1000` + `$FFFF5000`), cámara `$FFC8BC/$FFC8BE`, HUD en capa Window (`R18=4`), menú debug oficial `FLOOR`/`ROOM` en `0x027700..0x027A80`. Sin cambios de código todavía.
 
 ## 3. Resumen del estado actual y hoja de ruta
 - **Launcher y juegos:** Pantalla **«Sol, Luz y Leyenda»** con *Soleil*, *The Story of Thor* y *Light Crusader* funcionando a 60 Hz, ROM y guardado SRAM independientes por juego (`soleil_save.srm`, `thor_save.srm`, `lightcrusader_save.srm`).
