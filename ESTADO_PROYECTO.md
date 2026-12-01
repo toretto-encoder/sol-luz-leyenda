@@ -342,7 +342,7 @@
      - Durante los 1–6 frames de transición/limpieza de VRAM con HUD activo (`hasGameplayTopHud`), se conservan activos `planeBActive`/`planeAActive` desde la instantánea previa (`holdFrames < 6`) o se activan de inmediato en el primer frame de entrada con coincidencia parcial (`>= 8/20`).
   5. **Accesos directos Debug y APK Fase 7D (`MainActivity.kt`, `NativeEngine.kt`, `build.gradle.kts`, `android-apk.yml`):**
      - Accesos directos `[7D]` al principio de **Debug → Saltar a zona destacada de Light Crusader** (`P0-09`, `P0-02` guardado castillo, `P0-01`, `P0-0A`, `P0-00`, `P1-00`).
-     - Título `Light 7D` y artefacto `sol-luz-leyenda-fase7d-debug.apk` (`versionCode = 49`, `versionName = "0.8.3-fase7d"`).
+     - Título `Light 7D` y artefacto `sol-luz-leyenda-fase7d-debug.apk` (`versionCode = 49`, `versionName = "0.8.3-fase7d"`, commit `44b09b2`). Pendiente de pruebas y comentarios del usuario en el siguiente chat.
 
 ## 3. Resumen del estado actual y hoja de ruta
 - **Launcher y juegos:** Pantalla **«Sol, Luz y Leyenda»** con *Soleil*, *The Story of Thor* y *Light Crusader* funcionando a 60 Hz, ROM y guardado SRAM independientes por juego (`soleil_save.srm`, `thor_save.srm`, `lightcrusader_save.srm`).
