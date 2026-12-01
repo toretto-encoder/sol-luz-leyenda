@@ -1,6 +1,6 @@
 # Estado del Proyecto — Sol, Luz y Leyenda (Trilogía RPG Mega Drive para Android)
 
-> Última actualización: ***Soleil* (Fase 5N, commit `ac0a208`) y *The Story of Thor* (Fase 6L, commit `830c468`) COMPLETADOS, VERIFICADOS AL 100 % EN ANDROID Y CERRADOS DEFINITIVAMENTE (NO TOCAR)**. **Fase 7J (*Light Crusader*, APK `sol-luz-leyenda-fase7j-debug.apk`) lista para probar en Android**: corrección completa del Modo Dios en *Light Crusader* (tamaño real de bloques libres en lista de entidades `$FFD000`, recarga doble antes/después de scanlines activas para sincronizar el HUD antes de VBlank e indicador `· DIOS` en cabecera). Verificado OK en 7I: jardineras de `P0-05` desde el primer fotograma.
+> Última actualización: ***Soleil* (Fase 5N, commit `ac0a208`) y *The Story of Thor* (Fase 6L, commit `830c468`) COMPLETADOS, VERIFICADOS AL 100 % EN ANDROID Y CERRADOS DEFINITIVAMENTE (NO TOCAR)**. **Fase 7J (*Light Crusader*, commit `8d62e5c`, APK `sol-luz-leyenda-fase7j-debug.apk`) probada en Android**: transiciones `16:9`/`1:1` 100 % limpias, residuo verde inferior de `1:1` eliminado definitivamente, jardineras de `P0-05` desde el primer fotograma y límite de 80 sprites en *Terremoto* conservado por seguridad. **Pendiente para Fase 7K:** arreglar **Modo Dios** en *Light Crusader* (muestra `· DIOS` en cabecera pero la vida sigue bajando al recibir golpes).
 
 ## 1. ROMs locales analizadas (NUNCA suben a GitHub — bloqueadas en `.gitignore`)
 - **`rom_local/Soleil (Spain).md`**: `2 MB` (`GM MK-01182-00`, oct 1994), binario directo, Región `'E'` (PAL → motor a 60 Hz), 3 botones (`'J'`), SRAM `8 KB` (`0x200001–0x203FFF`), checksum `0x9878`.
@@ -395,7 +395,7 @@
   2. **Análisis de sprites en *Terremoto* (`P2-15`):**
      - Verificado en la ROM (`0x0013F8..0x001880`): *Light Crusader* gestiona el puntero SAT `$FFC6E4` en 16 bits (`movea.w`) pegado a variables activas de WRAM (`$FFC400+`), por lo que se mantiene el tope seguro original de 80 sprites sin arriesgar corrupción de memoria.
   3. **APK Fase 7J (`NativeEngine.kt`, `build.gradle.kts`, `android-apk.yml`):**
-     - Título `Light 7J` y artefacto `sol-luz-leyenda-fase7j-debug.apk` (`versionCode = 55`, `versionName = "0.8.9-fase7j"`).
+     - Título `Light 7J` y artefacto `sol-luz-leyenda-fase7j-debug.apk` (`versionCode = 55`, `versionName = "0.8.9-fase7j"`, commit `8d62e5c`). Probada en Android: muestra `· DIOS` en cabecera, pero Sir David sigue perdiendo vida al recibir golpes → **pendiente de investigar y arreglar en Fase 7K** (revisar puntero real de entidad de Sir David en `$FFD000`/`$FFE888`, dirección real de vida/HUD y/o rutina de daño `0x00E508` / `0x0145C0`).
 
 ## 3. Resumen del estado actual y hoja de ruta
 - **Launcher y juegos:** Pantalla **«Sol, Luz y Leyenda»** con *Soleil*, *The Story of Thor* y *Light Crusader* funcionando a 60 Hz, ROM y guardado SRAM independientes por juego (`soleil_save.srm`, `thor_save.srm`, `lightcrusader_save.srm`).
