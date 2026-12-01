@@ -973,6 +973,7 @@ void RomImage::applyLightCrusaderRuntimePatches() {
     patchAsciiInPlace(0x022A3CU, "FILE ",         "DATO ");
     patchAsciiInPlace(0x022A49U, "NEW GAME ",     "NUEVA    ");
     patchAsciiInPlace(0x022BA2U, "PRESS START",   "PULSA START");
+    patchAsciiInPlace(0x0238AAU, "PRESS START",   "PULSA START");
     patchAsciiInPlace(0x02631EU, "ARE_YOU_SURE?", "ESTAS_SEGURO?");
     patchAsciiInPlace(0x02657EU, "MODE",          "MODO");
     patchAsciiInPlace(0x0265A8U, "DAMAGE NUMBER", "NUM. DE DANO");
@@ -1035,6 +1036,65 @@ void RomImage::applyLightCrusaderRuntimePatches() {
         redirectMenuString(0x026AA2U, 0xFFF6U, "GUARDAR");
         redirectMenuString(0x026B78U, 0xFFF6U, "EQUIPO");
         redirectMenuString(0x027176U, 0xFFF8U, "MAPA");
+        redirectMenuString(0x02784CU, 0x0025U, "CIUDAD");
+    }
+
+    // 4) Traduccion al castellano de los 16 conjuros de magia (tabla fija en 0x163E7E..0x163F2E):
+    patchAsciiInPlace(0x163E7EU, "NO MAGIC  ",  "SIN MAGIA ");
+    patchAsciiInPlace(0x163E89U, "  WIND    ",  " VIENTO   ");
+    patchAsciiInPlace(0x163E94U, "  FIRE    ",  "  FUEGO   ");
+    patchAsciiInPlace(0x163E9FU, "EARTHQUAKE",  "TERREMOTO ");
+    patchAsciiInPlace(0x163EAAU, "  HEAL    ",  "  CURAR   ");
+    patchAsciiInPlace(0x163EB5U, "FIRE WIND ",  "TORBELLINO");
+    patchAsciiInPlace(0x163EC0U, "  METEOR  ",  " METEORO  ");
+    patchAsciiInPlace(0x163ECBU, " GUARDIAN ",  " GUARDIAN ");
+    patchAsciiInPlace(0x163ED6U, "  ICE     ",  "  HIELO   ");
+    patchAsciiInPlace(0x163EE1U, " THUNDER  ",  "  TRUENO  ");
+    patchAsciiInPlace(0x163EECU, "  CURE    ",  "  SANAR   ");
+    patchAsciiInPlace(0x163EF7U, "NEEDLCRCK ",  "  AGUJAS  ");
+    patchAsciiInPlace(0x163F02U, " SHIELD   ",  "  ESCUDO  ");
+    patchAsciiInPlace(0x163F0DU, "TURN UNDEAD", " EXORCISMO ");
+    patchAsciiInPlace(0x163F19U, " CONFUSE  ",  " CONFUSION");
+    patchAsciiInPlace(0x163F24U, "JUDGEMENT ",  "  JUICIO  ");
+
+    // 5) Traduccion al castellano de las 16 categorias de equipo e inventario
+    //    (tabla de offsets relativos 0x1B21D0..0x1B21EE -> bloque exacto de 114 bytes 0x1B2258..0x1B22C9):
+    if (data_.size() >= 0x1B22CAU &&
+        read16(0x1B21D0U) == 0x0088U && read16(0x1B21EEU) == 0x00D5U &&
+        data_[0x1B2258U] == 'E' && data_[0x1B22C3U] == 'G') {
+        static constexpr const char* kEsCategories[16] = {
+            "ELEM.",    // 0x1B21D0: ELEMENT
+            "ARMA",     // 0x1B21D2: WEAPON
+            "ARMADURA", // 0x1B21D4: ARMOUR
+            "GUANTE",   // 0x1B21D6: GAUNTLET
+            "AMULETO",  // 0x1B21D8: AMULET
+            "BOTA",     // 0x1B21DA: BOOT
+            "COMIDA",   // 0x1B21DC: FOOD
+            "BEBIDA",   // 0x1B21DE: DRINK
+            "MEDICINA", // 0x1B21E0: MEDICINE
+            "LLAVE",    // 0x1B21E2: KEY
+            "ESPECIAL", // 0x1B21E4: SPECIAL
+            "NOTAS",    // 0x1B21E6: DOCUMENT
+            "ARMAS",    // 0x1B21E8: WEAPONS
+            "ESCUDO",   // 0x1B21EA: SHIELD
+            "AMULETOS", // 0x1B21EC: AMULETS
+            "GUANTES",  // 0x1B21EE: GLOVES
+        };
+        uint32_t catCursor = 0x1B2258U;
+        for (uint32_t i = 0; i < 16U; ++i) {
+            const char* s = kEsCategories[i];
+            const size_t len = std::strlen(s);
+            if (catCursor + len + 1U > 0x1B22CAU) {
+                break;
+            }
+            const uint32_t entryAddr = 0x1B21D0U + i * 2U;
+            const uint16_t rel = static_cast<uint16_t>(catCursor - entryAddr);
+            patchWord16(entryAddr, rel);
+            for (size_t k = 0; k < len; ++k) {
+                data_[catCursor++] = static_cast<uint8_t>(s[k]);
+            }
+            data_[catCursor++] = 0x00U;
+        }
     }
 
     // Recalcular el checksum de cabecera (0x00018E) en memoria tras aplicar los parches de texto.

@@ -2142,11 +2142,12 @@ class MainActivity : Activity() {
         )
 
         private val LIGHT_CRUSADER_CURATED_ROOMS = listOf(
-            SoleilWarpTarget(0x0009, "★ [7C] Ciudad P0-09 — Sin artefactos abajo 1:1/8:7 + warp suelo + HUD ES"),
-            SoleilWarpTarget(0x000A, "★ [7C] Granja vacas P0-0A — Sin artefactos abajo 1:1/8:7 + warp suelo"),
-            SoleilWarpTarget(0x0001, "★ [7C] Castillo P0-01 — Transición 16:9 sin corte a 4:3 + menús/HUD ES"),
-            SoleilWarpTarget(0x0000, "★ [7C] Castillo Trono P0-00 — Warp suelo + HUD/menús en castellano"),
-            SoleilWarpTarget(0x0100, "★ [7C] Planta B1 — Inicio mazmorra (warp suelo + transición 16:9)"),
+            SoleilWarpTarget(0x0009, "★ [7D] Ciudad P0-09 — Edificios completos 16:9/8:7/1:1 + HUD + Menús ES"),
+            SoleilWarpTarget(0x0002, "★ [7D] Castillo Guardado P0-02 — Salir de sala sin parpadeo a 4:3"),
+            SoleilWarpTarget(0x0001, "★ [7D] Castillo Pasillo P0-01 — Transiciones 16:9 limpias + HUD nítido"),
+            SoleilWarpTarget(0x000A, "★ [7D] Granja vacas P0-0A — Edificios y bordes 1:1/8:7/16:9"),
+            SoleilWarpTarget(0x0000, "★ [7D] Castillo Trono P0-00 — HUD nítido + Equipo/Magia en castellano"),
+            SoleilWarpTarget(0x0100, "★ [7D] Planta B1 — Inicio mazmorra (transición 16:9 sin cortes)"),
             SoleilWarpTarget(0x012D, "★ Planta B1 — Sala especial Plane A (0x012D)"),
             SoleilWarpTarget(0x012E, "★ Planta B1 — Sala especial Plane A (0x012E)"),
             SoleilWarpTarget(0x0200, "★ Planta B2 — Inicio"),

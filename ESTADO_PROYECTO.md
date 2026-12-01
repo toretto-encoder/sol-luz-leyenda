@@ -1,6 +1,6 @@
 # Estado del Proyecto — Sol, Luz y Leyenda (Trilogía RPG Mega Drive para Android)
 
-> Última actualización: ***Soleil* (Fase 5N, commit `ac0a208`) y *The Story of Thor* (Fase 6L, commit `830c468`) COMPLETADOS, VERIFICADOS AL 100 % EN ANDROID Y CERRADOS DEFINITIVAMENTE (NO TOCAR)**. **Fase 7C (*Light Crusader*, APK `sol-luz-leyenda-fase7c-debug.apk`) lista para probar en Android**: fin de artefactos inferiores en `1:1`/`8:7` (corte exacto de envoltorio del mapa `2048×1024` y sprites Y envueltos), fin del corte momentáneo a `4:3` en `16:9` al entrar en salas (búsqueda de los 16 cuadrantes + continuidad en transición), saltos Debug aterrizando sobre suelo válido en las 360 salas (`$FFEB30/$FFEB32`) y traducción completa al castellano de menús y HUD (`VIDA JUGADOR`, `MAGIA`, `VIDA ENEMIGO`).
+> Última actualización: ***Soleil* (Fase 5N, commit `ac0a208`) y *The Story of Thor* (Fase 6L, commit `830c468`) COMPLETADOS, VERIFICADOS AL 100 % EN ANDROID Y CERRADOS DEFINITIVAMENTE (NO TOCAR)**. **Fase 7D (*Light Crusader*, APK `sol-luz-leyenda-fase7d-debug.apk`) lista para probar en Android**: HUD en castellano nítido y legible (`VIDA JUGADOR`, `MAGIA`, `VIDA ENEMIGO`), traducción completa de los 16 conjuros de magia y 16 categorías de equipo/inventario (`ARMAS`, `ARMADURA`, `GUANTES`, `JUICIO`, etc.), corrección de edificios/texturas desaparecidos en `16:9`/`8:7`/`1:1` (activación de Plane A con `nonZero == 0` respaldada por Plane B) y fin de parpadeos/cortes a `4:3` al cambiar de sala (incl. salida de la sala de guardado del castillo).
 
 ## 1. ROMs locales analizadas (NUNCA suben a GitHub — bloqueadas en `.gitignore`)
 - **`rom_local/Soleil (Spain).md`**: `2 MB` (`GM MK-01182-00`, oct 1994), binario directo, Región `'E'` (PAL → motor a 60 Hz), 3 botones (`'J'`), SRAM `8 KB` (`0x200001–0x203FFF`), checksum `0x9878`.
@@ -327,7 +327,22 @@
      - Corregida la dirección exacta del bucle de checksum (`0x00038E..0x0003AE`, antes apuntaba 2 bytes antes a `0x00038C`) y recalculado el checksum de cabecera (`0x00018E`) en memoria tras aplicar las traducciones de menús, eliminando el pantallazo rojo en el arranque.
   6. **Accesos directos Debug y APK Fase 7C (`MainActivity.kt`, `NativeEngine.kt`, `build.gradle.kts`, `android-apk.yml`):**
      - Accesos directos `[7C]` al principio de **Debug → Saltar a zona destacada de Light Crusader** (`P0-09`, `P0-0A`, `P0-01`, `P0-00`, `P1-00`).
-     - Título `Light 7C` y artefacto `sol-luz-leyenda-fase7c-debug.apk` (`versionCode = 48`, `versionName = "0.8.2-fase7c"`, commit `0e89a75`). Pendiente de revisión de los detalles detectados por el usuario en el siguiente chat.
+     - Título `Light 7C` y artefacto `sol-luz-leyenda-fase7c-debug.apk` (`versionCode = 48`, `versionName = "0.8.2-fase7c"`, commit `0e89a75`).
+- **Fase 7D (en curso — corrección de HUD legible, traducción de magias y categorías de equipo, edificios/texturas completos y transiciones sin parpadeo a `4:3` en *Light Crusader*, *Soleil* y *The Story of Thor* 100 % intactos):**
+  1. **HUD en castellano 100 % legible (`vdp.cpp`):**
+     - Limpia las 7 líneas completas de la franja roja (`hudWinY = 25..31`, eliminando el resto superior del texto inglés en `y = 25` y el recorte inferior en `y = 31`) y dibuja una fuente `5×5` centrada en `y = 26..30` con el color más luminoso vivo de la paleta del HUD (`VIDA JUGADOR`, `MAGIA`, `VIDA ENEMIGO`), acompañando los fundidos en `4:3`, `16:9`, `8:7` y `1:1`.
+  2. **Traducción completa de submenús de Magia, Equipo e Inventario (`rom.cpp`):**
+     - Traducidos en memoria los **16 conjuros de magia** (`0x163E7E..0x163F2E`: `SIN MAGIA`, `VIENTO`, `FUEGO`, `TERREMOTO`, `CURAR`, `TORBELLINO`, `METEORO`, `GUARDIAN`, `HIELO`, `TRUENO`, `SANAR`, `AGUJAS`, `ESCUDO`, `EXORCISMO`, `CONFUSION`, `JUICIO`).
+     - Traducidas las **16 categorías de equipo e inventario** (`0x1B21D0..0x1B21EE` → `0x1B2258..0x1B22C9`: `ELEM.`, `ARMA`, `ARMADURA`, `GUANTE`, `AMULETO`, `BOTA`, `COMIDA`, `BEBIDA`, `MEDICINA`, `LLAVE`, `ESPECIAL`, `NOTAS`, `ARMAS`, `ESCUDO`, `AMULETOS`, `GUANTES`), además de `PULSA START` (`0x0238AA`) y `CIUDAD` (`0x02784C`).
+  3. **Fin de edificios y texturas desaparecidos en `16:9`, `8:7` y `1:1` (`vdp.h`, `vdp.cpp`):**
+     - En Fase 7C, exigir `nonZero >= 1` en los 20 puntos centrales desactivaba `lcCtx_.planeAActive` cada vez que los edificios de Plane A solo asomaban por los bordes (`mdX < 0`, `mdX >= 320`, `mdY < 0`, `mdY >= 224`), recortando casas y torres exactamente al marco `4:3`.
+     - Ahora, una vez verificado Plane B, Plane A acepta candidatos directos con `matches >= 18` aunque `nonZero == 0` y toma la cámara verificada de Plane B como referencia, manteniendo la exigencia `nonZero >= 1` solo en el fallback de 16 cuadrantes.
+  4. **Fin de parpadeos/cortes a `4:3` al cambiar de sala (incl. salida de la sala de guardado del castillo) (`vdp.h`, `vdp.cpp`):**
+     - `lcSavedWram_` solo se sobrescribe cuando Plane B se verifica en vivo (evitando corromper la instantánea durante el cambio de sala).
+     - Durante los 1–6 frames de transición/limpieza de VRAM con HUD activo (`hasGameplayTopHud`), se conservan activos `planeBActive`/`planeAActive` desde la instantánea previa (`holdFrames < 6`) o se activan de inmediato en el primer frame de entrada con coincidencia parcial (`>= 8/20`).
+  5. **Accesos directos Debug y APK Fase 7D (`MainActivity.kt`, `NativeEngine.kt`, `build.gradle.kts`, `android-apk.yml`):**
+     - Accesos directos `[7D]` al principio de **Debug → Saltar a zona destacada de Light Crusader** (`P0-09`, `P0-02` guardado castillo, `P0-01`, `P0-0A`, `P0-00`, `P1-00`).
+     - Título `Light 7D` y artefacto `sol-luz-leyenda-fase7d-debug.apk` (`versionCode = 49`, `versionName = "0.8.3-fase7d"`).
 
 ## 3. Resumen del estado actual y hoja de ruta
 - **Launcher y juegos:** Pantalla **«Sol, Luz y Leyenda»** con *Soleil*, *The Story of Thor* y *Light Crusader* funcionando a 60 Hz, ROM y guardado SRAM independientes por juego (`soleil_save.srm`, `thor_save.srm`, `lightcrusader_save.srm`).

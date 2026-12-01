@@ -167,6 +167,7 @@ private:
         bool planeAActive{false};
         bool planeBActive{false};
         bool hasTopHud{false};
+        int holdFrames{0};
         int baseCamXA{0};
         int baseCamYA{0};
         int baseHScrollA{0};
@@ -217,6 +218,7 @@ private:
                                  uint16_t planeBase,
                                  int actualHScroll,
                                  int actualVScroll,
+                                 bool allowZeroNonZero,
                                  const uint8_t* wramSrc) const;
     bool tryActivateLightCrusaderPlane(uint16_t gridAddr,
                                        uint16_t planeBase,
@@ -229,6 +231,10 @@ private:
                                        int prevCamY,
                                        int prevHScroll,
                                        int prevVScroll,
+                                       bool allowZeroNonZero,
+                                       bool hasRefCam,
+                                       int refCamX,
+                                       int refCamY,
                                        const uint8_t* wramSrc,
                                        int& outCamX,
                                        int& outCamY,
