@@ -1612,6 +1612,7 @@ class MainActivity : Activity() {
                     1 -> {
                         val next = !godMode
                         viewportView.withEngineLock { engine.setDebugGodMode(next) }
+                        updateTitleWithRoom(curRoom)
                         Toast.makeText(
                             this,
                             if (next) "Modo Dios ACTIVADO (Vida y Magia infinitas)." else "Modo Dios desactivado.",
@@ -1921,7 +1922,8 @@ class MainActivity : Activity() {
                     }
                 }
                 GameSlot.LIGHT_CRUSADER -> {
-                    "${activeSlot.shortTitle} · ${formatLightCrusaderRoomId(roomId)}"
+                    val godTag = if (engine.isDebugGodMode()) " · DIOS" else ""
+                    "${activeSlot.shortTitle} · ${formatLightCrusaderRoomId(roomId)}$godTag"
                 }
                 else -> {
                     if (roomId >= 0) {

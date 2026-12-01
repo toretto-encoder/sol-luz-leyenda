@@ -116,6 +116,9 @@ bool Engine::isOverclock68k() const {
 
 void Engine::setDebugGodMode(bool enabled) {
     debugGodMode_ = enabled;
+    if (enabled && rom_.isLoaded() && rom_.header().gameId == GameId::LightCrusader) {
+        bus_.applyLightCrusaderGodModeFrame();
+    }
 }
 
 bool Engine::isDebugGodMode() const {
@@ -342,6 +345,9 @@ void Engine::runMegaDriveFrame() {
             const int bottomEnd = h - topExtra;
             for (int mdY = 224; mdY < bottomEnd; ++mdY) {
                 vdp_.renderScanline(mdY, framebuffer_.data(), w, h);
+            }
+            if (debugGodMode_ && rom_.header().gameId == GameId::LightCrusader) {
+                bus_.applyLightCrusaderGodModeFrame();
             }
         }
 

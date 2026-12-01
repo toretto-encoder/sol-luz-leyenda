@@ -345,7 +345,7 @@ void MemoryBus::applyLightCrusaderGodModeFrame() {
                 break;
             }
         }
-        const uint16_t step = static_cast<uint16_t>(hdr & 0x1FFFU);
+        const uint16_t step = ((hdr & 0x8000U) != 0U) ? static_cast<uint16_t>(hdr & 0x1FFFU) : hdr;
         if (step == 0U || (step & 1U) != 0U) {
             break;
         }

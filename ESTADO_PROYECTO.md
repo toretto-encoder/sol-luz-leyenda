@@ -1,6 +1,6 @@
 # Estado del Proyecto — Sol, Luz y Leyenda (Trilogía RPG Mega Drive para Android)
 
-> Última actualización: ***Soleil* (Fase 5N, commit `ac0a208`) y *The Story of Thor* (Fase 6L, commit `830c468`) COMPLETADOS, VERIFICADOS AL 100 % EN ANDROID Y CERRADOS DEFINITIVAMENTE (NO TOCAR)**. **Fase 7I (*Light Crusader*, APK `sol-luz-leyenda-fase7i-debug.apk`) lista para probar en Android**: jardineras/objetos de Plane A visibles desde el primer fotograma al entrar en `P0-05` (`16:9`), corrección del Modo Dios (`cmp.b` en descriptor de Sir David + `$FFF010`) y coordenadas Y de sprites con signo para evitar ocultaciones en *Terremoto*. Verificados OK en 7H: transiciones limpias y eliminación definitiva del residuo inferior en `1:1`.
+> Última actualización: ***Soleil* (Fase 5N, commit `ac0a208`) y *The Story of Thor* (Fase 6L, commit `830c468`) COMPLETADOS, VERIFICADOS AL 100 % EN ANDROID Y CERRADOS DEFINITIVAMENTE (NO TOCAR)**. **Fase 7J (*Light Crusader*, APK `sol-luz-leyenda-fase7j-debug.apk`) lista para probar en Android**: corrección completa del Modo Dios en *Light Crusader* (tamaño real de bloques libres en lista de entidades `$FFD000`, recarga doble antes/después de scanlines activas para sincronizar el HUD antes de VBlank e indicador `· DIOS` en cabecera). Verificado OK en 7I: jardineras de `P0-05` desde el primer fotograma.
 
 ## 1. ROMs locales analizadas (NUNCA suben a GitHub — bloqueadas en `.gitignore`)
 - **`rom_local/Soleil (Spain).md`**: `2 MB` (`GM MK-01182-00`, oct 1994), binario directo, Región `'E'` (PAL → motor a 60 Hz), 3 botones (`'J'`), SRAM `8 KB` (`0x200001–0x203FFF`), checksum `0x9878`.
@@ -386,7 +386,16 @@
   3. **Sprites durante la magia Terremoto (`vdp.cpp`):**
      - Sustituida la exclusión `lcWrappedY = ((word0 & 0xFE00U) != 0U)` por lectura con signo de 16 bits (`static_cast<int>(static_cast<int16_t>(word0)) - 128`) en `useLcExt && !interlace2`, evitando tanto envoltorios verticales como ocultaciones puntuales si el temblor de cámara activa bits altos en `word0`.
   4. **APK Fase 7I (`NativeEngine.kt`, `build.gradle.kts`, `android-apk.yml`):**
-     - Título `Light 7I` y artefacto `sol-luz-leyenda-fase7i-debug.apk` (`versionCode = 54`, `versionName = "0.8.8-fase7i"`).
+     - Título `Light 7I` y artefacto `sol-luz-leyenda-fase7i-debug.apk` (`versionCode = 54`, `versionName = "0.8.8-fase7i"`, commit `bbdd967`). Verificado OK en Android: jardineras de `P0-05` completas desde el primer fotograma.
+- **Fase 7J (en curso — pulido definitivo de Modo Dios en *Light Crusader*, *Soleil* y *The Story of Thor* 100 % intactos):**
+  1. **Modo Dios fiable e inmediato en *Light Crusader* (`memory_bus.cpp`, `engine.cpp`, `MainActivity.kt`):**
+     - Corregido el avance de bloques libres en la lista de entidades `$FFD000` (`((hdr & 0x8000U) != 0U) ? (hdr & 0x1FFFU) : hdr`, igual que `0x0043B2` en la ROM) para que nunca pierda a Sir David cuando hay bloques libres `>= 0x2000`.
+     - `applyLightCrusaderGodModeFrame()` se ejecuta al activar Modo Dios, al inicio del fotograma y justo antes de VBlank (`line == 223`) para restaurar vida y magia antes del refresco del HUD.
+     - Añadido indicador visual `· DIOS` en la cabecera de *Light Crusader* (`Light 7J · P2-15 · DIOS`) mientras Modo Dios está activo (controlado por `DEBUG_TOOLS_ENABLED`).
+  2. **Análisis de sprites en *Terremoto* (`P2-15`):**
+     - Verificado en la ROM (`0x0013F8..0x001880`): *Light Crusader* gestiona el puntero SAT `$FFC6E4` en 16 bits (`movea.w`) pegado a variables activas de WRAM (`$FFC400+`), por lo que se mantiene el tope seguro original de 80 sprites sin arriesgar corrupción de memoria.
+  3. **APK Fase 7J (`NativeEngine.kt`, `build.gradle.kts`, `android-apk.yml`):**
+     - Título `Light 7J` y artefacto `sol-luz-leyenda-fase7j-debug.apk` (`versionCode = 55`, `versionName = "0.8.9-fase7j"`).
 
 ## 3. Resumen del estado actual y hoja de ruta
 - **Launcher y juegos:** Pantalla **«Sol, Luz y Leyenda»** con *Soleil*, *The Story of Thor* y *Light Crusader* funcionando a 60 Hz, ROM y guardado SRAM independientes por juego (`soleil_save.srm`, `thor_save.srm`, `lightcrusader_save.srm`).
