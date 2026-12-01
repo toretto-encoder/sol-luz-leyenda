@@ -64,6 +64,7 @@ private:
         JailDarkBricks,
         CabinColumn,
         PatosoArena,
+        MarionetaArena,
         RepeatBorder32Px
     };
 

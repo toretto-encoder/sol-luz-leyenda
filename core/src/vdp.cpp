@@ -1109,6 +1109,16 @@ uint16_t Vdp::sampleSoleilOobTile(int worldX, int worldY) const {
             // roja/lianas de la estancia contigua a la izquierda como el acantilado duplicado a la derecha.
             return sampleSoleilMetatile(0x01DU, fineX16, fineY16);
 
+        case SoleilOobMode::MarionetaArena:
+            // Arena del jefe Maestro Marioneta en salas 0x42 (presente) y 0x75 (pasado, MapA 0x50):
+            // Al bloquear la camara en (0x00B0, 0x0020) = (176, 32), cerrar simetricamente ambos
+            // laterales con el borde de muro vertical real (0x07F en tx=10 y tx=31) y muro de
+            // ladrillos del propio cuarto (0x0DE) en el resto, eliminando las franjas de sombra duplicadas.
+            if ((tx == 10 || tx == 31) && ty >= 1 && ty <= 15) {
+                return sampleSoleilMetatile(0x07FU, fineX16, fineY16);
+            }
+            return sampleSoleilMetatile(0x0DEU, fineX16, fineY16);
+
         case SoleilOobMode::RepeatBorder32Px: {
             // Continuacion organica de los 2 metatiles exteriores (32px) a cada borde:
             // ej. bosque morado de la sala 0x4E (tx=0..1 y tx=18..19) o muros de templo (0x05/0x10).
@@ -1395,6 +1405,11 @@ void Vdp::computeSoleilOobStyle(uint16_t roomId,
     }
     if ((roomId == 0x0041U || roomId == 0x0074U) && mapWidthPx == 2048 && viewMinX == 1680) {
         outMode = SoleilOobMode::PatosoArena;
+        return;
+    }
+    if ((roomId == 0x0042U || roomId == 0x0075U) && mapWidthPx == 512 &&
+        viewMinX == 176 && viewMaxX == 496) {
+        outMode = SoleilOobMode::MarionetaArena;
         return;
     }
     if (roomId == 0x007FU) {
