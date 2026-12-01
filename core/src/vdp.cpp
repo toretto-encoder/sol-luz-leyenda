@@ -568,6 +568,10 @@ void Vdp::prepareThorFrameContext(const ThorMapContext& prevThorCtx) {
     thorCtx_.extendRightBay16 = (roomId == 0x0704U) &&
                                 primaryIsPlaneB &&
                                 pB.active && pB.mapWTiles == 256;
+    // Zona 0C-06 (Puente hacia la fortaleza): continuar organicamente los 2 tiles (16 px) exteriores
+    // a izquierda y derecha para rellenar 16:9 a pantalla completa (suelo marron abajo y muro de
+    // piedra de la fortaleza arriba) sin franjas negras, sin parpadeo y sin saltos bruscos.
+    thorCtx_.extend0C06Sides = (roomId == 0x0C06U) && primary.active && !primaryIsPlaneB;
 
     // Detectar bordes abiertos donde Plane A es transparente y Plane B tiene fondo envolvente
     // real (ej. agua del foso a la izquierda en 0C-08 y a la derecha en 0C-0A): permitir que
@@ -670,8 +674,11 @@ void Vdp::prepareThorFrameContext(const ThorMapContext& prevThorCtx) {
     // Ayuda visual sutil para salidas por el borde inferior (Opcion A — haz de luz calida en el
     // suelo): analiza el script de salida activo de la sala ($FF16EC) y el mapa de colisiones en
     // WRAM ($FF1766 / $FF1770) para detectar los huecos transitables exactos de salida hacia abajo.
+    // Usa roomVisibleBottomY = min(viewMaxY, maxCamY + 224) porque en 60 Hz el borde inferior
+    // visible de la pantalla esta en maxCamY + 224 (no en +240).
     ++thorAnimTick_;
     thorCtx_.bottomExitCount = 0;
+    const int roomVisibleBottomY = std::min(thorCtx_.viewMaxY, maxCamY + 224);
     if (rom_ != nullptr && rom_->isLoaded() && workRam_ != nullptr && (roomId >> 8) >= 1U) {
         const uint32_t hdrPtr = readWramLong(0x16ECU);
         if (hdrPtr >= 0x010000U && hdrPtr + 6U < rom_->bytes().size()) {
@@ -683,7 +690,7 @@ void Vdp::prepareThorFrameContext(const ThorMapContext& prevThorCtx) {
                     xMin = std::clamp(xMin, thorCtx_.viewMinX, thorCtx_.viewMaxX);
                     xMax = std::clamp(xMax, thorCtx_.viewMinX, thorCtx_.viewMaxX);
                     const int spanW = xMax - xMin;
-                    if (spanW < 16 || spanW > 144 || thorCtx_.bottomExitCount >= 4) {
+                    if (spanW < 16 || spanW > 304 || thorCtx_.bottomExitCount >= 4) {
                         return;
                     }
                     for (int i = 0; i < thorCtx_.bottomExitCount; ++i) {
@@ -697,6 +704,7 @@ void Vdp::prepareThorFrameContext(const ThorMapContext& prevThorCtx) {
                 };
 
                 bool hasBottomBoundaryExit = false;
+                uint32_t bottomCheckPc = 0U;
                 for (uint32_t pc = exitFunc; pc + 18U <= exitFunc + 0x160U; pc += 2U) {
                     const uint16_t w0 = rom_->read16(pc);
                     // 1) Caja explicita C362 en el borde inferior:
@@ -709,12 +717,14 @@ void Vdp::prepareThorFrameContext(const ThorMapContext& prevThorCtx) {
                         const int by0 = static_cast<int>(d1 & 0xFFFFU) * 8;
                         const int bx1 = static_cast<int>((d2 >> 16) & 0xFFFFU) * 8 + 8;
                         const int by1 = static_cast<int>(d2 & 0xFFFFU) * 8 + 8;
-                        if (by0 >= thorCtx_.viewMaxY - 32 && by1 <= thorCtx_.viewMaxY + 16) {
-                            addExitSpan(bx0, bx1, std::min(by1, thorCtx_.viewMaxY));
+                        if (by0 >= roomVisibleBottomY - 32 && by1 <= thorCtx_.viewMaxY + 16) {
+                            addExitSpan(bx0, bx1, std::min(by1, roomVisibleBottomY));
                         }
                     }
-                    // 2) Comprobacion de borde inferior ($41(a0) bit 3 + bit 1 -> bne a CBB8/CBCC)
-                    if (w0 == 0x1028U && rom_->read16(pc + 2U) == 0x0041U) {
+                    // 2) Comprobacion de borde inferior ($41(a0) bit 3 + bit 1):
+                    //    - Patron A (08-03, 0E-04): btst #1,d0; bne -> warp
+                    //    - Patron B (0A-04):        btst #1,d0; beq -> rts (cae al warp si bit 1 == 1)
+                    if (!hasBottomBoundaryExit && w0 == 0x1028U && rom_->read16(pc + 2U) == 0x0041U) {
                         bool sawBit3 = false;
                         bool sawBit1 = false;
                         for (uint32_t k = pc + 4U; k + 4U <= pc + 28U; k += 2U) {
@@ -724,21 +734,52 @@ void Vdp::prepareThorFrameContext(const ThorMapContext& prevThorCtx) {
                             } else if (sawBit3 && kw == 0x0800U && rom_->read16(k + 2U) == 0x0001U) {
                                 sawBit1 = true;
                             } else if (sawBit1 && (kw & 0xFF00U) == 0x6600U) {
-                                // bne.s / bne.w: salta al portal cuando bit 1 == 1 (borde inferior)
                                 hasBottomBoundaryExit = true;
+                                bottomCheckPc = k + 2U;
                                 break;
+                            } else if (sawBit1 && (kw & 0xFF00U) == 0x6700U) {
+                                // beq.s / beq.w -> comprobar si salta a rts (0x4E75)
+                                const int8_t disp8 = static_cast<int8_t>(kw & 0xFFU);
+                                const int32_t target = (disp8 == 0)
+                                                           ? (static_cast<int32_t>(k + 2U) +
+                                                              static_cast<int16_t>(rom_->read16(k + 2U)))
+                                                           : (static_cast<int32_t>(k + 2U) + disp8);
+                                if (target >= 0x010000 &&
+                                    static_cast<size_t>(target + 2) < rom_->bytes().size() &&
+                                    rom_->read16(static_cast<uint32_t>(target)) == 0x4E75U) {
+                                    hasBottomBoundaryExit = true;
+                                    bottomCheckPc = k + 2U;
+                                    break;
+                                }
                             }
-                        }
-                    }
-                    // Fin del script de salida si llega a rts despues de la comprobacion inicial
-                    if (w0 == 0x4E75U && pc > exitFunc + 0x24U) {
-                        // Seguir un poco mas por si hay ramas de salto justo tras el rts
-                        if (pc > exitFunc + 0xB0U) {
-                            break;
                         }
                     }
                 }
 
+                // 2a) Si tras el chequeo de borde inferior hay rangos explicitos de X
+                //     (ej. 08-03: cmpi.w #minX,dN; blt; cmpi.w #maxX,dN; bge), extraerlos al pixel!
+                if (hasBottomBoundaryExit && bottomCheckPc > 0U) {
+                    const uint32_t scanLim = std::min<uint32_t>(bottomCheckPc + 0x90U, exitFunc + 0x160U);
+                    for (uint32_t pc = bottomCheckPc; pc + 14U <= scanLim; pc += 2U) {
+                        const uint16_t c1 = rom_->read16(pc);
+                        const uint16_t br1 = rom_->read16(pc + 4U);
+                        const uint32_t off2 = ((br1 & 0x00FFU) == 0U) ? 8U : 6U;
+                        const uint16_t c2 = rom_->read16(pc + off2);
+                        const uint16_t br2 = rom_->read16(pc + off2 + 4U);
+                        if ((c1 & 0xFFF8U) == 0x0C40U && c2 == c1 &&
+                            ((br1 & 0xFF00U) == 0x6D00U || (br1 & 0xFF00U) == 0x6F00U) &&
+                            ((br2 & 0xFF00U) == 0x6C00U || (br2 & 0xFF00U) == 0x6E00U)) {
+                            const int x0 = static_cast<int>(rom_->read16(pc + 2U));
+                            const int x1 = static_cast<int>(rom_->read16(pc + off2 + 2U));
+                            if (x0 >= 0 && x1 > x0 && x1 <= thorCtx_.viewMaxX + 16) {
+                                addExitSpan(x0, x1, roomVisibleBottomY);
+                            }
+                        }
+                    }
+                }
+
+                // 2b) Si no habia rangos explicitos de X, leer los tramos transitables reales en la
+                //     fila inferior visible del mapa de colisiones en WRAM ($FF1766 / $FF1770).
                 if (hasBottomBoundaryExit && thorCtx_.bottomExitCount == 0) {
                     const uint16_t collStruct = primaryIsPlaneB ? 0x1770U : 0x1766U;
                     const uint32_t collPtr = readWramLong(collStruct);
@@ -746,7 +787,7 @@ void Vdp::prepareThorFrameContext(const ThorMapContext& prevThorCtx) {
                     if (collPtr >= 0x00FF2000U && collPtr < 0x00FFFFF0U && collShift >= 4U && collShift <= 10U) {
                         const uint32_t collBase = collPtr & 0xFFFFU;
                         const int maxTx = std::min(thorCtx_.viewMaxX >> 3, primary.mapWTiles);
-                        const int ty = std::max(0, (thorCtx_.viewMaxY >> 3) - 2);
+                        const int ty = std::max(0, (roomVisibleBottomY >> 3) - 2);
                         const uint32_t rowOff = collBase + (static_cast<uint32_t>(ty) << collShift);
                         if (rowOff + static_cast<uint32_t>(maxTx) <= 0x10000U) {
                             int spanStart = -1;
@@ -756,7 +797,7 @@ void Vdp::prepareThorFrameContext(const ThorMapContext& prevThorCtx) {
                                 if (walkable && spanStart < 0) {
                                     spanStart = tx;
                                 } else if (!walkable && spanStart >= 0) {
-                                    addExitSpan(spanStart * 8, tx * 8, thorCtx_.viewMaxY);
+                                    addExitSpan(spanStart * 8, tx * 8, roomVisibleBottomY);
                                     spanStart = -1;
                                 }
                             }
@@ -2636,9 +2677,10 @@ void Vdp::renderScanline(int mdY, uint8_t* rgbaOut, int outW, int outH) const {
     const int thorPriBaseCamY = thorPriWorldY - mdY;
 
     const bool thorFadeLeft = useThorExt && !thorCtx_.openLeftPlaneB && !thorCtx_.solidLeft &&
+                              !thorCtx_.extend0C06Sides &&
                               ((thorPriOriginX - offsetX) < thorCtx_.viewMinX);
     const bool thorFadeRight = useThorExt && !thorCtx_.openRightPlaneB && !thorCtx_.extendRightBay16 &&
-                               !thorCtx_.solidRight &&
+                               !thorCtx_.solidRight && !thorCtx_.extend0C06Sides &&
                                ((thorPriOriginX + (renderW - 1 - offsetX)) >= thorCtx_.viewMaxX);
     const bool thorFadeTop = useThorExt && !thorCtx_.solidTop &&
                              ((thorPriBaseCamY - offsetY) < thorCtx_.viewMinY);
@@ -2682,6 +2724,12 @@ void Vdp::renderScanline(int mdY, uint8_t* rgbaOut, int outW, int outH) const {
             if (thorCtx_.solidLeft) {
                 return false;
             }
+            if (thorCtx_.extend0C06Sides && !thorLineOobY) {
+                const int bL = thorCtx_.viewMinX - thorPriOriginX;
+                const int rel = (mdX - bL) & 15;
+                outSampleMdX = bL + rel;
+                return true;
+            }
             if (thorCtx_.openLeftPlaneB && !thorLineOobY) {
                 if (!isPlaneB) {
                     return false;
@@ -2702,6 +2750,12 @@ void Vdp::renderScanline(int mdY, uint8_t* rgbaOut, int outW, int outH) const {
         if (priWx >= thorCtx_.viewMaxX) {
             if (thorCtx_.solidRight) {
                 return false;
+            }
+            if (thorCtx_.extend0C06Sides && !thorLineOobY) {
+                const int bR = thorCtx_.viewMaxX - thorPriOriginX;
+                const int rel = (mdX - bR) & 15;
+                outSampleMdX = bR - 16 + rel;
+                return true;
             }
             if (thorCtx_.extendRightBay16 && !thorLineOobY) {
                 outSampleMdX = mdX;
@@ -3446,21 +3500,21 @@ void Vdp::renderScanline(int mdY, uint8_t* rgbaOut, int outW, int outH) const {
         // (solo sobre el suelo, nunca sobre Ali, espiritus, enemigos ni HUD).
         if (thorCtx_.active && thorCtx_.bottomExitCount > 0 && !sprOpaque[dstX] &&
             thorPriWorldY >= thorCtx_.viewMinY && thorPriWorldY < thorCtx_.viewMaxY) {
-            constexpr int kGlowH = 18;
+            constexpr int kGlowH = 22;
             const int priWx = thorPriOriginX + mdX;
             int glowAlpha = 0;
             for (int e = 0; e < thorCtx_.bottomExitCount; ++e) {
                 const ThorBottomExit& ex = thorCtx_.bottomExits[static_cast<size_t>(e)];
                 const int dyFromBot = ex.yBottom - 1 - thorPriWorldY;
                 if (dyFromBot >= 0 && dyFromBot < kGlowH && priWx >= ex.xMin && priWx < ex.xMax) {
-                    const int vT = kGlowH - dyFromBot; // 1..18 (mas intenso pegado al borde inferior)
+                    const int vT = kGlowH - dyFromBot; // 1..22 (mas intenso pegado al borde inferior)
                     const int vWeight = (vT * vT * 256) / (kGlowH * kGlowH);
                     const int edgeDist = std::min(priWx - ex.xMin, ex.xMax - 1 - priWx);
                     const int hWeight = (edgeDist < 6) ? (((edgeDist + 1) * 256) / 7) : 256;
-                    // Respiracion lenta y sutil (pulso 0.80..1.00 cada ~2 segundos)
+                    // Respiracion lenta y sutil (pulso ~32%..46% en el borde inferior)
                     const int phase = static_cast<int>(thorAnimTick_ & 127U);
                     const int tri = (phase < 64) ? phase : (127 - phase); // 0..63
-                    const int maxAlpha = 54 + (tri * 24) / 63;            // 54..78 (~21%..30%)
+                    const int maxAlpha = 82 + (tri * 36) / 63;            // 82..118 (~32%..46%)
                     const int a = (vWeight * hWeight * maxAlpha) >> 16;
                     if (a > glowAlpha) {
                         glowAlpha = a;
@@ -3471,10 +3525,10 @@ void Vdp::renderScanline(int mdY, uint8_t* rgbaOut, int outW, int outH) const {
                 const int sr = static_cast<int>(rgba & 0xFFU);
                 const int sg = static_cast<int>((rgba >> 8) & 0xFFU);
                 const int sb = static_cast<int>((rgba >> 16) & 0xFFU);
-                // Luz calida dorada-marfil (#FFE8A8) mezclada suavemente con el suelo
+                // Luz calida dorada-marfil (#FFF0B8) mezclada suavemente con el suelo
                 rowOut[dstX * 4 + 0] = static_cast<uint8_t>(sr + ((255 - sr) * glowAlpha) / 256);
-                rowOut[dstX * 4 + 1] = static_cast<uint8_t>(sg + ((232 - sg) * glowAlpha) / 256);
-                rowOut[dstX * 4 + 2] = static_cast<uint8_t>(sb + ((168 - sb) * glowAlpha) / 256);
+                rowOut[dstX * 4 + 1] = static_cast<uint8_t>(sg + ((240 - sg) * glowAlpha) / 256);
+                rowOut[dstX * 4 + 2] = static_cast<uint8_t>(sb + ((184 - sb) * glowAlpha) / 256);
                 rowOut[dstX * 4 + 3] = 255;
                 continue;
             }

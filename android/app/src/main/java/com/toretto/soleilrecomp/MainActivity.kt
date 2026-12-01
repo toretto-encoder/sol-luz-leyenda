@@ -204,7 +204,7 @@ class MainActivity : Activity() {
         }
 
         titleView = TextView(this).apply {
-            text = "Soleil 6H"
+            text = "Soleil 6I"
             maxLines = 1
             ellipsize = TextUtils.TruncateAt.END
             setTextColor(Color.parseColor("#F8FAFC"))
@@ -385,7 +385,7 @@ class MainActivity : Activity() {
         }
 
         val appSubtitle = TextView(this).apply {
-            text = "Fase 6H · Trilogía RPG Mega Drive (60 Hz)"
+            text = "Fase 6I · Trilogía RPG Mega Drive (60 Hz)"
             gravity = Gravity.CENTER
             setTextColor(Color.parseColor("#94A3B8"))
             setTextSize(TypedValue.COMPLEX_UNIT_SP, 12f)
@@ -1911,7 +1911,7 @@ class MainActivity : Activity() {
         )
 
         private val THOR_CURATED_ZONES = listOf(
-            SoleilWarpTarget(0x0C14, "Jefe Golem de Piedra (12-20 BOSS)"),
+            SoleilWarpTarget(0x0A0F, "Jefe Golem de Piedra (0A-0F BOSS)"),
             SoleilWarpTarget(0x0C06, "Puente Fortaleza (0C-06)"),
             SoleilWarpTarget(0x001B, "Playa inicial (BEACH)"),
             SoleilWarpTarget(0x0001, "Pueblo inicial (VILLAGE)"),

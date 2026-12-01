@@ -136,6 +136,7 @@ private:
         bool planeAStaticWrap{false};
         bool planeBStaticWrap{false};
         bool extendRightBay16{false};
+        bool extend0C06Sides{false};
         bool openLeftPlaneB{false};
         bool openRightPlaneB{false};
         bool solidLeft{false};

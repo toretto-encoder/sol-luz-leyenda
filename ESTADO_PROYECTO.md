@@ -1,6 +1,6 @@
 # Estado del Proyecto — Sol, Luz y Leyenda (Trilogía RPG Mega Drive para Android)
 
-> Última actualización: **Fase 6H (*The Story of Thor*) — Degradado constante sin saltos en `0C-06`, desactivación automática de Turbo 68K en cinemáticas/créditos (fin definitivo del glitch de créditos), ampliación de SAT a 127 sprites (puertas/antorchas del Golem de piedra nunca desaparecen) + acceso directo en Debug, y haz de luz cálida sutil en el suelo de salidas inferiores (Opción A) (*Soleil* 100 % intacto)** (APK `sol-luz-leyenda-fase6h-debug.apk`). Siguiente paso: verificar **Fase 6H** en Android para cerrar *The Story of Thor* al 100 % y arrancar **Fase 7 (*Light Crusader*)**.
+> Última actualización: **Fase 6I (*The Story of Thor*) — Extensión real a pantalla completa `16:9` en `0C-06` (suelo marrón abajo y muro de fortaleza arriba sin franjas ni saltos), acceso directo correcto al Jefe Golem de Piedra (`0A-0F`), y corrección definitiva del haz de luz cálida sutil en salidas inferiores (`roomVisibleBottomY = maxCamY + 224`, patrones `bne`/`beq -> rts` y rangos explícitos `cmpi.w` como `08-03`, `0A-04`, `0E-04`) (*Soleil* 100 % intacto)** (APK `sol-luz-leyenda-fase6i-debug.apk`). Siguiente paso: verificar **Fase 6I** en Android y arrancar **Fase 7 (*Light Crusader*)**.
 
 ## 1. ROMs locales analizadas (NUNCA suben a GitHub — bloqueadas en `.gitignore`)
 - **`rom_local/Soleil (Spain).md`**: `2 MB` (`GM MK-01182-00`, oct 1994), binario directo, Región `'E'` (PAL → motor a 60 Hz), 3 botones (`'J'`), SRAM `8 KB` (`0x200001–0x203FFF`), checksum `0x9878`.
@@ -215,6 +215,15 @@
      - Lee automáticamente el script de salida activo de la sala (`$FF16EC`) y el mapa de colisiones en WRAM (`$FF1766`/`$FF1770`) para iluminar suavemente los `18 px` inferiores del suelo justo en el tramo transitable de cada salida hacia abajo (con respiración lenta y sin tapar sprites ni HUD), activo en `4:3`, `16:9`, `8:7` y `1:1`.
   5. **APK etiquetada con Fase 6H (`build.gradle.kts`, `android-apk.yml`, `NativeEngine.kt`, `MainActivity.kt`):**
      - Artefacto `sol-luz-leyenda-fase6h-debug.apk` (`versionCode = 34`, `versionName = "0.7.7-fase6h"`).
+- **Fase 6I (en curso — refinamiento de `0C-06`, acceso directo al Golem `0A-0F` y haz de luz visible en salidas inferiores de *The Story of Thor*, *Soleil* 100 % intacto):**
+  1. **Extensión real a pantalla completa `16:9` en `0C-06` (`vdp.h`, `vdp.cpp`):**
+     - `extend0C06Sides` repite horizontalmente los `16 px` (2 tiles) exteriores a izquierda y derecha a brillo completo, extendiendo el suelo marrón abajo y el muro gris de la fortaleza arriba sin degradado a negro ni saltos.
+  2. **Acceso directo correcto al Jefe Golem de Piedra (`MainActivity.kt`):**
+     - Corregido el acceso directo en el menú **Debug** a `0A-0F — Jefe Golem de Piedra (0A-0F BOSS)` (tileset `1B1C 1D1E`), listo para verificar la ampliación a 127 sprites.
+  3. **Haz de luz cálida sutil en salidas inferiores operativo en todas las salas (`vdp.cpp`):**
+     - Corregida la coordenada Y visible del borde inferior en 60 Hz (`roomVisibleBottomY = min(viewMaxY, maxCamY + 224)` en lugar de `+240`), añadido soporte para scripts `beq -> rts` (ej. `0A-04`), extracción directa de rangos explícitos `cmpi.w #minX/#maxX` (ej. `08-03`), y tramos transitables de hasta `304 px` (ej. `0E-04`), con pulso suave cálido (`~32 %..46 %` en `22 px` sobre el suelo).
+  4. **APK etiquetada con Fase 6I (`build.gradle.kts`, `android-apk.yml`, `NativeEngine.kt`, `MainActivity.kt`):**
+     - Artefacto `sol-luz-leyenda-fase6i-debug.apk` (`versionCode = 35`, `versionName = "0.7.8-fase6i"`).
 - **Fase 7 (*Light Crusader*, en pausa hasta cerrar estos detalles de Thor):**
   - Análisis inicial completado sobre `rom_local/Light Crusader (Europe) (En,Fr,De,Es).md` (2 MB): 8 plantas en tabla `0x007152`, sala actual `$FFF016` (`planta<<8 | sala`), transición `$FFEFE6` + `$FFEFE8`, tilemap completo en WRAM (`$FFFF0E00`/`$FFFF0F00` macrobloques 16×16 + `$FFFF1000` + `$FFFF5000`), cámara `$FFC8BC/$FFC8BE`, HUD en capa Window (`R18=4`), menú debug oficial `FLOOR`/`ROOM` en `0x027700..0x027A80`. Sin cambios de código todavía.
 
