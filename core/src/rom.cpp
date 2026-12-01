@@ -812,18 +812,18 @@ void RomImage::applyLightCrusaderRuntimePatches() {
         return;
     }
 
-    // Omitir el bucle redundante de verificacion de checksum en arranque (0x00038C..0x0003AE):
+    // Omitir el bucle redundante de verificacion de checksum en arranque (0x00038E..0x0003AE):
     // RomImage ya valido el checksum oficial al cargar la ROM. Evita esperas en arranque
-    // y cualquier pantalla roja si se cambia de relacion de aspecto al iniciar.
-    if (read16(0x00038CU) == 0x207CU &&
-        read16(0x00038EU) == 0x0000U &&
-        read16(0x000390U) == 0x0200U &&
-        read16(0x0003A8U) == 0xB251U &&
-        read16(0x0003AAU) == 0x6600U) {
-        patchWord16(0x00038CU, 0x6000U); // bra.w +$22 -> 0x0003B0
-        patchWord16(0x00038EU, 0x0022U);
-        patchWord16(0x0003AAU, 0x4E71U); // nop
+    // y cualquier pantalla roja si se cambia de relacion de aspecto o se aplican parches en memoria.
+    if (read16(0x00038EU) == 0x207CU &&
+        read16(0x000390U) == 0x0000U &&
+        read16(0x000392U) == 0x0200U &&
+        read16(0x0003AAU) == 0xB251U &&
+        read16(0x0003ACU) == 0x6600U) {
+        patchWord16(0x00038EU, 0x6000U); // bra.w +$20 -> 0x0003B0
+        patchWord16(0x000390U, 0x0020U);
         patchWord16(0x0003ACU, 0x4E71U); // nop
+        patchWord16(0x0003AEU, 0x4E71U); // nop
     }
 
     // Verificar espacio libre en cola de ROM (0x1FFD00..0x1FFD80) para helpers seguros de Fase 7B.
@@ -1035,6 +1035,16 @@ void RomImage::applyLightCrusaderRuntimePatches() {
         redirectMenuString(0x026AA2U, 0xFFF6U, "GUARDAR");
         redirectMenuString(0x026B78U, 0xFFF6U, "EQUIPO");
         redirectMenuString(0x027176U, 0xFFF8U, "MAPA");
+    }
+
+    // Recalcular el checksum de cabecera (0x00018E) en memoria tras aplicar los parches de texto.
+    if (data_.size() >= 0x202U) {
+        uint16_t sum = 0U;
+        for (size_t i = 0x200U; i + 1U < data_.size(); i += 2U) {
+            sum = static_cast<uint16_t>(sum + readBe16(data_, i));
+        }
+        data_[0x18EU] = static_cast<uint8_t>((sum >> 8) & 0xFFU);
+        data_[0x18FU] = static_cast<uint8_t>(sum & 0xFFU);
     }
 }
 
