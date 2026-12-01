@@ -1,6 +1,6 @@
 # Estado del Proyecto — Sol, Luz y Leyenda (Trilogía RPG Mega Drive para Android)
 
-> Última actualización: **Fase 6L (*The Story of Thor*) — acceso directo inmediato al Jefe Golem II (`Rock Monster II`, sala `0A-00` con los 11 flags de área `$FF0E1C` `0x23..0x2D` activados y `0x35 = 0`), haz de luz de `0E-01` acotado exactamente a la alfombra roja central (`x=208..304`), y corrección definitiva de `12-00` (`UCHI.ISLAND`) sin defecto rojo/amarillo en `16:9`/`8:7`/`1:1` y a alto completo en `8:7` y `1:1` (*Soleil* 100 % intacto)** (APK `sol-luz-leyenda-fase6l-debug.apk`). Siguiente paso: verificar **Fase 6L** en Android y arrancar **Fase 7 (*Light Crusader*)**.
+> Última actualización: **Fase 6 (*The Story of Thor*) COMPLETADA Y VERIFICADA AL 100 % en Android (Fase 6L, commit `830c468`, APK `sol-luz-leyenda-fase6l-debug.apk`)** — Rock Monster II (`0A-00`) con SAT ampliado a 127 sprites (puertas y antorchas siempre visibles), haz de luz exacto en `0E-01` y todas las salidas inferiores, y `12-00` (`UCHI.ISLAND`) perfecto en `16:9`, `8:7` y `1:1`. Siguiente paso en nueva conversación: **pulido fino final de *Soleil*** (detalles menores detectados por el usuario tras una partida completa, con capturas) sin tocar *The Story of Thor*, y a continuación arrancar **Fase 7 (*Light Crusader*)**.
 
 ## 1. ROMs locales analizadas (NUNCA suben a GitHub — bloqueadas en `.gitignore`)
 - **`rom_local/Soleil (Spain).md`**: `2 MB` (`GM MK-01182-00`, oct 1994), binario directo, Región `'E'` (PAL → motor a 60 Hz), 3 botones (`'J'`), SRAM `8 KB` (`0x200001–0x203FFF`), checksum `0x9878`.
@@ -222,37 +222,30 @@
   - Haces de luz en salidas inferiores operativos en todo el juego; revisión detallada en Android identificó falsos positivos por invasión de sala siguiente (`07-05`, `0C-15`), confusión `$41`/`$40` (`0C-03`), salas donde no conviene luz (`0C-14`, `0C-01`, `0B-0B..0D`), faltantes `0E-00`/`0E-01`, acceso al pasillo superior de `0A-0C` y defectos de borde en `12-00`.
 - **Fase 6K (commit `9bb1f39`, probada en Android):**
   - Verificados los haces de luz en salidas inferiores salvo la parte izquierda de `0E-01`, detectado el recorte vertical en `8:7`/`1:1` y la persistencia del marcador rojo/amarillo en `12-00`, y localizada la condición exacta de Rock Monster II en `0A-00`.
-- **Fase 6L (en curso — cierre de los 3 puntos pendientes de *The Story of Thor*, *Soleil* 100 % intacto):**
-  1. **Acceso directo inmediato al Jefe Golem II (`Rock Monster II`) en `0A-00` (`memory_bus.cpp`, `MainActivity.kt`):**
+- **Fase 6L (commit `830c468`, probada y verificada al 100 % en Android — *The Story of Thor* CERRADO, *Soleil* 100 % intacto):**
+  1. **Acceso directo inmediato al Jefe Golem II (`Rock Monster II`) en `0A-00` (`memory_bus.cpp`, `MainActivity.kt`) — VERIFICADO OK:**
      - Localizado en el script de objetos de `0A-00` (`0x04C6C8..0x04C914`): Rock Monster II (`0x008C` con 3 puertas y 2 antorchas) solo aparece si los 11 flags de área `0x23..0x2D` en `$FF0E1C` están a `1` y el flag `0x35` (derrotado) está a `0`; en caso contrario salta a `0x04C816` y genera las 3 gárgolas.
-     - Añadido el acceso directo Debug **`Jefe Golem II — Rock Monster II (0A-00)`** (`0x10A00`), que activa `$FF0E20 |= 0xF8`, `$FF0E21 |= 0x3F`, limpia `$FF0E22 & ~0x20`, preserva `$FF0E1C` fijando `$FF0E40 = 0x0A, $FF0E41 = 0xFF` y teletransporta directamente al combate en `(256, 208)`.
-  2. **Haz de luz exacto en `0E-01` (`vdp.cpp`):**
-     - Acotado exclusivamente al tramo de la alfombra roja central (`x = 208..304`, centrado en `256`), eliminando por completo la iluminación sobrante del suelo izquierdo.
-  3. **Corrección definitiva de `12-00` (`UCHI.ISLAND`) en `16:9`, `8:7` y `1:1` (`vdp.cpp`):**
+     - Añadido el acceso directo Debug **`Jefe Golem II — Rock Monster II (0A-00)`** (`0x10A00`), que activa `$FF0E20 |= 0xF8`, `$FF0E21 |= 0x3F`, limpia `$FF0E22 & ~0x20`, preserva `$FF0E1C` fijando `$FF0E40 = 0x0A, $FF0E41 = 0xFF` y teletransporta directamente al combate en `(256, 208)`. Verificado en Android: límite de 127 sprites funcionando perfecto y cero sprites desaparecidos (OK).
+  2. **Haz de luz exacto en `0E-01` (`vdp.cpp`) — VERIFICADO OK:**
+     - Acotado exclusivamente al tramo de la alfombra roja central (`x = 208..304`, centrado en `256`), eliminando por completo la iluminación sobrante del suelo izquierdo (OK).
+  3. **Corrección definitiva de `12-00` (`UCHI.ISLAND`) en `16:9`, `8:7` y `1:1` (`vdp.cpp`) — VERIFICADO OK:**
      - Restaurado el alto vertical completo en `8:7` y `1:1` (retirando el recorte `baseCamY..baseCamY+224` y los bordes negros `solidTop`/`solidBottom` de Fase 6K).
-     - En `renderScanline()` (Plane A y Plane B), `evalThorCol()` y el muestreo WRAM se aplican también cuando `thorPriOriginX + mdX >= viewMaxX` (`thorOobX`), de modo que con `viewMaxX = 316` el borde derecho refleja agua limpia y funde a negro sin leer jamás los marcadores rojo/amarillo de `wx = 320..327`.
+     - En `renderScanline()` (Plane A y Plane B), `evalThorCol()` y el muestreo WRAM se aplican también cuando `thorPriOriginX + mdX >= viewMaxX` (`thorOobX`), de modo que con `viewMaxX = 316` el borde derecho refleja agua limpia y funde a negro sin leer jamás los marcadores rojo/amarillo de `wx = 320..327` (OK).
   4. **APK etiquetada con Fase 6L (`build.gradle.kts`, `android-apk.yml`, `NativeEngine.kt`, `MainActivity.kt`):**
      - Artefacto `sol-luz-leyenda-fase6l-debug.apk` (`versionCode = 38`, `versionName = "0.7.11-fase6l"`).
-- **Fase 7 (*Light Crusader*, en pausa hasta cerrar estos detalles de Thor):**
+- **Fase 7 (*Light Crusader*, en pausa hasta cerrar el pulido final de *Soleil*):**
   - Análisis inicial completado sobre `rom_local/Light Crusader (Europe) (En,Fr,De,Es).md` (2 MB): 8 plantas en tabla `0x007152`, sala actual `$FFF016` (`planta<<8 | sala`), transición `$FFEFE6` + `$FFEFE8`, tilemap completo en WRAM (`$FFFF0E00`/`$FFFF0F00` macrobloques 16×16 + `$FFFF1000` + `$FFFF5000`), cámara `$FFC8BC/$FFC8BE`, HUD en capa Window (`R18=4`), menú debug oficial `FLOOR`/`ROOM` en `0x027700..0x027A80`. Sin cambios de código todavía.
 
 ## 3. Resumen del estado actual y hoja de ruta
 - **Launcher y juegos:** Pantalla **«Sol, Luz y Leyenda»** con *Soleil*, *The Story of Thor* y *Light Crusader* funcionando a 60 Hz, ROM y guardado SRAM independientes por juego (`soleil_save.srm`, `thor_save.srm`, `lightcrusader_save.srm`).
-- **Soleil (COMPLETADO AL 100 %):** `4:3`, `16:9`, `8:7` y `1:1` reales sin deformación ni cortes, dosel lateral de árboles en `16:9` ajustado al límite de `4:3`, sin ralentizaciones (Turbo 68K), sin popping de sprites y con Modo Depuración (Modo Dios + Desbloquear todo + salto a cualquiera de las 140 salas `0x00..0x8B` y `L2`/`R2`). **Regla:** no tocar ni regresar nada de *Soleil* en las fases siguientes.
-- **The Story of Thor (EN PROGRESO — Fase 6L, pendiente de verificación en Android):**
-  - Verificado OK hasta Fase 6F + glitch de créditos resuelto + `0C-06` verificado OK en Fase 6J.
-  - Modo Debug completo: zona en vivo (`Thor 6L · Zona XX-YY`), Modo Dios (HP+SP infinitos), Desbloquear todo (4 Espíritus + 7 armas ∞ + objetos + gemas/llaves al máximo), salto rápido `L2`/`R2`, selector de las 186 zonas oficiales y acceso directo inmediato al combate contra **`Jefe Golem II — Rock Monster II (0A-00)`**.
-  - Pendiente de verificar en Android con la APK `sol-luz-leyenda-fase6l-debug.apk`:
-    1. Acceso directo al Jefe Golem II (`Rock Monster II`) en `0A-00` y comprobación de SAT 127 sprites (las 3 puertas y 2 antorchas siempre visibles).
-    2. Haz de luz en `0E-01` centrado únicamente en la alfombra roja (`x=208..304`).
-    3. Sala `12-00` (`UCHI.ISLAND`) sin defecto rojo/amarillo en `16:9`/`8:7`/`1:1` y ocupando todo el alto en `8:7` y `1:1`.
-  - **Regla:** *Soleil* 100 % intacto en todo momento. Una vez cerrados estos puntos de *The Story of Thor*, retomar **Fase 7 (*Light Crusader*)** (análisis inicial de la ROM ya recogido arriba).
+- **Soleil (VERIFICADO — pulido mínimo pendiente tras partida completa):** `4:3`, `16:9`, `8:7` y `1:1` reales sin deformación ni cortes, dosel lateral de árboles en `16:9` ajustado al límite de `4:3`, sin ralentizaciones (Turbo 68K), sin popping de sprites y con Modo Depuración (Modo Dios + Desbloquear todo + salto a cualquiera de las 140 salas `0x00..0x8B` y `L2`/`R2`). **Siguiente paso inmediato:** corregir unos detalles menores detectados por el usuario en una partida completa (el usuario adjuntará capturas en la nueva conversación).
+- **The Story of Thor (COMPLETADO Y VERIFICADO AL 100 % — Fase 6L, commit `830c468`):**
+  - `4:3`, `16:9`, `8:7` y `1:1` reales sin deformación ni popping, HUD sincronizado, transiciones sin parpadeo, créditos finales limpios (Turbo 68K auto-desactivado fuera de mapa), límite de sprites ampliado de 80 a 127 (Rock Monster II en `0A-00` con puertas y antorchas intactas), haces de luz sutiles en salidas inferiores (incl. `0E-01` ajustado a la alfombra roja), `0C-06` y `12-00` perfectos, y Modo Debug completo (`Thor 6L · Zona XX-YY`).
+  - **Regla:** no tocar ni regresar nada de *The Story of Thor* durante el pulido de *Soleil* ni en fases siguientes.
 - **Controles y rendimiento:** Hilo dedicado acoplado a VSync de 60 Hz, audio FM + PSG a 44.100 Hz estéreo, soporte físico y táctil de 3 y 6 botones (verificado en Retroid Pocket Classic `8:7`, Anbernic RG Rotate `1:1` y Retroid Pocket DUO `16:9`), remapeador `A/B/C` + `X/Y/Z/Mode`.
 - **Próximos pasos acordados:**
-  1. **Fase 6 — *The Story of Thor* (`rom_local/Story of Thor.bin`, 3 MB, 6 botones `'J6'`, SRAM `$A130F1`):**
-     - Análisis interno de mapas/scroll/capas/WRAM/VRAM, HUD, menús/título/diálogos y recorte de sprites.
-     - Herramientas temporales de depuración (Modo Dios, número de zona en vivo en `MemoryBus::getCurrentRoomId()`, salto de zonas `L2`/`R2` y selector en `Debug`).
-     - Renderizado extendido real y limpio en `16:9`, `8:7` y `1:1` sin deformación ni popping.
+  1. **Pulido final de *Soleil* (Fase 5H / revisión post-partida completa):**
+     - Corregir los detalles menores documentados por el usuario en capturas manteniendo *The Story of Thor* 100 % intacto.
   2. **Fase 7 — *Light Crusader* (`rom_local/Light Crusader (Europe) (En,Fr,De,Es).md`, 2 MB):**
      - Perfil extendido (`16:9`, `8:7`, `1:1`) para su motor isométrico, HUD, menús y Modo Debug.
   3. **Fase 8 — Edición Definitiva («La Trinidad Dorada»):**
