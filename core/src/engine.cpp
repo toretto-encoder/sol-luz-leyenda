@@ -249,7 +249,11 @@ std::string Engine::getStatusSummary() const {
                                 (rom_.isLoaded() && !vdp_.isH40() ? " H32" : "") + ")";
     if (rom_.isLoaded()) {
         const std::string padTag = rom_.header().hasSixButton ? " | 6-btn" : "";
-        return rom_.summaryLine() + " | 60Hz" + padTag + " | " + resPart;
+        std::string line = rom_.summaryLine() + " | 60Hz" + padTag + " | " + resPart;
+        if (rom_.header().gameId == GameId::LightCrusader) {
+            line += " | " + vdp_.lightCrusaderDiagLine();
+        }
+        return line;
     }
     return "Sin ROM cargada | Aspecto: " + resPart + " | Pulsa 'Elegir ROM'";
 }
