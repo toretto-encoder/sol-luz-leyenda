@@ -1,6 +1,6 @@
 # Estado del Proyecto — Sol, Luz y Leyenda (Trilogía RPG Mega Drive para Android)
 
-> Última actualización: ***Soleil* (Fase 5N, commit `ac0a208`) y *The Story of Thor* (Fase 6L, commit `830c468`) COMPLETADOS, VERIFICADOS AL 100 % EN ANDROID Y CERRADOS DEFINITIVAMENTE (NO TOCAR)**. **Fase 7A (*Light Crusader*, commit `aca0ba2`, APK `sol-luz-leyenda-fase7a-debug.apk`) probada con éxito en Android**: primera base jugable en `16:9`, `8:7` y `1:1` + Modo Debug completo (360 salas, `L2`/`R2`, Modo Dios, Desbloquear todo y accesos directos). Siguiente paso en nueva conversación: **Fase 7B (*Light Crusader*)** para pulir los detalles visuales/HUD/salas detectados por el usuario en sus pruebas, manteniendo *Soleil* y *The Story of Thor* 100 % intactos y aplicando siempre la regla permanente de `INSTRUCCIONES.md`.
+> Última actualización: ***Soleil* (Fase 5N, commit `ac0a208`) y *The Story of Thor* (Fase 6L, commit `830c468`) COMPLETADOS, VERIFICADOS AL 100 % EN ANDROID Y CERRADOS DEFINITIVAMENTE (NO TOCAR)**. **Fase 7B (*Light Crusader*, APK `sol-luz-leyenda-fase7b-debug.apk`) lista para probar en Android**: HUD centrado limpio en `16:9`, fin de sprites envueltos fuera de escena en `16:9` y `1:1`/`8:7`, fin del recorte superior de columnas/NPCs en `1:1`/`8:7`, transiciones de sala sin parpadeo a `4:3` y barrido horizontal isométrico suavizado en 32 bits, con accesos directos Debug listos al principio de la lista.
 
 ## 1. ROMs locales analizadas (NUNCA suben a GitHub — bloqueadas en `.gitignore`)
 - **`rom_local/Soleil (Spain).md`**: `2 MB` (`GM MK-01182-00`, oct 1994), binario directo, Región `'E'` (PAL → motor a 60 Hz), 3 botones (`'J'`), SRAM `8 KB` (`0x200001–0x203FFF`), checksum `0x9878`.
@@ -297,6 +297,21 @@
      - Omisión segura del bucle de checksum en arranque (`0x00038C..0x0003AE`).
   4. **APK etiquetada con Fase 7A (`build.gradle.kts`, `android-apk.yml`, `NativeEngine.kt`, `MainActivity.kt`):**
      - Artefacto `sol-luz-leyenda-fase7a-debug.apk` (`versionCode = 46`, `versionName = "0.8.0-fase7a"`).
+- **Fase 7B (en curso — pulido visual integral de *Light Crusader*, *Soleil* y *The Story of Thor* 100 % intactos):**
+  1. **HUD `16:9` limpio y centrado (`vdp.cpp`):**
+     - Eliminado el estiramiento horizontal de bordes (`std::clamp(mdX, 0, 319)`) que generaba franjas doradas estiradas a la izquierda y un hueco azul vacío a la derecha; el HUD `320×32` ahora flota centrado y nítido mientras el escenario isométrico y sprites se muestran de forma natural en las esquinas superiores izquierda y derecha.
+  2. **Fin de sprites duplicados/fuera de escena en `16:9` (`rom.cpp`):**
+     - Helper seguro en cola de ROM (`0x1FFD00`) conectado a los 4 puntos `andi.w #$01FF,d0` (`0x001844`, `0x0018D4`, `0x00193A`, `0x001A2A`): cualquier sprite fuera de `[1..511]` se aparca en `rawX = 1` (`sprX = -127`, oculto) en lugar de envolver 512 px hacia el margen contrario de `16:9` (fin de jardineras/vacas fantasma).
+  3. **Fin de sprites cortados arriba y restos abajo en `1:1` y `8:7` (`vdp.cpp`):**
+     - Ignorada la máscara fija de hardware Sprite 0+1 (`rawX = 0`, `Y = 0`, `32 px`) cuando el HUD se reubica arriba en modos extendidos, recortando sprites únicamente sobre el rectángulo real del HUD (`lcTopHudLine && mdX in [0..319]`): columnas, guardias y NPCs completos en `1:1` y `8:7`.
+     - Añadido bloqueo de envoltorio VRAM fuera de `[0..319]×[0..223]` cuando `planeAActive` o `planeBActive` no están activos, eliminando restos de texto/tiles abajo en `1:1`.
+  4. **Transiciones de sala sin parpadeo a `4:3` (`vdp.h`, `vdp.cpp`):**
+     - Instantánea consistente de WRAM (`lcSavedWram_`) tomada en línea 0, verificación ampliada a 20 puntos (`5×4`) y re-verificación automática contra `lcSavedWram_` cuando el 68000 empieza a sobrescribir `$FFFF0E00+` durante el fundido de cambio de sala; display apagado (`R1 bit 6 = 0`) en partida pintado en negro puro.
+  5. **Barrido horizontal isométrico suavizado (`rom.cpp`):**
+     - Helpers de proyección isométrica en punto fijo de 32 bits (`0x1FFD20` para sprites en `0x0017B2` y `0x1FFD50` para cámara en `0x005A14`) que restan `isoX - isoY` y promedian `(isoX + isoY)/2` en 16.16 antes de truncar a píxeles, eliminando el batido alterno `2-4-2-4 px` (vibración a 30 Hz) al caminar en horizontal sin alterar velocidad ni físicas.
+  6. **Accesos directos Debug y APK Fase 7B (`MainActivity.kt`, `NativeEngine.kt`, `build.gradle.kts`, `android-apk.yml`):**
+     - Añadidos al principio de **Debug → Saltar a zona destacada de Light Crusader** los accesos directos `[7B]` (`P0-09`, `P0-0A`, `P0-01`, `P0-00`).
+     - Título `Light 7B` y artefacto `sol-luz-leyenda-fase7b-debug.apk` (`versionCode = 47`, `versionName = "0.8.1-fase7b"`).
 
 ## 3. Resumen del estado actual y hoja de ruta
 - **Launcher y juegos:** Pantalla **«Sol, Luz y Leyenda»** con *Soleil*, *The Story of Thor* y *Light Crusader* funcionando a 60 Hz, ROM y guardado SRAM independientes por juego (`soleil_save.srm`, `thor_save.srm`, `lightcrusader_save.srm`).

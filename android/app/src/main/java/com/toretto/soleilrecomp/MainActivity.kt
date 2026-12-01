@@ -2142,8 +2142,10 @@ class MainActivity : Activity() {
         )
 
         private val LIGHT_CRUSADER_CURATED_ROOMS = listOf(
-            SoleilWarpTarget(0x0000, "★ Ciudad Green Row — Plaza inicial (test 16:9 / 8:7 / 1:1)"),
-            SoleilWarpTarget(0x0001, "★ Ciudad — Castillo / Trono (test HUD e interiores)"),
+            SoleilWarpTarget(0x0009, "★ [7B] Ciudad P0-09 — HUD 16:9, sin sprites fuera, columnas 1:1 y barrido"),
+            SoleilWarpTarget(0x000A, "★ [7B] Ciudad P0-0A — Columnas/NPCs 8:7 y 1:1 + cambio de sala"),
+            SoleilWarpTarget(0x0001, "★ [7B] Castillo P0-01 — Sin restos abajo en 1:1 + cambio de sala"),
+            SoleilWarpTarget(0x0000, "★ [7B] Castillo Trono P0-00 — HUD 16:9 y diálogos"),
             SoleilWarpTarget(0x0100, "★ Planta B1 — Inicio de mazmorra isométrica"),
             SoleilWarpTarget(0x012D, "★ Planta B1 — Sala especial Plane A (0x012D)"),
             SoleilWarpTarget(0x012E, "★ Planta B1 — Sala especial Plane A (0x012E)"),

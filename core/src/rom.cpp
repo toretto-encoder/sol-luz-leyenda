@@ -794,6 +794,122 @@ void RomImage::applyLightCrusaderRuntimePatches() {
         patchWord16(0x0003AAU, 0x4E71U); // nop
         patchWord16(0x0003ACU, 0x4E71U); // nop
     }
+
+    // Verificar espacio libre en cola de ROM (0x1FFD00..0x1FFD80) para helpers seguros de Fase 7B.
+    bool tailFree = (data_.size() >= 0x200000U);
+    if (tailFree) {
+        for (uint32_t a = 0x1FFD00U; a < 0x1FFD80U; a += 2U) {
+            const uint16_t w = read16(a);
+            if (w != 0xFFFFU && w != 0x0000U) {
+                tailFree = false;
+                break;
+            }
+        }
+    }
+    if (!tailFree) {
+        return;
+    }
+
+    auto writeHelper = [&](uint32_t addr, const uint16_t* words, size_t count) {
+        for (size_t i = 0; i < count; ++i) {
+            patchWord16(addr + static_cast<uint32_t>(i * 2U), words[i]);
+        }
+    };
+
+    // 1) Evitar envoltorio de 9 bits (512 px) en coordenada X de sprites en 16:9:
+    //    En la ROM original, 0x001844 / 0x0018D4 / 0x00193A / 0x001A2A hacen "andi.w #$01FF,d0",
+    //    de modo que sprites situados a la derecha (d0 >= 512) o izquierda (d0 < 0) envuelven
+    //    hacia el margen opuesto de 16:9 (jardineras, vacas, etc. fuera de escena).
+    //    El helper en 0x1FFD00 fija cualquier d0 <= 0 o d0 >= 512 a 1 (sprX = -127, siempre oculto).
+    static constexpr uint16_t kLcSpriteClampX[] = {
+        0x5340U,          // subq.w #1,d0
+        0x0C40U, 0x01FEU, // cmpi.w #$01FE,d0
+        0x6302U,          // bls.s  +2
+        0x4240U,          // clr.w  d0
+        0x5240U,          // addq.w #1,d0
+        0x38C0U,          // move.w d0,(a4)+
+        0x4E75U           // rts
+    };
+    writeHelper(0x1FFD00U, kLcSpriteClampX, sizeof(kLcSpriteClampX) / sizeof(kLcSpriteClampX[0]));
+
+    static constexpr uint32_t kLcSpriteXMaskSites[] = {
+        0x001844U, 0x0018D4U, 0x00193AU, 0x001A2AU
+    };
+    for (uint32_t site : kLcSpriteXMaskSites) {
+        if (read16(site) == 0x0240U &&
+            read16(site + 2U) == 0x01FFU &&
+            read16(site + 4U) == 0x6602U &&
+            read16(site + 6U) == 0x5240U &&
+            read16(site + 8U) == 0x38C0U) {
+            patchWord16(site + 0U, 0x4EB9U); // jsr $001FFD00.l
+            patchWord16(site + 2U, 0x001FU);
+            patchWord16(site + 4U, 0xFD00U);
+            patchWord16(site + 6U, 0x4E71U); // nop
+            patchWord16(site + 8U, 0x4E71U); // nop
+        }
+    }
+
+    // 2) Suavizado del desplazamiento horizontal isometrico (eliminacion de vibracion 2-4-2-4 px):
+    //    Todas las entidades almacenan (isoX, isoY, isoZ) en punto fijo 16.16 (+$0A.l, +$0E.l, +$12.l).
+    //    La ROM original truncaba a enteros ANTES de restar (int(isoX) - int(isoY)), generando saltos
+    //    de 2 y 4 px alternos al caminar en horizontal (vx=+1.41, vy=-1.41).
+    //    Restar y promediar en 32 bits antes de truncar (tanto en camara 0x005A14 como en sprites
+    //    0x0017B2) mantiene la velocidad, colisiones y alineacion 100% intactas pero con barrido suave.
+    if (read16(0x0017B2U) == 0x3A2DU && read16(0x0017B4U) == 0x000AU &&
+        read16(0x0017B6U) == 0x3C2DU && read16(0x0017B8U) == 0x000EU &&
+        read16(0x0017BAU) == 0x3005U && read16(0x0017BCU) == 0xE240U &&
+        read16(0x0017BEU) == 0x9A46U && read16(0x0017C0U) == 0xE246U &&
+        read16(0x0017C2U) == 0xDC40U &&
+        read16(0x005A14U) == 0x3229U && read16(0x005A16U) == 0x000AU &&
+        read16(0x005A18U) == 0x3429U && read16(0x005A1AU) == 0x000EU &&
+        read16(0x005A1CU) == 0x3629U && read16(0x005A1EU) == 0x0012U &&
+        read16(0x005A20U) == 0x6100U && read16(0x005A22U) == 0xBCEEU) {
+        static constexpr uint16_t kLcEntProj32[] = {
+            0x2A2DU, 0x000AU, // move.l $0A(a5),d5
+            0x2C2DU, 0x000EU, // move.l $0E(a5),d6
+            0x2005U,          // move.l d5,d0
+            0x9A86U,          // sub.l  d6,d5
+            0x4845U,          // swap   d5
+            0xD086U,          // add.l  d6,d0
+            0xE280U,          // asr.l  #1,d0
+            0x4840U,          // swap   d0
+            0x3C00U,          // move.w d0,d6
+            0x4E75U           // rts
+        };
+        writeHelper(0x1FFD20U, kLcEntProj32, sizeof(kLcEntProj32) / sizeof(kLcEntProj32[0]));
+
+        patchWord16(0x0017B2U, 0x4EB9U); // jsr $001FFD20.l
+        patchWord16(0x0017B4U, 0x001FU);
+        patchWord16(0x0017B6U, 0xFD20U);
+        for (uint32_t a = 0x0017B8U; a < 0x0017C4U; a += 2U) {
+            patchWord16(a, 0x4E71U); // nop
+        }
+
+        static constexpr uint16_t kLcCamProj32[] = {
+            0x2229U, 0x000AU, // move.l $0A(a1),d1
+            0x2429U, 0x000EU, // move.l $0E(a1),d2
+            0x3629U, 0x0012U, // move.w $12(a1),d3
+            0x2001U,          // move.l d1,d0
+            0x9282U,          // sub.l  d2,d1
+            0x4841U,          // swap   d1
+            0xD082U,          // add.l  d2,d0
+            0xE280U,          // asr.l  #1,d0
+            0x4840U,          // swap   d0
+            0x3400U,          // move.w d0,d2
+            0x9443U,          // sub.w  d3,d2
+            0x0441U, 0x0120U, // subi.w #$0120,d1
+            0x0442U, 0x0100U, // subi.w #$0100,d2
+            0x4E75U           // rts
+        };
+        writeHelper(0x1FFD50U, kLcCamProj32, sizeof(kLcCamProj32) / sizeof(kLcCamProj32[0]));
+
+        patchWord16(0x005A14U, 0x4EB9U); // jsr $001FFD50.l
+        patchWord16(0x005A16U, 0x001FU);
+        patchWord16(0x005A18U, 0xFD50U);
+        for (uint32_t a = 0x005A1AU; a < 0x005A24U; a += 2U) {
+            patchWord16(a, 0x4E71U); // nop
+        }
+    }
 }
 
 const std::vector<RomImage::LightCrusaderRoomEntry>& RomImage::lightCrusaderRooms() const {

@@ -207,13 +207,17 @@ private:
                               const ThorPlaneState& prevPlane,
                               ThorPlaneState& outPlane) const;
     void prepareThorFrameContext(const ThorMapContext& prevThorCtx);
-    uint16_t sampleLightCrusaderTile(uint16_t gridAddr, int worldX, int worldY) const;
+    uint16_t sampleLightCrusaderTile(uint16_t gridAddr,
+                                     int worldX,
+                                     int worldY,
+                                     const uint8_t* wramSrc) const;
     int verifyLightCrusaderPlane(uint16_t gridAddr,
                                  int candCamX,
                                  int candCamY,
                                  uint16_t planeBase,
                                  int actualHScroll,
-                                 int actualVScroll) const;
+                                 int actualVScroll,
+                                 const uint8_t* wramSrc) const;
     bool tryActivateLightCrusaderPlane(uint16_t gridAddr,
                                        uint16_t planeBase,
                                        int actualHScroll,
@@ -225,6 +229,7 @@ private:
                                        int prevCamY,
                                        int prevHScroll,
                                        int prevVScroll,
+                                       const uint8_t* wramSrc,
                                        int& outCamX,
                                        int& outCamY,
                                        int& outHScroll,
@@ -292,6 +297,8 @@ private:
     SoleilMapContext mapCtx_{};
     ThorMapContext thorCtx_{};
     LightCrusaderMapContext lcCtx_{};
+    bool lcHasSavedWram_{false};
+    std::array<uint8_t, 65536> lcSavedWram_{};
     uint32_t thorAnimTick_{0};
     std::array<uint8_t, 65536> thorSavedWram_{};
     MenuWallMode menuWallMode_{MenuWallMode::None};
