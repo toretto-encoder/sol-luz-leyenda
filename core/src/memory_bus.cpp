@@ -78,6 +78,7 @@ void MemoryBus::reset(bool clearSram) {
     pad1ThCounter_ = 0;
     pad1IdleLines_ = 0;
     thorWarpPending_ = false;
+    thorExtSat_.fill(0);
 }
 
 void MemoryBus::setPad1State(uint16_t buttonsMask) {
@@ -480,6 +481,11 @@ uint8_t MemoryBus::read8(uint32_t address) const {
                                    : static_cast<uint8_t>(word & 0xFFU);
     }
 
+    // 0xA13100 - 0xA134FF: Buffer SAT extendido (128 sprites = 1024 bytes) para The Story of Thor
+    if (romGameId_ == GameId::StoryOfThor && addr >= 0xA13100U && addr <= 0xA134FFU) {
+        return thorExtSat_[addr - 0xA13100U];
+    }
+
     // 0xC00000 - 0xC0001F: Puertos VDP
     if (addr >= 0xC00000U && addr <= 0xC0001FU && vdp_ != nullptr) {
         const uint16_t word = read16(addr & ~1U);
@@ -659,6 +665,12 @@ void MemoryBus::write8(uint32_t address, uint8_t value) {
     // Acuse de salto de zona en The Story of Thor (0xA130E0..0xA130E1)
     if (romGameId_ == GameId::StoryOfThor && (addr == 0xA130E0U || addr == 0xA130E1U)) {
         thorWarpPending_ = false;
+        return;
+    }
+
+    // 0xA13100 - 0xA134FF: Buffer SAT extendido (128 sprites = 1024 bytes) para The Story of Thor
+    if (romGameId_ == GameId::StoryOfThor && addr >= 0xA13100U && addr <= 0xA134FFU) {
+        thorExtSat_[addr - 0xA13100U] = value;
         return;
     }
 

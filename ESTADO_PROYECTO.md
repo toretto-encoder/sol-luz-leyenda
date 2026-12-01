@@ -1,6 +1,6 @@
 # Estado del Proyecto — Sol, Luz y Leyenda (Trilogía RPG Mega Drive para Android)
 
-> Última actualización: **Fase 6G (*The Story of Thor*) — Fin del parpadeo lateral en `0C-06` en `16:9` mediante histéresis por zona (`thorCtx_.roomId`), análisis del límite original de 80 sprites en el Golem de piedra y diagnóstico abierto del glitch en créditos finales (*Soleil* 100 % intacto)** (APK `sol-luz-leyenda-fase6g-debug.apk`). Siguiente paso: probar **Fase 6G** en `0C-06`, comprobar si el glitch de créditos ocurre en `4:3` / sin Turbo 68K, y decidir sobre la ampliación de sprites (>80) y la ayuda visual para salidas inferiores antes de retomar **Fase 7 (*Light Crusader*)**.
+> Última actualización: **Fase 6H (*The Story of Thor*) — Degradado constante sin saltos en `0C-06`, desactivación automática de Turbo 68K en cinemáticas/créditos (fin definitivo del glitch de créditos), ampliación de SAT a 127 sprites (puertas/antorchas del Golem de piedra nunca desaparecen) + acceso directo en Debug, y haz de luz cálida sutil en el suelo de salidas inferiores (Opción A) (*Soleil* 100 % intacto)** (APK `sol-luz-leyenda-fase6h-debug.apk`). Siguiente paso: verificar **Fase 6H** en Android para cerrar *The Story of Thor* al 100 % y arrancar **Fase 7 (*Light Crusader*)**.
 
 ## 1. ROMs locales analizadas (NUNCA suben a GitHub — bloqueadas en `.gitignore`)
 - **`rom_local/Soleil (Spain).md`**: `2 MB` (`GM MK-01182-00`, oct 1994), binario directo, Región `'E'` (PAL → motor a 60 Hz), 3 botones (`'J'`), SRAM `8 KB` (`0x200001–0x203FFF`), checksum `0x9878`.
@@ -203,6 +203,18 @@
      - La escena no usa el perfil extendido `16:9` (franjas negras laterales); pendiente comprobar si se reproduce en `4:3` o con `Turbo 68K` desactivado.
   4. **APK etiquetada con Fase 6G (`build.gradle.kts`, `android-apk.yml`, `NativeEngine.kt`, `MainActivity.kt`):**
      - Artefacto `sol-luz-leyenda-fase6g-debug.apk` (`versionCode = 33`, `versionName = "0.7.6-fase6g"`).
+- **Fase 6H (en curso — cierre definitivo de *The Story of Thor*, *Soleil* 100 % intacto):**
+  1. **Degradado constante sin saltos en `0C-06` (`vdp.cpp`):**
+     - El borde sólido uniforme (`solidLeft`/`solidRight`) se restringe a salas cerradas de una pantalla (`maxCamY == 0`, como cabañas `0F-00`, `0F-01`, `06-xx`), de modo que pasillos verticales con muros distintos arriba como `0C-06` mantienen el degradado suave continuo de principio a fin sin cambios bruscos.
+  2. **Fin definitivo del glitch en créditos finales (`vdp.h/cpp`, `engine.cpp`):**
+     - `Turbo 68K` se desactiva automáticamente durante las secuencias cinemáticas y créditos de *The Story of Thor* (`!vdp_.isThorMapActive()`), conservando toda la velocidad Turbo 68K durante el juego real y dejando *Soleil* 100 % intacto.
+  3. **Ampliación del límite original de 80 a 127 sprites + acceso directo al Golem (`memory_bus.h/cpp`, `rom.cpp`, `vdp.cpp`, `MainActivity.kt`):**
+     - Tabla SAT reubicada a un buffer virtual extendido de `1024 B` (`$00A13100..$00A134FF`), DMA de VBlank actualizado (`0x001FB8`), los 12 topes `0x0050` elevados a `0x007F` (127 sprites) y VDP configurado a 127 sprites totales/por línea para *The Story of Thor* (puertas y antorchas del Golem de piedra siempre visibles).
+     - Añadidos accesos directos en el menú **Debug** a `0C-14 — Jefe Golem de Piedra (12-20 BOSS)` y `0C-06 — Puente Fortaleza`.
+  4. **Opción A — Haz de luz cálida sutil en salidas inferiores (`vdp.h`, `vdp.cpp`):**
+     - Lee automáticamente el script de salida activo de la sala (`$FF16EC`) y el mapa de colisiones en WRAM (`$FF1766`/`$FF1770`) para iluminar suavemente los `18 px` inferiores del suelo justo en el tramo transitable de cada salida hacia abajo (con respiración lenta y sin tapar sprites ni HUD), activo en `4:3`, `16:9`, `8:7` y `1:1`.
+  5. **APK etiquetada con Fase 6H (`build.gradle.kts`, `android-apk.yml`, `NativeEngine.kt`, `MainActivity.kt`):**
+     - Artefacto `sol-luz-leyenda-fase6h-debug.apk` (`versionCode = 34`, `versionName = "0.7.7-fase6h"`).
 - **Fase 7 (*Light Crusader*, en pausa hasta cerrar estos detalles de Thor):**
   - Análisis inicial completado sobre `rom_local/Light Crusader (Europe) (En,Fr,De,Es).md` (2 MB): 8 plantas en tabla `0x007152`, sala actual `$FFF016` (`planta<<8 | sala`), transición `$FFEFE6` + `$FFEFE8`, tilemap completo en WRAM (`$FFFF0E00`/`$FFFF0F00` macrobloques 16×16 + `$FFFF1000` + `$FFFF5000`), cámara `$FFC8BC/$FFC8BE`, HUD en capa Window (`R18=4`), menú debug oficial `FLOOR`/`ROOM` en `0x027700..0x027A80`. Sin cambios de código todavía.
 

@@ -36,6 +36,7 @@ void Vdp::reset() {
     regs_.fill(0);
     mapCtx_ = {};
     thorCtx_ = {};
+    thorAnimTick_ = 0;
     thorSavedWram_.fill(0);
     menuWallMode_ = MenuWallMode::None;
     fileSelectExpandFrame_ = false;
@@ -85,6 +86,10 @@ bool Vdp::isHIntEnabled() const {
 
 bool Vdp::isSoleilMapActive() const {
     return mapCtx_.active;
+}
+
+bool Vdp::isThorMapActive() const {
+    return thorCtx_.active;
 }
 
 bool Vdp::isSoleilWorldMap() const {
@@ -596,16 +601,19 @@ void Vdp::prepareThorFrameContext(const ThorMapContext& prevThorCtx) {
         thorCtx_.openRightPlaneB = (rightBlankA >= 12 && rightNonBlankB >= 10);
     }
 
-    // Interiores y salas cerradas rodeadas de un color de fondo solido uniforme en ambos bordes
-    // laterales (ej. cabaña del anciano 0F-00, cabaña 0F-01, salas interiores 06-xx):
-    // conservar ese mismo color solido a pantalla completa en 16:9, 8:7 y 1:1 sin degradado a negro.
+    // Interiores y salas cerradas de una pantalla (maxCamY == 0) rodeadas de un color de fondo
+    // solido uniforme en ambos bordes laterales (ej. cabaña del anciano 0F-00, cabaña 0F-01,
+    // salas interiores 06-xx): conservar ese mismo color solido a pantalla completa en 16:9, 8:7
+    // y 1:1 sin degradado a negro. Se restringe a maxCamY == 0 para que pasillos verticales con
+    // muros distintos arriba (como 0C-06 al acercarse a la fortaleza) mantengan siempre el
+    // degradado suave constante de principio a fin sin saltos ni cambios bruscos.
     thorCtx_.solidLeft = false;
     thorCtx_.solidRight = false;
     thorCtx_.solidTop = false;
     thorCtx_.solidBottom = false;
     thorCtx_.oobUseSolidRgba = false;
     thorCtx_.oobSolidRgba = 0xFF000000U;
-    if (!thorCtx_.extendRightBay16 && !thorCtx_.openLeftPlaneB && !thorCtx_.openRightPlaneB) {
+    if (maxCamY == 0 && !thorCtx_.extendRightBay16 && !thorCtx_.openLeftPlaneB && !thorCtx_.openRightPlaneB) {
         auto checkVerticalEdge = [&](int xA, int xB, uint8_t& outR, uint8_t& outG, uint8_t& outB) -> bool {
             sampleActiveLayerRgb(xA, 4, outR, outG, outB);
             for (int y = 4; y < 224; y += 8) {
@@ -650,64 +658,109 @@ void Vdp::prepareThorFrameContext(const ThorMapContext& prevThorCtx) {
                                     (static_cast<uint32_t>(gL) << 8) |
                                     (static_cast<uint32_t>(bL) << 16) |
                                     0xFF000000U;
-            if (maxCamY == 0) {
-                if (thorCtx_.solidTop) {
-                    thorCtx_.viewMinY = std::max(thorCtx_.viewMinY, primary.baseCamY);
-                }
-                if (thorCtx_.solidBottom) {
-                    thorCtx_.viewMaxY = std::min(thorCtx_.viewMaxY, primary.baseCamY + 224);
-                }
+            if (thorCtx_.solidTop) {
+                thorCtx_.viewMinY = std::max(thorCtx_.viewMinY, primary.baseCamY);
             }
-        } else if (prevThorCtx.active && prevThorCtx.roomId == roomId &&
-                   prevThorCtx.solidLeft && prevThorCtx.solidRight && prevThorCtx.oobUseSolidRgba) {
-            // Histeresis por zona (ej. 0C-06): el suelo lateral marron tiene motas sueltas que, al
-            // desplazar la camara, hacen fallar la deteccion estricta en algunos fotogramas y el
-            // borde 16:9 parpadeaba entre marron solido y degradado a negro. Si en esta misma zona
-            // ya se detecto borde solido, mantenerlo mientras el color dominante de ambos bordes
-            // siga siendo el mismo en >= 80 % de las muestras (actualizando el color en vivo).
-            auto dominantEdgeColor = [&](int xA, int xB, uint32_t& outRgba) -> bool {
-                uint32_t samples[56];
-                int n = 0;
-                for (int y = 4; y < 224 && n + 1 < 56; y += 8) {
-                    uint8_t r = 0, g = 0, b = 0;
-                    sampleActiveLayerRgb(xA, y, r, g, b);
-                    samples[n++] = static_cast<uint32_t>(r) | (static_cast<uint32_t>(g) << 8) |
-                                   (static_cast<uint32_t>(b) << 16) | 0xFF000000U;
-                    sampleActiveLayerRgb(xB, y, r, g, b);
-                    samples[n++] = static_cast<uint32_t>(r) | (static_cast<uint32_t>(g) << 8) |
-                                   (static_cast<uint32_t>(b) << 16) | 0xFF000000U;
-                }
-                int bestCount = 0;
-                uint32_t best = 0xFF000000U;
-                for (int i = 0; i < n; ++i) {
-                    int c = 0;
-                    for (int j = 0; j < n; ++j) {
-                        if (samples[j] == samples[i]) {
-                            ++c;
+            if (thorCtx_.solidBottom) {
+                thorCtx_.viewMaxY = std::min(thorCtx_.viewMaxY, primary.baseCamY + 224);
+            }
+        }
+    }
+
+    // Ayuda visual sutil para salidas por el borde inferior (Opcion A — haz de luz calida en el
+    // suelo): analiza el script de salida activo de la sala ($FF16EC) y el mapa de colisiones en
+    // WRAM ($FF1766 / $FF1770) para detectar los huecos transitables exactos de salida hacia abajo.
+    ++thorAnimTick_;
+    thorCtx_.bottomExitCount = 0;
+    if (rom_ != nullptr && rom_->isLoaded() && workRam_ != nullptr && (roomId >> 8) >= 1U) {
+        const uint32_t hdrPtr = readWramLong(0x16ECU);
+        if (hdrPtr >= 0x010000U && hdrPtr + 6U < rom_->bytes().size()) {
+            const int16_t relOff = static_cast<int16_t>(rom_->read16(hdrPtr + 2U));
+            const int32_t exitFuncSigned = static_cast<int32_t>(hdrPtr + 2U) + static_cast<int32_t>(relOff);
+            if (exitFuncSigned >= 0x010000 && static_cast<size_t>(exitFuncSigned + 0x160) < rom_->bytes().size()) {
+                const uint32_t exitFunc = static_cast<uint32_t>(exitFuncSigned);
+                auto addExitSpan = [&](int xMin, int xMax, int yBot) {
+                    xMin = std::clamp(xMin, thorCtx_.viewMinX, thorCtx_.viewMaxX);
+                    xMax = std::clamp(xMax, thorCtx_.viewMinX, thorCtx_.viewMaxX);
+                    const int spanW = xMax - xMin;
+                    if (spanW < 16 || spanW > 144 || thorCtx_.bottomExitCount >= 4) {
+                        return;
+                    }
+                    for (int i = 0; i < thorCtx_.bottomExitCount; ++i) {
+                        if (std::abs(thorCtx_.bottomExits[static_cast<size_t>(i)].xMin - xMin) <= 8 &&
+                            std::abs(thorCtx_.bottomExits[static_cast<size_t>(i)].xMax - xMax) <= 8) {
+                            return;
                         }
                     }
-                    if (c > bestCount) {
-                        bestCount = c;
-                        best = samples[i];
+                    thorCtx_.bottomExits[static_cast<size_t>(thorCtx_.bottomExitCount++)] =
+                        ThorBottomExit{xMin, xMax, yBot};
+                };
+
+                bool hasBottomBoundaryExit = false;
+                for (uint32_t pc = exitFunc; pc + 18U <= exitFunc + 0x160U; pc += 2U) {
+                    const uint16_t w0 = rom_->read16(pc);
+                    // 1) Caja explicita C362 en el borde inferior:
+                    //    move.l #$XXXXYYYY,d1; move.l #$XXXXYYYY,d2; jsr ($0000C362).l
+                    if (w0 == 0x223CU && rom_->read16(pc + 6U) == 0x243CU &&
+                        rom_->read16(pc + 12U) == 0x4EB9U && rom_->read32(pc + 14U) == 0x0000C362U) {
+                        const uint32_t d1 = rom_->read32(pc + 2U);
+                        const uint32_t d2 = rom_->read32(pc + 8U);
+                        const int bx0 = static_cast<int>((d1 >> 16) & 0xFFFFU) * 8;
+                        const int by0 = static_cast<int>(d1 & 0xFFFFU) * 8;
+                        const int bx1 = static_cast<int>((d2 >> 16) & 0xFFFFU) * 8 + 8;
+                        const int by1 = static_cast<int>(d2 & 0xFFFFU) * 8 + 8;
+                        if (by0 >= thorCtx_.viewMaxY - 32 && by1 <= thorCtx_.viewMaxY + 16) {
+                            addExitSpan(bx0, bx1, std::min(by1, thorCtx_.viewMaxY));
+                        }
+                    }
+                    // 2) Comprobacion de borde inferior ($41(a0) bit 3 + bit 1 -> bne a CBB8/CBCC)
+                    if (w0 == 0x1028U && rom_->read16(pc + 2U) == 0x0041U) {
+                        bool sawBit3 = false;
+                        bool sawBit1 = false;
+                        for (uint32_t k = pc + 4U; k + 4U <= pc + 28U; k += 2U) {
+                            const uint16_t kw = rom_->read16(k);
+                            if (kw == 0x0800U && rom_->read16(k + 2U) == 0x0003U) {
+                                sawBit3 = true;
+                            } else if (sawBit3 && kw == 0x0800U && rom_->read16(k + 2U) == 0x0001U) {
+                                sawBit1 = true;
+                            } else if (sawBit1 && (kw & 0xFF00U) == 0x6600U) {
+                                // bne.s / bne.w: salta al portal cuando bit 1 == 1 (borde inferior)
+                                hasBottomBoundaryExit = true;
+                                break;
+                            }
+                        }
+                    }
+                    // Fin del script de salida si llega a rts despues de la comprobacion inicial
+                    if (w0 == 0x4E75U && pc > exitFunc + 0x24U) {
+                        // Seguir un poco mas por si hay ramas de salto justo tras el rts
+                        if (pc > exitFunc + 0xB0U) {
+                            break;
+                        }
                     }
                 }
-                outRgba = best;
-                return n > 0 && bestCount * 5 >= n * 4;
-            };
-            uint32_t domL = 0, domR = 0;
-            if (dominantEdgeColor(0, 3, domL) && dominantEdgeColor(316, 319, domR) && domL == domR) {
-                thorCtx_.solidLeft = true;
-                thorCtx_.solidRight = true;
-                thorCtx_.solidTop = prevThorCtx.solidTop;
-                thorCtx_.solidBottom = prevThorCtx.solidBottom;
-                thorCtx_.oobUseSolidRgba = true;
-                thorCtx_.oobSolidRgba = domL;
-                if (maxCamY == 0) {
-                    if (thorCtx_.solidTop) {
-                        thorCtx_.viewMinY = std::max(thorCtx_.viewMinY, primary.baseCamY);
-                    }
-                    if (thorCtx_.solidBottom) {
-                        thorCtx_.viewMaxY = std::min(thorCtx_.viewMaxY, primary.baseCamY + 224);
+
+                if (hasBottomBoundaryExit && thorCtx_.bottomExitCount == 0) {
+                    const uint16_t collStruct = primaryIsPlaneB ? 0x1770U : 0x1766U;
+                    const uint32_t collPtr = readWramLong(collStruct);
+                    const uint16_t collShift = readWramWord(static_cast<uint16_t>(collStruct + 8U));
+                    if (collPtr >= 0x00FF2000U && collPtr < 0x00FFFFF0U && collShift >= 4U && collShift <= 10U) {
+                        const uint32_t collBase = collPtr & 0xFFFFU;
+                        const int maxTx = std::min(thorCtx_.viewMaxX >> 3, primary.mapWTiles);
+                        const int ty = std::max(0, (thorCtx_.viewMaxY >> 3) - 2);
+                        const uint32_t rowOff = collBase + (static_cast<uint32_t>(ty) << collShift);
+                        if (rowOff + static_cast<uint32_t>(maxTx) <= 0x10000U) {
+                            int spanStart = -1;
+                            for (int tx = 0; tx <= maxTx; ++tx) {
+                                const bool walkable =
+                                    (tx < maxTx) && ((workRam_[rowOff + static_cast<uint32_t>(tx)] & 0x80U) == 0U);
+                                if (walkable && spanStart < 0) {
+                                    spanStart = tx;
+                                } else if (!walkable && spanStart >= 0) {
+                                    addExitSpan(spanStart * 8, tx * 8, thorCtx_.viewMaxY);
+                                    spanStart = -1;
+                                }
+                            }
+                        }
                     }
                 }
             }
@@ -2551,7 +2604,7 @@ void Vdp::renderScanline(int mdY, uint8_t* rgbaOut, int outW, int outH) const {
     int thorWorldYA = 0;
     int thorOriginXB = 0;
     int thorWorldYB = 0;
-    if (useThorExt) {
+    if (thorCtx_.active) {
         if (thorCtx_.planeA.active) {
             const int actualHA = (-hScrollA) & 511;
             const int actualVA = static_cast<int>(vsram_[0] & 0x03FFU) & 255;
@@ -3136,11 +3189,15 @@ void Vdp::renderScanline(int mdY, uint8_t* rgbaOut, int outW, int outH) const {
     }
 
     // 3) Sprites de esta scanline (manteniendo mascara oficial X = 0 y ampliando limites en modos extendidos)
+    // En The Story of Thor (tabla SAT extendida a 127 sprites), permitir hasta 127 sprites por
+    // fotograma y por linea para evitar que desaparezcan puertas/antorchas en jefes (Golem de piedra).
+    const bool isThorGame = (rom_ != nullptr && rom_->isLoaded() &&
+                             rom_->header().gameId == GameId::StoryOfThor);
     const uint16_t satBase = h40 ? static_cast<uint16_t>((regs_[5] & 0x7EU) << 9)
                                  : static_cast<uint16_t>((regs_[5] & 0x7FU) << 9);
-    const int maxSpritesTotal = h40 ? 80 : 64;
-    const int maxSpritesPerLine = isExtended ? maxSpritesTotal : (h40 ? 20 : 16);
-    const int maxSpriteDots = isExtended ? (maxSpritesTotal * 32) : activeW;
+    const int maxSpritesTotal = isThorGame ? 127 : (h40 ? 80 : 64);
+    const int maxSpritesPerLine = (isExtended || isThorGame) ? maxSpritesTotal : (h40 ? 20 : 16);
+    const int maxSpriteDots = (isExtended || isThorGame) ? (maxSpritesTotal * 32) : activeW;
 
     // En The Story of Thor en 16:9 (renderW > activeW), anclar el HUD vertical (barras HP/SP,
     // icono de espiritu/arma y barra de jefe) a los extremos izquierdo/derecho usando la propia
@@ -3384,6 +3441,45 @@ void Vdp::renderScanline(int mdY, uint8_t* rgbaOut, int outW, int outH) const {
             shLevel = 0U; // Tono oscuro (50%) de los propios ladrillos de la carcel (sin oscurecer el HUD)
         }
         const uint32_t rgba = cramRgba_[shLevel][colBuf[dstX] & 0x3FU];
+
+        // Opcion A (The Story of Thor): haz de luz calida muy sutil en el suelo de salidas inferiores
+        // (solo sobre el suelo, nunca sobre Ali, espiritus, enemigos ni HUD).
+        if (thorCtx_.active && thorCtx_.bottomExitCount > 0 && !sprOpaque[dstX] &&
+            thorPriWorldY >= thorCtx_.viewMinY && thorPriWorldY < thorCtx_.viewMaxY) {
+            constexpr int kGlowH = 18;
+            const int priWx = thorPriOriginX + mdX;
+            int glowAlpha = 0;
+            for (int e = 0; e < thorCtx_.bottomExitCount; ++e) {
+                const ThorBottomExit& ex = thorCtx_.bottomExits[static_cast<size_t>(e)];
+                const int dyFromBot = ex.yBottom - 1 - thorPriWorldY;
+                if (dyFromBot >= 0 && dyFromBot < kGlowH && priWx >= ex.xMin && priWx < ex.xMax) {
+                    const int vT = kGlowH - dyFromBot; // 1..18 (mas intenso pegado al borde inferior)
+                    const int vWeight = (vT * vT * 256) / (kGlowH * kGlowH);
+                    const int edgeDist = std::min(priWx - ex.xMin, ex.xMax - 1 - priWx);
+                    const int hWeight = (edgeDist < 6) ? (((edgeDist + 1) * 256) / 7) : 256;
+                    // Respiracion lenta y sutil (pulso 0.80..1.00 cada ~2 segundos)
+                    const int phase = static_cast<int>(thorAnimTick_ & 127U);
+                    const int tri = (phase < 64) ? phase : (127 - phase); // 0..63
+                    const int maxAlpha = 54 + (tri * 24) / 63;            // 54..78 (~21%..30%)
+                    const int a = (vWeight * hWeight * maxAlpha) >> 16;
+                    if (a > glowAlpha) {
+                        glowAlpha = a;
+                    }
+                }
+            }
+            if (glowAlpha > 0) {
+                const int sr = static_cast<int>(rgba & 0xFFU);
+                const int sg = static_cast<int>((rgba >> 8) & 0xFFU);
+                const int sb = static_cast<int>((rgba >> 16) & 0xFFU);
+                // Luz calida dorada-marfil (#FFE8A8) mezclada suavemente con el suelo
+                rowOut[dstX * 4 + 0] = static_cast<uint8_t>(sr + ((255 - sr) * glowAlpha) / 256);
+                rowOut[dstX * 4 + 1] = static_cast<uint8_t>(sg + ((232 - sg) * glowAlpha) / 256);
+                rowOut[dstX * 4 + 2] = static_cast<uint8_t>(sb + ((168 - sb) * glowAlpha) / 256);
+                rowOut[dstX * 4 + 3] = 255;
+                continue;
+            }
+        }
+
         std::memcpy(rowOut + dstX * 4, &rgba, 4U);
     }
 }

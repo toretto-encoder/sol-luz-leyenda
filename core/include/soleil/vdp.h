@@ -30,6 +30,7 @@ public:
     bool isH40() const;
     bool isHIntEnabled() const;
     bool isSoleilMapActive() const;
+    bool isThorMapActive() const;
     bool isSoleilWorldMap() const;
     int soleilMapWidthPx() const;
     int soleilMapHeightPx() const;
@@ -120,6 +121,12 @@ private:
         int baseVScroll{0};
     };
 
+    struct ThorBottomExit {
+        int xMin{0};
+        int xMax{0};
+        int yBottom{0};
+    };
+
     struct ThorMapContext {
         bool active{false};
         bool primaryIsPlaneB{false};
@@ -145,6 +152,8 @@ private:
         bool oobUseDarkColor{false};
         uint8_t oobColorIdx{0};
         bool oobHighPrio{false};
+        int bottomExitCount{0};
+        std::array<ThorBottomExit, 4> bottomExits{};
         ThorPlaneState planeA{};
         ThorPlaneState planeB{};
     };
@@ -240,6 +249,7 @@ private:
     const RomImage* rom_{nullptr};
     SoleilMapContext mapCtx_{};
     ThorMapContext thorCtx_{};
+    uint32_t thorAnimTick_{0};
     std::array<uint8_t, 65536> thorSavedWram_{};
     MenuWallMode menuWallMode_{MenuWallMode::None};
     bool fileSelectExpandFrame_{false};

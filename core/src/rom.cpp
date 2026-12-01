@@ -665,6 +665,32 @@ void RomImage::applyThorRuntimePatches(bool expandSprites) {
             }
             thorHooksInstalled_ = true;
         }
+
+        // 2b) Ampliacion segura del limite original de 80 sprites (0x50) a 127 sprites (0x7F)
+        //     para evitar que desaparezcan puertas/antorchas en jefes con alta carga (Golem de piedra):
+        //     - Redirige la SAT WRAM ($00FF13CC) al buffer virtual extendido de 1024 B ($00A13100..$00A134FF)
+        //     - Actualiza el origen DMA de SAT en VBlank (0x001FB8: $007F89E6 -> $00509880)
+        //     - Sube los 12 topes cmpi.w #$0050,dN en 0x00A500..0x00B940 a #$007F (127 sprites)
+        if (read16(0x001FB8U) == 0x95E6U &&
+            read16(0x001FBAU) == 0x9689U &&
+            read16(0x001FBCU) == 0x977FU) {
+            for (uint32_t a = 0x000200U; a + 4U <= 0x040000U; a += 2U) {
+                if (read16(a) == 0x00FFU && read16(a + 2U) == 0x13CCU) {
+                    patchWord16(a, 0x00A1U);
+                    patchWord16(a + 2U, 0x3100U);
+                }
+            }
+            patchWord16(0x001FB8U, 0x9580U);
+            patchWord16(0x001FBAU, 0x9698U);
+            patchWord16(0x001FBCU, 0x9750U);
+
+            for (uint32_t a = 0x00A500U; a + 4U <= 0x00B940U; a += 2U) {
+                const uint16_t op = read16(a);
+                if ((op & 0xFFF8U) == 0x0C40U && read16(a + 2U) == 0x0050U) {
+                    patchWord16(a + 2U, 0x007FU);
+                }
+            }
+        }
     }
 
     // 3) Ampliar o restaurar los 9 recortadores de sprites segun relacion de aspecto

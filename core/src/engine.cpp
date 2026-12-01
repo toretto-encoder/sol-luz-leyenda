@@ -271,6 +271,12 @@ void Engine::runMegaDriveFrame() {
 
     vdp_.onFrameStart(framebuffer_.data(), w, h);
 
+    // En The Story of Thor, desactivar Turbo 68K durante secuencias cinematicas/creditos finales
+    // (!vdp_.isThorMapActive()) para preservar la sincronizacion exacta de descompresion y DMA
+    // con VBlank (evita glitches de tiles en creditos). Soleil y gameplay de Thor 100% intactos.
+    const bool allowOverclock =
+        overclock68k_ && !(rom_.header().gameId == GameId::StoryOfThor && !vdp_.isThorMapActive());
+
     // Lineas activas visibles (0..223) + extension vertical real para 8:7 y 1:1
     for (int line = 0; line < 224; ++line) {
         bus_.onScanline();
@@ -278,7 +284,7 @@ void Engine::runMegaDriveFrame() {
         vdp_.setVBlank(false);
         vdp_.setHBlank(false);
 
-        const bool ocLine = overclock68k_ && !vdp_.isHIntEnabled();
+        const bool ocLine = allowOverclock && !vdp_.isHIntEnabled();
         const int activeCycles = ocLine ? (kActiveCycles68k * 2) : kActiveCycles68k;
         const int hblankCycles = ocLine ? (kHBlankCycles68k * 2) : kHBlankCycles68k;
 
@@ -323,11 +329,11 @@ void Engine::runMegaDriveFrame() {
     vdp_.setHBlank(false);
     vdp_.onVBlankStart();
     audio_.triggerVBlankInterrupt();
-    cpu_.execute(overclock68k_ ? (kLineCycles68k * 2) : kLineCycles68k);
+    cpu_.execute(allowOverclock ? (kLineCycles68k * 2) : kLineCycles68k);
     stepAudioLine();
 
     // Resto de lineas de VBlank (overclock 4x seguro sin efectos raster/H-Int)
-    const int vblankLineCycles = overclock68k_ ? (kLineCycles68k * 4) : kLineCycles68k;
+    const int vblankLineCycles = allowOverclock ? (kLineCycles68k * 4) : kLineCycles68k;
     for (int line = 225; line < totalLines; ++line) {
         bus_.onScanline();
         vdp_.setScanline(line);
