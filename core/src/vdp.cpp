@@ -568,10 +568,11 @@ void Vdp::prepareThorFrameContext(const ThorMapContext& prevThorCtx) {
     thorCtx_.extendRightBay16 = (roomId == 0x0704U) &&
                                 primaryIsPlaneB &&
                                 pB.active && pB.mapWTiles == 256;
-    // Zona 0C-06 (Puente hacia la fortaleza): continuar organicamente los 2 tiles (16 px) exteriores
-    // a izquierda y derecha para rellenar 16:9 a pantalla completa (suelo marron abajo y muro de
-    // piedra de la fortaleza arriba) sin franjas negras, sin parpadeo y sin saltos bruscos.
-    thorCtx_.extend0C06Sides = (roomId == 0x0C06U) && primary.active && !primaryIsPlaneB;
+    // Zona 0C-06 (Puente hacia la fortaleza): en esta sala el plano primario es Plane B ($FF173E);
+    // continuar organicamente los 2 tiles (16 px) exteriores a izquierda y derecha para rellenar
+    // 16:9 a pantalla completa (suelo marron abajo y muro de ladrillos de 16 px arriba) sin
+    // franjas negras, sin parpadeo y sin saltos bruscos.
+    thorCtx_.extend0C06Sides = (roomId == 0x0C06U) && primary.active;
 
     // Detectar bordes abiertos donde Plane A es transparente y Plane B tiene fondo envolvente
     // real (ej. agua del foso a la izquierda en 0C-08 y a la derecha en 0C-0A): permitir que
@@ -779,21 +780,42 @@ void Vdp::prepareThorFrameContext(const ThorMapContext& prevThorCtx) {
                 }
 
                 // 2b) Si no habia rangos explicitos de X, leer los tramos transitables reales en la
-                //     fila inferior visible del mapa de colisiones en WRAM ($FF1766 / $FF1770).
+                //     fila limite inferior del mapa de colisiones en WRAM ($FF1766 / $FF1770,
+                //     seleccionado por $FF16F0 bit 7 exactamente como hace la ROM en $009D5E/$009DDC).
+                //     Segun la tabla oficial de propiedades de colision ($00987C):
+                //       0:FF 1:00 2:02 3:01 4:04 5:FF 6:03 7:FF 8:06 9:07 A:FF B:FF C:05 D:FF E:FF F:FF
+                //     Los tipos transitables (!= 0xFF) son {1,2,3,4,6,8,9,C} -> mascara 0x135E
+                //     (mientras que 0x10/0x00 son muros con tipo 0 = 0xFF).
                 if (hasBottomBoundaryExit && thorCtx_.bottomExitCount == 0) {
-                    const uint16_t collStruct = primaryIsPlaneB ? 0x1770U : 0x1766U;
+                    const uint16_t collStruct =
+                        ((readWramByte(0x16F0U) & 0x80U) != 0U) ? 0x1770U : 0x1766U;
                     const uint32_t collPtr = readWramLong(collStruct);
                     const uint16_t collShift = readWramWord(static_cast<uint16_t>(collStruct + 8U));
                     if (collPtr >= 0x00FF2000U && collPtr < 0x00FFFFF0U && collShift >= 4U && collShift <= 10U) {
                         const uint32_t collBase = collPtr & 0xFFFFU;
                         const int maxTx = std::min(thorCtx_.viewMaxX >> 3, primary.mapWTiles);
-                        const int ty = std::max(0, (roomVisibleBottomY >> 3) - 2);
-                        const uint32_t rowOff = collBase + (static_cast<uint32_t>(ty) << collShift);
-                        if (rowOff + static_cast<uint32_t>(maxTx) <= 0x10000U) {
+                        // En las salas de 1 pantalla (viewMaxY=240, mapHTiles=32) el marco real del
+                        // hueco de salida esta en ty=31 (viewMaxY/8 + 1 = mapHTiles - 1); en salas
+                        // con altura recortada probamos tambien viewMaxY/8 - 1 y mapHTiles - 1.
+                        constexpr uint16_t kThorWalkableMask = 0x135EU;
+                        const int candidateRows[3] = {
+                            std::clamp((thorCtx_.viewMaxY >> 3) + 1, 0, primary.mapHTiles - 1),
+                            std::clamp((thorCtx_.viewMaxY >> 3) - 1, 0, primary.mapHTiles - 1),
+                            std::max(0, primary.mapHTiles - 1)
+                        };
+                        for (int ci = 0; ci < 3 && thorCtx_.bottomExitCount == 0; ++ci) {
+                            const int ty = candidateRows[ci];
+                            const uint32_t rowOff = collBase + (static_cast<uint32_t>(ty) << collShift);
+                            if (rowOff + static_cast<uint32_t>(maxTx) > 0x10000U) {
+                                continue;
+                            }
                             int spanStart = -1;
                             for (int tx = 0; tx <= maxTx; ++tx) {
-                                const bool walkable =
-                                    (tx < maxTx) && ((workRam_[rowOff + static_cast<uint32_t>(tx)] & 0x80U) == 0U);
+                                bool walkable = false;
+                                if (tx < maxTx) {
+                                    const uint8_t cval = workRam_[rowOff + static_cast<uint32_t>(tx)];
+                                    walkable = ((kThorWalkableMask >> (cval & 0x0FU)) & 1U) != 0U;
+                                }
                                 if (walkable && spanStart < 0) {
                                     spanStart = tx;
                                 } else if (!walkable && spanStart >= 0) {
