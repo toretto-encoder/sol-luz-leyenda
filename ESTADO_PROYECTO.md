@@ -235,7 +235,7 @@
 ## 3. Resumen del estado actual y hoja de ruta
 - **Launcher y juegos:** Pantalla **«Sol, Luz y Leyenda»** con *Soleil*, *The Story of Thor* y *Light Crusader* funcionando a 60 Hz, ROM y guardado SRAM independientes por juego (`soleil_save.srm`, `thor_save.srm`, `lightcrusader_save.srm`).
 - **Soleil (COMPLETADO AL 100 %):** `4:3`, `16:9`, `8:7` y `1:1` reales sin deformación ni cortes, dosel lateral de árboles en `16:9` ajustado al límite de `4:3`, sin ralentizaciones (Turbo 68K), sin popping de sprites y con Modo Depuración (Modo Dios + Desbloquear todo + salto a cualquiera de las 140 salas `0x00..0x8B` y `L2`/`R2`). **Regla:** no tocar ni regresar nada de *Soleil* en las fases siguientes.
-- **The Story of Thor (EN PROGRESO — Fase 6K):**
+- **The Story of Thor (EN PROGRESO — Fase 6K, commit `9bb1f39`, pendiente de revisión en nueva conversación):**
   - Verificado OK hasta Fase 6F + glitch de créditos resuelto + `0C-06` verificado OK en Fase 6J.
   - Modo Debug completo: zona en vivo (`Thor 6K · Zona XX-YY`), Modo Dios (HP+SP infinitos), Desbloquear todo (4 Espíritus + 7 armas ∞ + objetos + gemas/llaves al máximo), salto rápido `L2`/`R2`, selector de las 186 zonas oficiales y accesos directos a `0A-0C` parte superior (`952, 232`), `0A-0B` y `0C-06`.
   - Pendiente de verificar en Android con la APK `sol-luz-leyenda-fase6k-debug.apk`:
