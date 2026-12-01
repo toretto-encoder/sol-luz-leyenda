@@ -176,8 +176,8 @@ private:
         int baseCamYB{0};
         int baseHScrollB{0};
         int baseVScrollB{0};
-        bool bottomMaskComputed{false};
-        std::array<uint8_t, 40 * 8> bottomReachable{};
+        mutable bool bottomMaskComputed{false};
+        mutable std::array<uint8_t, 40 * 8> bottomReachable{};
     };
 
     void executeDma(MemoryBus& bus);
@@ -227,7 +227,7 @@ private:
                                         int baseYA,
                                         int originXB,
                                         int baseYB,
-                                        const uint8_t* wramSrc);
+                                        const uint8_t* wramSrc) const;
     bool tryActivateLightCrusaderPlane(uint16_t gridAddr,
                                        uint16_t planeBase,
                                        int actualHScroll,

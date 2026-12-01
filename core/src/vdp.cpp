@@ -2217,7 +2217,7 @@ void Vdp::computeLightCrusaderBottomMask(int originXA,
                                          int baseYA,
                                          int originXB,
                                          int baseYB,
-                                         const uint8_t* wramSrc) {
+                                         const uint8_t* wramSrc) const {
     lcCtx_.bottomReachable.fill(0);
     lcCtx_.bottomMaskComputed = true;
     if (wramSrc == nullptr || (!lcCtx_.planeBActive && !lcCtx_.planeAActive)) {
