@@ -796,10 +796,23 @@ void MemoryBus::write16(uint32_t address, uint16_t value) {
     // Incluye recorte suave de la camara objetivo de Soleil ($FFA520 / $FFA522) para 16:9, 8:7 y 1:1.
     if (addr >= 0xE00000U) {
         const uint16_t off = static_cast<uint16_t>(addr & 0xFFFEU);
-        if ((off == 0xA520U || off == 0xA522U) &&
+        if ((off == 0xA520U || off == 0xA522U || off == 0xA4FAU) &&
             (soleilCamPadX_ > 0 || soleilCamPadY_ > 0) &&
             romIsSoleil_ && vdp_ != nullptr && vdp_->isSoleilMapActive()) {
-            if (off == 0xA520U && soleilCamPadX_ > 0) {
+            if (off == 0xA4FAU && soleilCamPadX_ > 0) {
+                // En Maestro Marioneta (0x42 presente y 0x75 pasado, MapA 0x50 512x512), el motor
+                // de camara 0x018950 fuerza $A4F2 >= $A4FA; acotar $A4FA a (mapMax - padX = 139)
+                // impide que la pantalla se desplace 37 px a la derecha al bloquearse el combate,
+                // dejando $A4FC intacto para los limites de colision del jugador (0x018874).
+                const uint16_t roomId = readWramWord(0xFE76U);
+                if (roomId == 0x0042U || roomId == 0x0075U) {
+                    const int maxLeft = std::max(0, (vdp_->soleilMapWidthPx() - 320) - soleilCamPadX_);
+                    const int signedVal = static_cast<int>(static_cast<int16_t>(value));
+                    if (signedVal > maxLeft) {
+                        value = static_cast<uint16_t>(static_cast<int16_t>(maxLeft));
+                    }
+                }
+            } else if (off == 0xA520U && soleilCamPadX_ > 0) {
                 value = static_cast<uint16_t>(clampSoleilCameraTarget(static_cast<int16_t>(value), false));
             } else if (off == 0xA522U && soleilCamPadY_ > 0) {
                 value = static_cast<uint16_t>(clampSoleilCameraTarget(static_cast<int16_t>(value), true));

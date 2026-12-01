@@ -1,6 +1,6 @@
 # Estado del Proyecto — Sol, Luz y Leyenda (Trilogía RPG Mega Drive para Android)
 
-> Última actualización: **Fase 5L (cierre definitivo de *Soleil*, APK `sol-luz-leyenda-fase5l-debug.apk`, pendiente de verificación rápida de Maestro Marioneta `0x42`/`0x75`) — *The Story of Thor* 100 % intacto (Fase 6L, commit `830c468`)**. En 5L: `MemoryBus::clampSoleilCameraTarget` acota la cámara de Maestro Marioneta (`0x42` presente y `0x75` pasado) al rango real `[0..mapMax]` con padding (`camX <= 139` en `16:9`), evitando el desplazamiento de 37 px a la derecha al empezar el combate y dejando el muro derecho exactamente a ras de pantalla, idéntico a antes de entrar. Siguiente paso tras confirmar 5L: arrancar **Fase 7 (*Light Crusader*)**.
+> Última actualización: **Fase 5M (cierre definitivo de *Soleil*, APK `sol-luz-leyenda-fase5m-debug.apk`, pendiente de verificación rápida de Maestro Marioneta `0x42`/`0x75`) — *The Story of Thor* 100 % intacto (Fase 6L, commit `830c468`)**. En 5M: además de `$A520`, `MemoryBus::write16` acota ahora `$A4FA` a `139` (`mapMax - padX`) en Maestro Marioneta (`0x42` y `0x75`) para impedir que el motor de cámara del 68000 (`0x018950`) fuerce `$A4F2 >= $A4FA` y desplace la pantalla `37 px` a la derecha al arrancar el combate, manteniendo `$A4FC` intacto para los límites del jugador (`0x018874`). Siguiente paso tras confirmar 5M: arrancar **Fase 7 (*Light Crusader*)**.
 
 ## 1. ROMs locales analizadas (NUNCA suben a GitHub — bloqueadas en `.gitignore`)
 - **`rom_local/Soleil (Spain).md`**: `2 MB` (`GM MK-01182-00`, oct 1994), binario directo, Región `'E'` (PAL → motor a 60 Hz), 3 botones (`'J'`), SRAM `8 KB` (`0x200001–0x203FFF`), checksum `0x9878`.
@@ -271,6 +271,11 @@
      - Al comenzar el combate, `0x028EB0` bloquea `$A4FA=$A4FC=176`, lo que en `16:9` movía la cámara de `139` a `176` (`+37 px` a la derecha) sacando el muro derecho `37 px` hacia dentro. Ahora `clampSoleilCameraTarget` acota `0x42`/`0x75` con `[0..mapMax]` y `pad` (`camX <= 139` en `16:9`), manteniendo el muro derecho a ras de pantalla sin moverse ni 1 píxel (y verificando en `0x024420` que la rutina usa su registro interno `d2` y termina siempre sin bloqueos).
   2. **APK etiquetada con Fase 5L (`build.gradle.kts`, `android-apk.yml`, `NativeEngine.kt`, `MainActivity.kt`):**
      - Artefacto `sol-luz-leyenda-fase5l-debug.apk` (`versionCode = 43`, `versionName = "0.7.16-fase5l"`).
+- **Fase 5M (en curso — cierre definitivo de *Soleil*, *The Story of Thor* 100 % intacto):**
+  1. **Acotado de `$A4FA` en `MemoryBus::write16` para Maestro Marioneta (`0x42` y `0x75`) (`memory_bus.cpp`):**
+     - El motor de cámara del 68000 en `0x018950` compara `$A4F2` con `$A4FA` y forzaba la cámara hasta `176` aunque `$A520` estuviera acotado a `139`. Ahora `write16` también limita `$A4FA <= mapMax - padX` (`139` en `16:9`) en `0x42` y `0x75`, manteniendo el muro derecho a ras de pantalla sin moverse ni 1 píxel al empezar el combate y conservando `$A4FC` intacto para los límites del jugador (`0x018874`).
+  2. **APK etiquetada con Fase 5M (`build.gradle.kts`, `android-apk.yml`, `NativeEngine.kt`, `MainActivity.kt`):**
+     - Artefacto `sol-luz-leyenda-fase5m-debug.apk` (`versionCode = 44`, `versionName = "0.7.17-fase5m"`).
 - **Fase 7 (*Light Crusader*, en pausa hasta cerrar el pulido final de *Soleil*):**
   - Análisis inicial completado sobre `rom_local/Light Crusader (Europe) (En,Fr,De,Es).md` (2 MB): 8 plantas en tabla `0x007152`, sala actual `$FFF016` (`planta<<8 | sala`), transición `$FFEFE6` + `$FFEFE8`, tilemap completo en WRAM (`$FFFF0E00`/`$FFFF0F00` macrobloques 16×16 + `$FFFF1000` + `$FFFF5000`), cámara `$FFC8BC/$FFC8BE`, HUD en capa Window (`R18=4`), menú debug oficial `FLOOR`/`ROOM` en `0x027700..0x027A80`. Sin cambios de código todavía.
 
