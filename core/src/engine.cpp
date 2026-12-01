@@ -96,6 +96,9 @@ void Engine::updateRuntimePatches() {
         bus_.setThorCameraPadding(camPadX, camPadY);
     } else {
         bus_.setThorCameraPadding(0, 0);
+        if (rom_.header().gameId == GameId::LightCrusader) {
+            rom_.applyLightCrusaderRuntimePatches();
+        }
     }
 }
 
@@ -127,6 +130,8 @@ void Engine::debugUnlockAll() {
         bus_.applySoleilDebugUnlockAll();
     } else if (rom_.header().gameId == GameId::StoryOfThor) {
         bus_.applyThorDebugUnlockAll();
+    } else if (rom_.header().gameId == GameId::LightCrusader) {
+        bus_.applyLightCrusaderDebugUnlockAll();
     }
 }
 
@@ -140,6 +145,9 @@ bool Engine::debugWarpRoom(int roomId) {
     if (rom_.header().gameId == GameId::StoryOfThor) {
         return bus_.warpThorRoom(roomId);
     }
+    if (rom_.header().gameId == GameId::LightCrusader) {
+        return bus_.warpLightCrusaderRoom(roomId);
+    }
     return false;
 }
 
@@ -152,11 +160,20 @@ int Engine::getDebugCurrentRoom() const {
 
 std::vector<int> Engine::getDebugZoneIds() const {
     std::vector<int> out;
-    if (rom_.isLoaded() && rom_.header().gameId == GameId::StoryOfThor) {
+    if (!rom_.isLoaded()) {
+        return out;
+    }
+    if (rom_.header().gameId == GameId::StoryOfThor) {
         const auto& zones = rom_.thorZones();
         out.reserve(zones.size());
         for (const auto& z : zones) {
             out.push_back(static_cast<int>(z.roomId));
+        }
+    } else if (rom_.header().gameId == GameId::LightCrusader) {
+        const auto& rooms = rom_.lightCrusaderRooms();
+        out.reserve(rooms.size());
+        for (const auto& r : rooms) {
+            out.push_back(static_cast<int>(r.roomId));
         }
     }
     return out;
@@ -164,7 +181,10 @@ std::vector<int> Engine::getDebugZoneIds() const {
 
 std::vector<std::string> Engine::getDebugZoneLabels() const {
     std::vector<std::string> out;
-    if (rom_.isLoaded() && rom_.header().gameId == GameId::StoryOfThor) {
+    if (!rom_.isLoaded()) {
+        return out;
+    }
+    if (rom_.header().gameId == GameId::StoryOfThor) {
         const auto& zones = rom_.thorZones();
         out.reserve(zones.size());
         for (const auto& z : zones) {
@@ -172,6 +192,12 @@ std::vector<std::string> Engine::getDebugZoneLabels() const {
             std::snprintf(buf, sizeof(buf), "%02X-%02X — %s",
                           (z.roomId >> 8) & 0xFFU, z.roomId & 0xFFU, z.name.c_str());
             out.emplace_back(buf);
+        }
+    } else if (rom_.header().gameId == GameId::LightCrusader) {
+        const auto& rooms = rom_.lightCrusaderRooms();
+        out.reserve(rooms.size());
+        for (const auto& r : rooms) {
+            out.push_back(r.name);
         }
     }
     return out;
@@ -266,6 +292,8 @@ void Engine::runMegaDriveFrame() {
             bus_.applySoleilGodModeFrame();
         } else if (rom_.header().gameId == GameId::StoryOfThor) {
             bus_.applyThorGodModeFrame();
+        } else if (rom_.header().gameId == GameId::LightCrusader) {
+            bus_.applyLightCrusaderGodModeFrame();
         }
     }
 

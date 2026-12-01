@@ -786,16 +786,16 @@ class MainActivity : Activity() {
         }
 
         if (DEBUG_TOOLS_ENABLED &&
-            (activeSlot == GameSlot.SOLEIL || activeSlot == GameSlot.STORY_OF_THOR) &&
+            (activeSlot == GameSlot.SOLEIL || activeSlot == GameSlot.STORY_OF_THOR || activeSlot == GameSlot.LIGHT_CRUSADER) &&
             (event.keyCode == KeyEvent.KEYCODE_BUTTON_L2 || event.keyCode == KeyEvent.KEYCODE_BUTTON_R2)
         ) {
             if (event.action == KeyEvent.ACTION_DOWN && event.repeatCount == 0) {
                 hideTouchControlsOnPhysicalInput()
                 val delta = if (event.keyCode == KeyEvent.KEYCODE_BUTTON_L2) -1 else 1
-                if (activeSlot == GameSlot.SOLEIL) {
-                    stepSoleilDebugRoom(delta)
-                } else {
-                    stepThorDebugZone(delta)
+                when (activeSlot) {
+                    GameSlot.SOLEIL -> stepSoleilDebugRoom(delta)
+                    GameSlot.STORY_OF_THOR -> stepThorDebugZone(delta)
+                    GameSlot.LIGHT_CRUSADER -> stepLightCrusaderDebugRoom(delta)
                 }
             }
             return true
@@ -842,7 +842,7 @@ class MainActivity : Activity() {
             }
 
             if (DEBUG_TOOLS_ENABLED &&
-                (activeSlot == GameSlot.SOLEIL || activeSlot == GameSlot.STORY_OF_THOR)
+                (activeSlot == GameSlot.SOLEIL || activeSlot == GameSlot.STORY_OF_THOR || activeSlot == GameSlot.LIGHT_CRUSADER)
             ) {
                 val l2Now = event.getAxisValue(MotionEvent.AXIS_LTRIGGER) > 0.5f ||
                     event.getAxisValue(MotionEvent.AXIS_BRAKE) > 0.5f
@@ -850,10 +850,18 @@ class MainActivity : Activity() {
                     event.getAxisValue(MotionEvent.AXIS_GAS) > 0.5f
                 if (l2Now && !debugL2AxisPressed) {
                     hideTouchControlsOnPhysicalInput()
-                    if (activeSlot == GameSlot.SOLEIL) stepSoleilDebugRoom(-1) else stepThorDebugZone(-1)
+                    when (activeSlot) {
+                        GameSlot.SOLEIL -> stepSoleilDebugRoom(-1)
+                        GameSlot.STORY_OF_THOR -> stepThorDebugZone(-1)
+                        GameSlot.LIGHT_CRUSADER -> stepLightCrusaderDebugRoom(-1)
+                    }
                 } else if (r2Now && !debugR2AxisPressed) {
                     hideTouchControlsOnPhysicalInput()
-                    if (activeSlot == GameSlot.SOLEIL) stepSoleilDebugRoom(1) else stepThorDebugZone(1)
+                    when (activeSlot) {
+                        GameSlot.SOLEIL -> stepSoleilDebugRoom(1)
+                        GameSlot.STORY_OF_THOR -> stepThorDebugZone(1)
+                        GameSlot.LIGHT_CRUSADER -> stepLightCrusaderDebugRoom(1)
+                    }
                 }
                 debugL2AxisPressed = l2Now
                 debugR2AxisPressed = r2Now
@@ -1215,9 +1223,15 @@ class MainActivity : Activity() {
         val ff = viewportView.fastForwardMultiplier
         val isSoleil = (gameId == GameSlot.SOLEIL.gameId)
         val isThor = (gameId == GameSlot.STORY_OF_THOR.gameId)
+        val isLightCrusader = (gameId == GameSlot.LIGHT_CRUSADER.gameId)
 
         if (isThor) {
             openThorDebugMenu(overclockOn, godMode, ff, curRoom)
+            return
+        }
+
+        if (isLightCrusader) {
+            openLightCrusaderDebugMenu(overclockOn, godMode, ff, curRoom)
             return
         }
 
@@ -1562,6 +1576,172 @@ class MainActivity : Activity() {
         }
     }
 
+    private fun formatLightCrusaderRoomId(roomId: Int): String {
+        if (roomId < 0) return "P--"
+        val floor = (roomId ushr 8) and 0xFF
+        val room = roomId and 0xFF
+        return String.format("P%d-%02X", floor, room)
+    }
+
+    private fun openLightCrusaderDebugMenu(overclockOn: Boolean, godMode: Boolean, ff: Int, curRoom: Int) {
+        val roomTag = formatLightCrusaderRoomId(curRoom)
+        val roomCount = viewportView.withEngineLock { engine.getDebugZoneIds().size }
+        val items = arrayOf(
+            "Sin ralentizaciones (Turbo 68K): ${if (overclockOn) "ACTIVO" else "OFF (1x)"}",
+            "Modo Dios (Vida y Magia infinitas): ${if (godMode) "ACTIVO" else "OFF"}",
+            "Desbloquear todo (990 HP + 9999 Oro + Magias + Equipo)",
+            "Velocidad rápida: ${ff}x (toca para cambiar)",
+            "Sala anterior (-1 / L2) [Actual: $roomTag]",
+            "Sala siguiente (+1 / R2) [Actual: $roomTag]",
+            "Saltar a zona destacada de Light Crusader...",
+            "Elegir cualquier sala ($roomCount salas)..."
+        )
+
+        AlertDialog.Builder(this)
+            .setTitle("Modo Depuración · Light Crusader ($roomTag)")
+            .setItems(items) { _, which ->
+                when (which) {
+                    0 -> {
+                        val nextOc = !overclockOn
+                        viewportView.withEngineLock { engine.setOverclock68k(nextOc) }
+                        Toast.makeText(
+                            this,
+                            if (nextOc) "Turbo 68K ACTIVO (sin ralentizaciones)." else "CPU 68K a velocidad original (1x).",
+                            Toast.LENGTH_SHORT
+                        ).show()
+                    }
+                    1 -> {
+                        val next = !godMode
+                        viewportView.withEngineLock { engine.setDebugGodMode(next) }
+                        Toast.makeText(
+                            this,
+                            if (next) "Modo Dios ACTIVADO (Vida y Magia infinitas)." else "Modo Dios desactivado.",
+                            Toast.LENGTH_SHORT
+                        ).show()
+                    }
+                    2 -> {
+                        viewportView.withEngineLock { engine.debugUnlockAll() }
+                        Toast.makeText(
+                            this,
+                            "Desbloqueados: 990 HP, 9999 Oro, 4 Magias x99 y todo el equipo.",
+                            Toast.LENGTH_SHORT
+                        ).show()
+                    }
+                    3 -> {
+                        val nextFf = when (ff) {
+                            1 -> 2
+                            2 -> 3
+                            else -> 1
+                        }
+                        viewportView.fastForwardMultiplier = nextFf
+                        Toast.makeText(this, "Velocidad: ${nextFf}x", Toast.LENGTH_SHORT).show()
+                    }
+                    4 -> stepLightCrusaderDebugRoom(-1, closeMenu = true)
+                    5 -> stepLightCrusaderDebugRoom(1, closeMenu = true)
+                    6 -> openLightCrusaderCuratedWarpMenu()
+                    7 -> openLightCrusaderAllRoomsWarpMenu(curRoom)
+                }
+            }
+            .setNegativeButton("Cerrar", null)
+            .show()
+    }
+
+    private fun openLightCrusaderCuratedWarpMenu() {
+        val labels = LIGHT_CRUSADER_CURATED_ROOMS.map {
+            "${formatLightCrusaderRoomId(it.roomId)} — ${it.label}"
+        }.toTypedArray()
+
+        AlertDialog.Builder(this)
+            .setTitle("Saltar a zona destacada de Light Crusader")
+            .setItems(labels) { _, idx ->
+                warpLightCrusaderRoomAndResume(LIGHT_CRUSADER_CURATED_ROOMS[idx].roomId)
+            }
+            .setNegativeButton("Atrás") { _, _ -> openDebugMenu() }
+            .show()
+    }
+
+    private fun openLightCrusaderAllRoomsWarpMenu(curRoom: Int) {
+        val (ids, rawLabels) = viewportView.withEngineLock {
+            engine.getDebugZoneIds() to engine.getDebugZoneLabels()
+        }
+        if (ids.isEmpty()) {
+            Toast.makeText(this, "No se encontró la tabla de salas en la ROM.", Toast.LENGTH_SHORT).show()
+            return
+        }
+        val labels = Array(ids.size) { i ->
+            val mark = if (ids[i] == curRoom) "  ◀ actual" else ""
+            val base = if (i < rawLabels.size) rawLabels[i] else formatLightCrusaderRoomId(ids[i])
+            "$base$mark"
+        }
+        AlertDialog.Builder(this)
+            .setTitle("Todas las salas de Light Crusader (${ids.size})")
+            .setItems(labels) { _, idx ->
+                warpLightCrusaderRoomAndResume(ids[idx])
+            }
+            .setNegativeButton("Atrás") { _, _ -> openDebugMenu() }
+            .show()
+    }
+
+    private fun stepLightCrusaderDebugRoom(delta: Int, closeMenu: Boolean = false) {
+        if (!DEBUG_TOOLS_ENABLED || isLauncherVisible || activeSlot != GameSlot.LIGHT_CRUSADER) {
+            return
+        }
+        val now = android.os.SystemClock.uptimeMillis()
+        if (!closeMenu && now - lastDebugRoomStepMs < 200L) {
+            return
+        }
+        lastDebugRoomStepMs = now
+        val (targetId, targetLabel) = viewportView.withEngineLock {
+            val cur = engine.getDebugCurrentRoom()
+            val ids = engine.getDebugZoneIds()
+            val labels = engine.getDebugZoneLabels()
+            if (cur < 0 || ids.isEmpty()) {
+                -1 to ""
+            } else {
+                val curIdx = ids.indexOf(cur).let { if (it >= 0) it else 0 }
+                val nextIdx = (curIdx + delta + ids.size) % ids.size
+                val lbl = if (nextIdx < labels.size) labels[nextIdx] else formatLightCrusaderRoomId(ids[nextIdx])
+                ids[nextIdx] to lbl
+            }
+        }
+        if (targetId < 0) {
+            Toast.makeText(this, "Inicia o carga una partida primero para saltar de sala.", Toast.LENGTH_SHORT).show()
+            return
+        }
+        val ok = viewportView.withEngineLock { engine.debugWarpRoom(targetId) }
+        if (ok) {
+            lastReportedRoomId = targetId
+            updateTitleWithRoom(targetId)
+            if (closeMenu) {
+                setFullscreen(true)
+            }
+            debugRoomToast?.cancel()
+            debugRoomToast = Toast.makeText(
+                this,
+                targetLabel,
+                Toast.LENGTH_SHORT
+            ).also { it.show() }
+        } else {
+            Toast.makeText(this, "Inicia o carga una partida primero para saltar de sala.", Toast.LENGTH_SHORT).show()
+        }
+    }
+
+    private fun warpLightCrusaderRoomAndResume(roomId: Int) {
+        val ok = viewportView.withEngineLock { engine.debugWarpRoom(roomId) }
+        if (ok) {
+            lastReportedRoomId = roomId
+            updateTitleWithRoom(roomId)
+            setFullscreen(true)
+            Toast.makeText(
+                this,
+                "Viajando a ${formatLightCrusaderRoomId(roomId)}...",
+                Toast.LENGTH_SHORT
+            ).show()
+        } else {
+            Toast.makeText(this, "Inicia o carga una partida primero para teletransportarte.", Toast.LENGTH_SHORT).show()
+        }
+    }
+
     private fun syncPadState() {
         viewportView.setPad1State(touchPadMask or keyPadMask or axisPadMask)
     }
@@ -1748,16 +1928,24 @@ class MainActivity : Activity() {
 
     private fun updateTitleWithRoom(roomId: Int) {
         titleView.text = if (DEBUG_TOOLS_ENABLED) {
-            if (activeSlot == GameSlot.STORY_OF_THOR) {
-                if (roomId >= 0) {
-                    "${activeSlot.shortTitle} · Zona ${formatThorZoneId(roomId)}"
-                } else {
-                    "${activeSlot.shortTitle} · Zona --"
+            when (activeSlot) {
+                GameSlot.STORY_OF_THOR -> {
+                    if (roomId >= 0) {
+                        "${activeSlot.shortTitle} · Zona ${formatThorZoneId(roomId)}"
+                    } else {
+                        "${activeSlot.shortTitle} · Zona --"
+                    }
                 }
-            } else if (roomId >= 0) {
-                String.format("%s · Sala 0x%02X (%d)", activeSlot.shortTitle, roomId, roomId)
-            } else {
-                "${activeSlot.shortTitle} · Sala --"
+                GameSlot.LIGHT_CRUSADER -> {
+                    "${activeSlot.shortTitle} · ${formatLightCrusaderRoomId(roomId)}"
+                }
+                else -> {
+                    if (roomId >= 0) {
+                        String.format("%s · Sala 0x%02X (%d)", activeSlot.shortTitle, roomId, roomId)
+                    } else {
+                        "${activeSlot.shortTitle} · Sala --"
+                    }
+                }
             }
         } else {
             activeSlot.shortTitle
@@ -1951,6 +2139,23 @@ class MainActivity : Activity() {
             SoleilWarpTarget(0x0F00, "Casa del Jefe (CHIEF)"),
             SoleilWarpTarget(0x1000, "Mazmorra Secreta (ALTET.DUNGEON)"),
             SoleilWarpTarget(0x1200, "Isla Secreta (UCHI.ISLAND)")
+        )
+
+        private val LIGHT_CRUSADER_CURATED_ROOMS = listOf(
+            SoleilWarpTarget(0x0000, "★ Ciudad Green Row — Plaza inicial (test 16:9 / 8:7 / 1:1)"),
+            SoleilWarpTarget(0x0001, "★ Ciudad — Castillo / Trono (test HUD e interiores)"),
+            SoleilWarpTarget(0x0100, "★ Planta B1 — Inicio de mazmorra isométrica"),
+            SoleilWarpTarget(0x012D, "★ Planta B1 — Sala especial Plane A (0x012D)"),
+            SoleilWarpTarget(0x012E, "★ Planta B1 — Sala especial Plane A (0x012E)"),
+            SoleilWarpTarget(0x0200, "★ Planta B2 — Inicio"),
+            SoleilWarpTarget(0x0300, "★ Planta B3 — Inicio"),
+            SoleilWarpTarget(0x0400, "★ Planta B4 — Inicio"),
+            SoleilWarpTarget(0x042C, "★ Planta B4 — Sala especial (0x042C)"),
+            SoleilWarpTarget(0x0500, "★ Planta B5 — Inicio"),
+            SoleilWarpTarget(0x0531, "★ Planta B5 — Sala especial (0x0531)"),
+            SoleilWarpTarget(0x0600, "★ Planta B6 — Inicio"),
+            SoleilWarpTarget(0x0700, "★ Planta Final — P7-00"),
+            SoleilWarpTarget(0x0704, "★ Planta Final — P7-04")
         )
     }
 }

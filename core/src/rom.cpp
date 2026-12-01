@@ -184,6 +184,8 @@ bool RomImage::loadFromBytes(const uint8_t* data, size_t size, std::string& erro
         scanSoleilSpritePatches();
     } else if (header_.gameId == GameId::StoryOfThor) {
         scanThorData();
+    } else if (header_.gameId == GameId::LightCrusader) {
+        scanLightCrusaderData();
     }
     errorOut.clear();
     return true;
@@ -195,6 +197,7 @@ void RomImage::clear() {
     soleilSpritePatches_.clear();
     thorSpritePatches_.clear();
     thorZones_.clear();
+    lightCrusaderRooms_.clear();
     thorHooksInstalled_ = false;
     header_ = RomHeader{};
     loaded_ = false;
@@ -721,6 +724,86 @@ bool RomImage::findThorZone(int roomId, ThorZoneEntry& out) const {
     for (const auto& z : thorZones_) {
         if (z.roomId == target) {
             out = z;
+            return true;
+        }
+    }
+    return false;
+}
+
+void RomImage::scanLightCrusaderData() {
+    lightCrusaderRooms_.clear();
+    if (!loaded_ || header_.gameId != GameId::LightCrusader || data_.size() < 0x30000U) {
+        return;
+    }
+
+    // Tabla oficial de plantas en 0x007152:
+    //   0x007152: uint16 numFloors (8)
+    //   0x007154: uint32[8] punteros a cada planta (en ptr - 2 reside uint16 numRooms)
+    const uint16_t numFloors = read16(0x007152U);
+    if (numFloors == 0U || numFloors > 16U) {
+        return;
+    }
+
+    static constexpr const char* kFloorNames[8] = {
+        "Ciudad",
+        "Planta B1",
+        "Planta B2",
+        "Planta B3",
+        "Planta B4",
+        "Planta B5",
+        "Planta B6",
+        "Final"
+    };
+
+    for (uint32_t floor = 0U; floor < numFloors; ++floor) {
+        const uint32_t fPtr = read32(0x007154U + floor * 4U);
+        if (fPtr < 0x10000U || fPtr >= data_.size()) {
+            continue;
+        }
+        const uint16_t nRooms = read16(fPtr - 2U);
+        if (nRooms == 0U || nRooms > 128U) {
+            continue;
+        }
+        const char* floorName = (floor < 8U) ? kFloorNames[floor] : "Planta";
+        for (uint32_t r = 0U; r < nRooms; ++r) {
+            LightCrusaderRoomEntry entry{};
+            entry.roomId = static_cast<uint16_t>((floor << 8) | r);
+            char buf[48];
+            std::snprintf(buf, sizeof(buf), "P%u-%02X — %s (Sala %u)", floor, r, floorName, r);
+            entry.name = buf;
+            lightCrusaderRooms_.push_back(std::move(entry));
+        }
+    }
+}
+
+void RomImage::applyLightCrusaderRuntimePatches() {
+    if (!loaded_ || header_.gameId != GameId::LightCrusader || data_.size() < 0x40000U) {
+        return;
+    }
+
+    // Omitir el bucle redundante de verificacion de checksum en arranque (0x00038C..0x0003AE):
+    // RomImage ya valido el checksum oficial al cargar la ROM. Evita esperas en arranque
+    // y cualquier pantalla roja si se cambia de relacion de aspecto al iniciar.
+    if (read16(0x00038CU) == 0x207CU &&
+        read16(0x00038EU) == 0x0000U &&
+        read16(0x000390U) == 0x0200U &&
+        read16(0x0003A8U) == 0xB251U &&
+        read16(0x0003AAU) == 0x6600U) {
+        patchWord16(0x00038CU, 0x6000U); // bra.w +$22 -> 0x0003B0
+        patchWord16(0x00038EU, 0x0022U);
+        patchWord16(0x0003AAU, 0x4E71U); // nop
+        patchWord16(0x0003ACU, 0x4E71U); // nop
+    }
+}
+
+const std::vector<RomImage::LightCrusaderRoomEntry>& RomImage::lightCrusaderRooms() const {
+    return lightCrusaderRooms_;
+}
+
+bool RomImage::findLightCrusaderRoom(int roomId) const {
+    const uint16_t target = static_cast<uint16_t>(roomId & 0xFFFF);
+    for (const auto& r : lightCrusaderRooms_) {
+        if (r.roomId == target) {
             return true;
         }
     }

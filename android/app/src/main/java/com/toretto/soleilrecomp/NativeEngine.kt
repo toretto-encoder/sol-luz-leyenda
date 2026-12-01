@@ -39,8 +39,8 @@ enum class GameSlot(
     LIGHT_CRUSADER(
         gameId = 3,
         title = "Light Crusader",
-        shortTitle = "Light 6L",
-        subtitle = "Treasure · 1995 · Isométrico · 60 Hz",
+        shortTitle = "Light 7A",
+        subtitle = "Treasure · 1995 · Isométrico · 4:3 / 16:9 / 8:7 / 1:1",
         romFileName = "lightcrusader_local_rom.bin",
         sramFileName = "lightcrusader_save.srm",
         accentHex = "#C084FC"

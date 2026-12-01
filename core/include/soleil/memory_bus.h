@@ -61,6 +61,11 @@ public:
     bool warpThorRoom(int roomId);
     int getThorCurrentRoomId() const;
 
+    void applyLightCrusaderGodModeFrame();
+    void applyLightCrusaderDebugUnlockAll();
+    bool warpLightCrusaderRoom(int roomId);
+    int getLightCrusaderCurrentRoomId() const;
+
     int getCurrentRoomId() const;
 
     // Acceso de solo lectura a la RAM principal del 68000 (64 KB) para extension de mapa

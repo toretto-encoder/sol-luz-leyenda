@@ -78,6 +78,17 @@ public:
     const std::vector<ThorZoneEntry>& thorZones() const;
     bool findThorZone(int roomId, ThorZoneEntry& out) const;
 
+    // Datos y parches en memoria para Light Crusader (nunca modifican el archivo en disco):
+    // - Lee la tabla oficial de 8 plantas y 360 salas en 0x007152
+    // - Omite el bucle redundante de checksum en arranque
+    struct LightCrusaderRoomEntry {
+        uint16_t roomId{0};
+        std::string name;
+    };
+    void applyLightCrusaderRuntimePatches();
+    const std::vector<LightCrusaderRoomEntry>& lightCrusaderRooms() const;
+    bool findLightCrusaderRoom(int roomId) const;
+
     std::string summaryLine() const;
 
 private:
@@ -89,6 +100,7 @@ private:
 
     void scanSoleilSpritePatches();
     void scanThorData();
+    void scanLightCrusaderData();
     void patchWord16(uint32_t address, uint16_t value);
     static bool isSmdFormat(const uint8_t* data, size_t size);
     static std::vector<uint8_t> decodeSmd(const uint8_t* data, size_t size);
@@ -101,6 +113,7 @@ private:
     std::vector<RuntimeWordPatch> soleilSpritePatches_;
     std::vector<RuntimeWordPatch> thorSpritePatches_;
     std::vector<ThorZoneEntry> thorZones_;
+    std::vector<LightCrusaderRoomEntry> lightCrusaderRooms_;
     bool thorHooksInstalled_{false};
     RomHeader header_{};
     bool loaded_{false};

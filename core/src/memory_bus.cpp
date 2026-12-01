@@ -316,6 +316,109 @@ int MemoryBus::getThorCurrentRoomId() const {
     return static_cast<int>(readWramWord(0x0E40U));
 }
 
+void MemoryBus::applyLightCrusaderGodModeFrame() {
+    if (romGameId_ != GameId::LightCrusader || rom_ == nullptr || !rom_->isLoaded()) {
+        return;
+    }
+    const uint16_t mainMode = readWramWord(0xEA04U);
+    if (mainMode != 0x001CU && mainMode != 0x0020U) {
+        return;
+    }
+
+    // Buscar la entidad de Sir David (tipo 0) en la lista enlazada de entidades ($FFD000, igual que 0x0043A2)
+    uint32_t entAddr = 0xD000U;
+    for (int iter = 0; iter < 64 && entAddr <= 0xDF00U; ++iter) {
+        const uint16_t hdr = readWramWord(static_cast<uint16_t>(entAddr));
+        if ((hdr & 0x8000U) != 0U) {
+            const uint32_t descPtr =
+                (static_cast<uint32_t>(readWramWord(static_cast<uint16_t>(entAddr + 2U))) << 16) |
+                static_cast<uint32_t>(readWramWord(static_cast<uint16_t>(entAddr + 4U)));
+            if (descPtr < romSize_ && rom_->read16(descPtr) == 0x0000U) {
+                const uint16_t maxHp = static_cast<uint16_t>(
+                    std::max<int>(100, static_cast<int>(workRam_[0xEB00U]) * 10));
+                if (readWramWord(static_cast<uint16_t>(entAddr + 0x38U)) < maxHp) {
+                    writeWramWord(static_cast<uint16_t>(entAddr + 0x38U), maxHp);
+                }
+                break;
+            }
+        }
+        const uint16_t step = static_cast<uint16_t>(hdr & 0x1FFFU);
+        if (step == 0U || (step & 1U) != 0U) {
+            break;
+        }
+        entAddr += step;
+    }
+
+    // Mantener llenos los elementos magicos ya desbloqueados ($FFF130..$FFF133)
+    for (uint16_t addr = 0xF130U; addr <= 0xF133U; ++addr) {
+        if (workRam_[addr] > 0U && workRam_[addr] < 99U) {
+            workRam_[addr] = 99U;
+        }
+    }
+}
+
+void MemoryBus::applyLightCrusaderDebugUnlockAll() {
+    if (romGameId_ != GameId::LightCrusader || rom_ == nullptr || !rom_->isLoaded()) {
+        return;
+    }
+    const uint16_t mainMode = readWramWord(0xEA04U);
+    if (mainMode != 0x001CU && mainMode != 0x0020U) {
+        return;
+    }
+
+    // Vida maxima (99 * 10 = 990 HP), 9999 oro, 99 de los 4 elementos magicos (Tierra, Agua, Fuego, Aire)
+    // y todo el equipo oficial (8 espadas, 5 armaduras, 5 guanteletes, 3 accesorios en $FFF134..$FFF137).
+    workRam_[0xEB00U] = 99U;
+    writeWramWord(0xF028U, 9999U);
+    workRam_[0xF130U] = 99U;
+    workRam_[0xF131U] = 99U;
+    workRam_[0xF132U] = 99U;
+    workRam_[0xF133U] = 99U;
+    workRam_[0xF134U] = 0xFFU; // 8 espadas
+    workRam_[0xF135U] = 0x1FU; // 5 armaduras
+    workRam_[0xF136U] = 0x1FU; // 5 guanteletes
+    workRam_[0xF137U] = 0x07U; // 3 especiales
+
+    // Rellenar tambien la vida activa de Sir David al instante
+    applyLightCrusaderGodModeFrame();
+}
+
+bool MemoryBus::warpLightCrusaderRoom(int roomId) {
+    if (romGameId_ != GameId::LightCrusader || rom_ == nullptr || !rom_->isLoaded()) {
+        return false;
+    }
+    const uint16_t mainMode = readWramWord(0xEA04U);
+    if (mainMode != 0x001CU && mainMode != 0x0020U) {
+        return false;
+    }
+    const int baseRoomId = roomId & 0xFFFF;
+    if (!rom_->findLightCrusaderRoom(baseRoomId)) {
+        return false;
+    }
+
+    // Mecanismo oficial del selector Debug ROOM de Light Crusader (0x027A68 + 0x003B18 -> 0x003598):
+    // $FFF016 = (planta << 8) | sala, $FFEFE0 = 0 (entrada por defecto), $FFEA06 = 0x002A recarga limpia.
+    writeWramWord(0xF016U, static_cast<uint16_t>(baseRoomId));
+    writeWramWord(0xEFE0U, 0x0000U);
+    workRam_[0xEFE8U] = 0x00U;
+    workRam_[0xEC0FU] = 0x00U;
+    writeWramWord(0xC400U, 0x0000U);
+    writeWramWord(0xC404U, 0x0000U);
+    writeWramWord(0xEA06U, 0x002AU);
+    return true;
+}
+
+int MemoryBus::getLightCrusaderCurrentRoomId() const {
+    if (romGameId_ != GameId::LightCrusader) {
+        return -1;
+    }
+    const uint16_t mainMode = readWramWord(0xEA04U);
+    if (mainMode != 0x001CU && mainMode != 0x0020U) {
+        return -1;
+    }
+    return static_cast<int>(readWramWord(0xF016U));
+}
+
 int MemoryBus::getCurrentRoomId() const {
     if (rom_ == nullptr || !rom_->isLoaded()) {
         return -1;
@@ -326,8 +429,7 @@ int MemoryBus::getCurrentRoomId() const {
         case GameId::StoryOfThor:
             return getThorCurrentRoomId();
         case GameId::LightCrusader:
-            // Se conectara al registro de planta/sala de Light Crusader en Fase 7
-            return -1;
+            return getLightCrusaderCurrentRoomId();
         default:
             return -1;
     }

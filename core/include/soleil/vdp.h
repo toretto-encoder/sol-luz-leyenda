@@ -31,6 +31,7 @@ public:
     bool isHIntEnabled() const;
     bool isSoleilMapActive() const;
     bool isThorMapActive() const;
+    bool isLightCrusaderMapActive() const;
     bool isSoleilWorldMap() const;
     int soleilMapWidthPx() const;
     int soleilMapHeightPx() const;
@@ -161,6 +162,21 @@ private:
         ThorPlaneState planeB{};
     };
 
+    struct LightCrusaderMapContext {
+        bool active{false};
+        bool planeAActive{false};
+        bool planeBActive{false};
+        bool hasTopHud{false};
+        int baseCamXA{0};
+        int baseCamYA{0};
+        int baseHScrollA{0};
+        int baseVScrollA{0};
+        int baseCamXB{0};
+        int baseCamYB{0};
+        int baseHScrollB{0};
+        int baseVScrollB{0};
+    };
+
     void executeDma(MemoryBus& bus);
     void advanceAddress();
     uint16_t readVramWord(uint16_t addr) const;
@@ -191,6 +207,29 @@ private:
                               const ThorPlaneState& prevPlane,
                               ThorPlaneState& outPlane) const;
     void prepareThorFrameContext(const ThorMapContext& prevThorCtx);
+    uint16_t sampleLightCrusaderTile(uint16_t gridAddr, int worldX, int worldY) const;
+    int verifyLightCrusaderPlane(uint16_t gridAddr,
+                                 int candCamX,
+                                 int candCamY,
+                                 uint16_t planeBase,
+                                 int actualHScroll,
+                                 int actualVScroll) const;
+    bool tryActivateLightCrusaderPlane(uint16_t gridAddr,
+                                       uint16_t planeBase,
+                                       int actualHScroll,
+                                       int actualVScroll,
+                                       int wramCamX,
+                                       int wramCamY,
+                                       bool prevActive,
+                                       int prevCamX,
+                                       int prevCamY,
+                                       int prevHScroll,
+                                       int prevVScroll,
+                                       int& outCamX,
+                                       int& outCamY,
+                                       int& outHScroll,
+                                       int& outVScroll) const;
+    void prepareLightCrusaderFrameContext(const LightCrusaderMapContext& prevLcCtx);
     uint16_t sampleSoleilMetatile(uint16_t metaIdx, int fineX16, int fineY16) const;
     uint16_t sampleSoleilMapTile(int worldX,
                                  int worldY,
@@ -252,6 +291,7 @@ private:
     const RomImage* rom_{nullptr};
     SoleilMapContext mapCtx_{};
     ThorMapContext thorCtx_{};
+    LightCrusaderMapContext lcCtx_{};
     uint32_t thorAnimTick_{0};
     std::array<uint8_t, 65536> thorSavedWram_{};
     MenuWallMode menuWallMode_{MenuWallMode::None};
