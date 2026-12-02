@@ -4321,7 +4321,7 @@ void Vdp::renderScanline(int mdY, uint8_t* rgbaOut, int outW, int outH) const {
     // Marcas de salas de guardado ('S') y fuentes curativas ('H') en la pantalla de Mapa de Light Crusader
     // una vez descubiertas ($FFF180 + floor*8 + (room>>3), bit (room&7); planta 0 siempre visible).
     if (rom_ != nullptr && rom_->header().gameId == GameId::LightCrusader && lcMapScreenActive_ &&
-        workRam_ != nullptr && displayEnabled && mdY >= 0 && mdY < 224) {
+        workRam_ != nullptr && (regs_[1] & 0x40U) != 0U && mdY >= 0 && mdY < 224) {
         const uint8_t mapFloor = workRam_[0xEC06U];
         const auto& markers = rom_->lightCrusaderMapMarkers();
         if (mapFloor < 7U && !markers.empty()) {
