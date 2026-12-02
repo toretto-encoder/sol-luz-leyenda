@@ -1,6 +1,6 @@
 # Estado del Proyecto — Sol, Luz y Leyenda (Trilogía RPG Mega Drive para Android)
 
-> Última actualización: ***Soleil* (Fase 5N, commit `ac0a208`) y *The Story of Thor* (Fase 6L, commit `830c468`) COMPLETADOS, VERIFICADOS AL 100 % EN ANDROID Y CERRADOS DEFINITIVAMENTE (NO TOCAR)**. **Fase 7M (*Light Crusader*, APK `sol-luz-leyenda-fase7m-debug.apk`, pendiente de verificación en Android)**: eliminación de dientes/parpadeo en el borde inferior en `1:1` y `8:7`, marcas **`S`** (salas de guardado) y **`H`** (fuentes curativas) en el mapa una vez descubiertas, y dos nuevos **Cheats** en Debug (futuros Cheats en Fase 8): **Sin viento** y **Sin suelo de hielo resbaladizo**, más accesos directos de prueba en Debug.
+> Última actualización: ***Soleil* (Fase 5N, commit `ac0a208`) y *The Story of Thor* (Fase 6L, commit `830c468`) COMPLETADOS, VERIFICADOS AL 100 % EN ANDROID Y CERRADOS DEFINITIVAMENTE (NO TOCAR)**. **Fase 7N (*Light Crusader*, APK `sol-luz-leyenda-fase7n-debug.apk`, pendiente de verificación en Android)**: borde inferior `1:1`/`8:7` sin dientes verificado OK en 7M; corregidos los desfases de 2 bytes que impedían activar las marcas **`S`/`H`** del mapa (`0x02731A`) y el Cheat **Sin hielo** (`0x00DE6E`), y retirado el hook de `B02E` (corrientes de agua) para que Sir David nade normalmente en salas de agua manteniendo **Sin viento** en `B075`.
 
 ## 1. ROMs locales analizadas (NUNCA suben a GitHub — bloqueadas en `.gitignore`)
 - **`rom_local/Soleil (Spain).md`**: `2 MB` (`GM MK-01182-00`, oct 1994), binario directo, Región `'E'` (PAL → motor a 60 Hz), 3 botones (`'J'`), SRAM `8 KB` (`0x200001–0x203FFF`), checksum `0x9878`.
@@ -420,7 +420,16 @@
      - **Sin suelo de hielo (`$A130E4`):** hooks `0x00DE70 -> 0x1FFE90` y `0x00E5BA -> 0x1FFEB0`, enmascarando el bit 1 de `$FFEB38` (flag de inercia/deslizamiento sobre hielo) en tiempo real sin necesidad de salir de la sala.
      - Añadidos indicadores `-VIENTO` / `-HIELO` en cabecera y accesos directos de prueba en **Debug → ★ Saltar a zona destacada (pruebas 7M)** (`P3-0B`, `P3-21`, `P1-29`, `P1-2A`, `P1-27`, `P4-08`, `P4-1C`).
   4. **APK Fase 7M (`NativeEngine.kt`, `build.gradle.kts`, `android-apk.yml`):**
-     - Título `Light 7M` y artefacto `sol-luz-leyenda-fase7m-debug.apk` (`versionCode = 58`, `versionName = "0.8.12-fase7m"`).
+     - Título `Light 7M` y artefacto `sol-luz-leyenda-fase7m-debug.apk` (`versionCode = 58`, `versionName = "0.8.12-fase7m"`, commits `55bd3c2`/`45cd52f`). Verificado OK en Android: fin de dientes en `1:1`/`8:7` y Sin viento en `P4-08`. Detectados desfases de 2 bytes en los hooks de mapa (`0x027318 -> 0x02731A`) e hielo (`0x00DE70 -> 0x00DE6E`) y solapamiento de `B02E` con corrientes de agua (`P1-27`).
+- **Fase 7N (en curso — corrección exacta de marcas `S`/`H` en mapa, Cheat Sin hielo y natación en agua intacta en *Light Crusader*, *Soleil* y *The Story of Thor* 100 % intactos):**
+  1. **Activación real de marcas `S` y `H` en el mapa (`rom.cpp`):**
+     - Corregida la dirección exacta del hook `jsr $000221C6` en `0x02731A` (antes `0x027318`), activando `$A130E0` cada fotograma mientras el Mapa está abierto.
+  2. **Activación real del Cheat Sin suelo de hielo (`rom.cpp`):**
+     - Corregida la dirección exacta del hook `move.b ($EB38).w, d7; bsr.w $00E05A` en `0x00DE6E` (antes `0x00DE70`), enmascarando el bit 1 de `$FFEB38` junto a `0x00E5BA`.
+  3. **Natación en salas de agua 100 % intacta (`rom.cpp`):**
+     - Retirado el hook sobre `B02E` (`0x00AE70`/`0x00AE88`, corrientes de agua en `P1-27`, `P2-2B/2C/2E`, `P3-35/36`) para que Sir David nunca camine sobre el agua; **Sin viento** actúa exclusivamente sobre `B075` (`0x00AFEC`).
+  4. **APK Fase 7N (`NativeEngine.kt`, `MainActivity.kt`, `build.gradle.kts`, `android-apk.yml`):**
+     - Título `Light 7N` y artefacto `sol-luz-leyenda-fase7n-debug.apk` (`versionCode = 59`, `versionName = "0.8.13-fase7n"`).
 
 ## 3. Resumen del estado actual y hoja de ruta
 - **Launcher y juegos:** Pantalla **«Sol, Luz y Leyenda»** con *Soleil*, *The Story of Thor* y *Light Crusader* funcionando a 60 Hz, ROM y guardado SRAM independientes por juego (`soleil_save.srm`, `thor_save.srm`, `lightcrusader_save.srm`).

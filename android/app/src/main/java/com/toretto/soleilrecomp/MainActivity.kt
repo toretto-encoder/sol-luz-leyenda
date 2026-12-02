@@ -1608,7 +1608,7 @@ class MainActivity : Activity() {
             "Sin suelo de hielo (Cheat): ${if (noIceOn) "ACTIVO" else "OFF"}",
             "Desbloquear todo (990 HP + 9999 Oro + Magias + Equipo)",
             "Velocidad rápida: ${ff}x (toca para cambiar)",
-            "★ Saltar a zona destacada (pruebas 7M)...",
+            "★ Saltar a zona destacada (pruebas 7N)...",
             "Sala anterior (-1 / L2) [Actual: $roomTag]",
             "Sala siguiente (+1 / R2) [Actual: $roomTag]",
             "Elegir cualquier sala ($roomCount salas)..."
@@ -1696,17 +1696,15 @@ class MainActivity : Activity() {
 
     private fun openLightCrusaderCuratedWarpMenu() {
         val entries = arrayOf(
-            0x030B to "★ [7M] Borde 1:1 / 8:7 — P3-0B (Planta B3)",
-            0x0321 to "★ [7M] Borde 1:1 / 8:7 — P3-21 (Planta B3)",
-            0x0129 to "★ [7M] Mapa (S) Guardado — P1-29 (Planta B1)",
-            0x012A to "★ [7M] Mapa (H) Fuente Curativa — P1-2A (Planta B1)",
-            0x0127 to "★ [7M] Cheat Viento (constante) — P1-27 (Planta B1)",
-            0x0408 to "★ [7M] Cheat Viento (ráfagas) — P4-08 (Planta B4)",
-            0x041C to "★ [7M] Cheat Hielo resbaladizo — P4-1C (Planta B4)"
+            0x0129 to "★ [7N] Mapa (S) Guardado — P1-29 (Planta B1)",
+            0x012A to "★ [7N] Mapa (H) Fuente Curativa — P1-2A (Planta B1)",
+            0x0408 to "★ [7N] Cheat Viento (ráfagas) — P4-08 (Planta B4)",
+            0x041C to "★ [7N] Cheat Hielo resbaladizo — P4-1C (Planta B4)",
+            0x0127 to "★ [7N] Sala de agua (verificar natación) — P1-27 (Planta B1)"
         )
         val labels = Array(entries.size) { i -> entries[i].second }
         AlertDialog.Builder(this)
-            .setTitle("Zonas de prueba · Light Crusader 7M")
+            .setTitle("Zonas de prueba · Light Crusader 7N")
             .setItems(labels) { _, idx ->
                 warpLightCrusaderRoomAndResume(entries[idx].first)
             }
