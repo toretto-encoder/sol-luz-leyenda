@@ -1,6 +1,6 @@
 # Estado del Proyecto — Sol, Luz y Leyenda (Trilogía RPG Mega Drive para Android)
 
-> Última actualización: ***Soleil* (Fase 5N, commit `ac0a208`) y *The Story of Thor* (Fase 6L, commit `830c468`) COMPLETADOS, VERIFICADOS AL 100 % EN ANDROID Y CERRADOS DEFINITIVAMENTE (NO TOCAR)**. **Fase 7O (*Light Crusader*, APK `sol-luz-leyenda-fase7o-debug.apk`, pendiente de verificación rápida en agua)**: borde `1:1`/`8:7`, marcas `S`/`H` en el mapa, Cheat **Sin suelo de hielo** y **Sin viento** (`P4-08`) verificados OK en 7N; en 7O el Cheat **Sin viento ni corrientes** elimina también el empuje de las corrientes de agua (`0x00AEA8`) manteniendo intacta la natación (`0x00AEAE`) en `P1-27`, `P2-2B/2C/2E` y `P3-35/36`.
+> Última actualización: ***Soleil* (Fase 5N, commit `ac0a208`) y *The Story of Thor* (Fase 6L, commit `830c468`) COMPLETADOS, VERIFICADOS AL 100 % EN ANDROID Y CERRADOS DEFINITIVAMENTE (NO TOCAR)**. **Fase 7O (*Light Crusader*, commit `98f70ea`, APK `sol-luz-leyenda-fase7o-debug.apk`) VERIFICADA AL 100 % EN ANDROID**: borde inferior `1:1`/`8:7` sin dientes ni parpadeo, marcas **`S`** (salas de guardado) y **`H`** (fuentes curativas) en el mapa una vez descubiertas, **Doble Salto**, **Sin viento ni corrientes** (viento a ráfagas + corrientes de agua manteniendo intacta la natación), **Sin suelo de hielo** (los tres en Debug, futuros Cheats en Fase 8) y mando de 6 botones con accesos directos (`X` Mapa, `Y` Inventario, `Z` Magia). El usuario avanza por el sótano **B4** en el testeo completo antes de cerrar Fase 7 y pasar a Fase 8.
 
 ## 1. ROMs locales analizadas (NUNCA suben a GitHub — bloqueadas en `.gitignore`)
 - **`rom_local/Soleil (Spain).md`**: `2 MB` (`GM MK-01182-00`, oct 1994), binario directo, Región `'E'` (PAL → motor a 60 Hz), 3 botones (`'J'`), SRAM `8 KB` (`0x200001–0x203FFF`), checksum `0x9878`.
@@ -430,11 +430,11 @@
      - Retirado el hook sobre `B02E` (`0x00AE70`/`0x00AE88`, corrientes de agua en `P1-27`, `P2-2B/2C/2E`, `P3-35/36`) para que Sir David nunca camine sobre el agua; **Sin viento** actúa exclusivamente sobre `B075` (`0x00AFEC`).
   4. **APK Fase 7N (`NativeEngine.kt`, `MainActivity.kt`, `build.gradle.kts`, `android-apk.yml`):**
      - Título `Light 7N` y artefacto `sol-luz-leyenda-fase7n-debug.apk` (`versionCode = 59`, `versionName = "0.8.13-fase7n"`, commit `4da89c7`). **Verificados OK en Android:** marcas `S`/`H` en mapa, Cheat Sin suelo de hielo y Sin viento en `P4-08`.
-- **Fase 7O (en curso — eliminar corriente de agua manteniendo la natación intacta en *Light Crusader*, *Soleil* y *The Story of Thor* 100 % intactos):**
+- **Fase 7O (commit `98f70ea`, VERIFICADA AL 100 % EN ANDROID — eliminar corriente de agua manteniendo la natación intacta en *Light Crusader*, *Soleil* y *The Story of Thor* 100 % intactos):**
   1. **Sin corriente en salas de agua conservando la natación (`rom.cpp`, `MainActivity.kt`):**
-     - En `B02E` (`P1-27`, `P2-2B/2C/2E`, `P3-35/36`), el hook ahora intercepta exclusivamente `0x00AEA8` (`jsr $0001673A`, el empuje de corriente) y `0x00AE70` (partículas de corriente), retornando directo a `0x00AEAE` (`bset #5,$0007(a4)` + evento `$36`) para que Sir David nade con total libertad sin ser arrastrado y sin caminar sobre el agua. Opción renombrada a **Sin viento ni corrientes (Cheat)**.
+     - En `B02E` (`P1-27`, `P2-2B/2C/2E`, `P3-35/36`), el hook ahora intercepta exclusivamente `0x00AEA8` (`jsr $0001673A`, el empuje de corriente) y `0x00AE70` (partículas de corriente), retornando directo a `0x00AEAE` (`bset #5,$0007(a4)` + evento `$36`) para que Sir David nade con total libertad sin ser arrastrado y sin caminar sobre el agua. Opción renombrada a **Sin viento ni corrientes (Cheat)**. **Verificado OK en Android.**
   2. **APK Fase 7O (`NativeEngine.kt`, `MainActivity.kt`, `build.gradle.kts`, `android-apk.yml`):**
-     - Título `Light 7O` y artefacto `sol-luz-leyenda-fase7o-debug.apk` (`versionCode = 60`, `versionName = "0.8.14-fase7o"`).
+     - Título `Light 7O` y artefacto `sol-luz-leyenda-fase7o-debug.apk` (`versionCode = 60`, `versionName = "0.8.14-fase7o"`, commit `98f70ea`). **Verificada al 100 % en Android.**
 
 ## 3. Resumen del estado actual y hoja de ruta
 - **Launcher y juegos:** Pantalla **«Sol, Luz y Leyenda»** con *Soleil*, *The Story of Thor* y *Light Crusader* funcionando a 60 Hz, ROM y guardado SRAM independientes por juego (`soleil_save.srm`, `thor_save.srm`, `lightcrusader_save.srm`).
@@ -446,10 +446,10 @@
   - **Regla:** no tocar ni regresar nada de *The Story of Thor* en fases siguientes.
 - **Controles y rendimiento:** Hilo dedicado acoplado a VSync de 60 Hz, audio FM + PSG a 44.100 Hz estéreo, soporte físico y táctil de 3 y 6 botones (verificado en Retroid Pocket Classic `8:7`, Anbernic RG Rotate `1:1` y Retroid Pocket DUO `16:9`), remapeador `A/B/C` + `X/Y/Z/Mode`.
 - **Próximos pasos acordados:**
-  1. **Fase 7 — *Light Crusader* (`rom_local/Light Crusader (Europe) (En,Fr,De,Es).md`, 2 MB) — en testeo final completo (Fase 7L verificada):**
-     - `4:3`, `16:9`, `8:7` y `1:1` reales, transiciones limpias, HUD completo, textos de inventario en español corregidos, doble pulsación en inventario eliminada, Modo Dios operativo, **Doble Salto** en Debug (futuro Cheat) y **6 botones con accesos directos `X` (Mapa), `Y` (Inventario) y `Z` (Magia)**. Pendiente únicamente terminar el recorrido completo del juego para cerrar Fase 7 definitivamente.
+  1. **Fase 7 — *Light Crusader* (`rom_local/Light Crusader (Europe) (En,Fr,De,Es).md`, 2 MB) — en testeo final completo (Fase 7O verificada; el usuario va por el sótano B4):**
+     - `4:3`, `16:9`, `8:7` y `1:1` reales (bordes inferiores `1:1`/`8:7` sin dientes), transiciones limpias, HUD completo, textos de inventario en español corregidos, doble pulsación en inventario eliminada, marcas **`S`** (guardado) y **`H`** (fuente curativa) en el mapa al descubrir cada sala, Modo Dios operativo, **6 botones con accesos directos `X` (Mapa), `Y` (Inventario) y `Z` (Magia)**, y tres **Cheats** verificados en Debug (futuros Cheats de Fase 8): **Doble Salto**, **Sin viento ni corrientes** (conservando natación) y **Sin suelo de hielo**. Pendiente únicamente terminar el recorrido desde **B4** hasta el final para cerrar Fase 7 definitivamente.
   2. **Fase 8 — Edición Definitiva («La Trinidad Dorada»):**
-     - Retirar `DEBUG_TOOLS_ENABLED` (incluyendo botón `Debug` y atajos `L2`/`R2`), diseño visual final del launcher y menús, remapeo de botones independiente/personalizable por juego, sistema propio de logros offline, filtros visuales (CRT/Scanlines/LCD), soporte de BSO remasterizada local, sección de **Cheats** (incluyendo el Doble Salto de *Light Crusader*) y Save States.
+     - Retirar `DEBUG_TOOLS_ENABLED` (incluyendo botón `Debug` y atajos `L2`/`R2`), diseño visual final del launcher y menús, remapeo de botones independiente/personalizable por juego, sistema propio de logros offline, filtros visuales (CRT/Scanlines/LCD), soporte de BSO remasterizada local, sección de **Cheats** (incluyendo Doble Salto, Sin viento ni corrientes y Sin suelo de hielo en *Light Crusader*) y Save States.
 
 ## 4. Notas técnicas
 - En este PC Windows no hay Java/C++/CMake locales; toda la compilación de APK ocurre en **GitHub Actions** (`ubuntu-latest`).
