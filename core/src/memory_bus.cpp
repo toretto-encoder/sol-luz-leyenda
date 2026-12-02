@@ -79,6 +79,7 @@ void MemoryBus::reset(bool clearSram) {
     pad1IdleLines_ = 0;
     thorWarpPending_ = false;
     thorExtSat_.fill(0);
+    lightCrusaderGodMode_ = false;
 }
 
 void MemoryBus::setPad1State(uint16_t buttonsMask) {
@@ -316,6 +317,10 @@ int MemoryBus::getThorCurrentRoomId() const {
     return static_cast<int>(readWramWord(0x0E40U));
 }
 
+void MemoryBus::setLightCrusaderGodMode(bool enabled) {
+    lightCrusaderGodMode_ = enabled;
+}
+
 void MemoryBus::applyLightCrusaderGodModeFrame() {
     if (romGameId_ != GameId::LightCrusader || rom_ == nullptr || !rom_->isLoaded()) {
         return;
@@ -325,31 +330,57 @@ void MemoryBus::applyLightCrusaderGodModeFrame() {
         return;
     }
 
-    // Buscar la entidad de Sir David (tipo 0 en byte 0 del descriptor, igual que cmp.b (a0),d3 en 0x0043B8)
-    uint32_t entAddr = 0xD000U;
-    for (int iter = 0; iter < 128 && entAddr <= 0xE700U; ++iter) {
-        const uint16_t hdr = readWramWord(static_cast<uint16_t>(entAddr));
-        if ((hdr & 0x8000U) != 0U) {
-            const uint32_t descPtr =
-                (static_cast<uint32_t>(readWramWord(static_cast<uint16_t>(entAddr + 2U))) << 16) |
-                static_cast<uint32_t>(readWramWord(static_cast<uint16_t>(entAddr + 4U)));
-            if (descPtr < romSize_ && rom_->read8(descPtr) == 0x00U) {
-                const uint16_t maxHp = static_cast<uint16_t>(
-                    std::max<int>(100, static_cast<int>(workRam_[0xEB00U]) * 10));
-                if (readWramWord(static_cast<uint16_t>(entAddr + 0x38U)) < maxHp) {
-                    writeWramWord(static_cast<uint16_t>(entAddr + 0x38U), maxHp);
+    const uint16_t maxHp = static_cast<uint16_t>(
+        std::max<int>(100, static_cast<int>(workRam_[0xEB00U]) * 10));
+
+    // Punteros directos oficiales de Light Crusader a la entidad activa de Sir David:
+    //   $FFAA0A (leido por el HUD en 0x02300A para dibujar VIDA JUGADOR)
+    //   $FFE88C / $FFE88A (escritos en 0x00E322 / 0x00E2E2 / 0x01AEDE)
+    bool healedDirect = false;
+    auto healEntityPtr = [&](uint16_t entPtr) {
+        if (entPtr < 0xD000U || entPtr > 0xE7C0U || (entPtr & 1U) != 0U) {
+            return;
+        }
+        const uint16_t hdr = readWramWord(entPtr);
+        if ((hdr & 0x8000U) == 0U) {
+            return;
+        }
+        if (readWramWord(static_cast<uint16_t>(entPtr + 0x38U)) < maxHp) {
+            writeWramWord(static_cast<uint16_t>(entPtr + 0x38U), maxHp);
+        }
+        healedDirect = true;
+    };
+
+    healEntityPtr(readWramWord(0xAA0AU));
+    healEntityPtr(readWramWord(0xE88CU));
+    healEntityPtr(readWramWord(0xE88AU));
+
+    if (!healedDirect) {
+        // Respaldo: recorrido de la lista de entidades en $FFD000 (0x0043A2)
+        uint32_t entAddr = 0xD000U;
+        for (int iter = 0; iter < 128 && entAddr <= 0xE7C0U; ++iter) {
+            const uint16_t hdr = readWramWord(static_cast<uint16_t>(entAddr));
+            if ((hdr & 0x8000U) != 0U) {
+                const uint32_t descPtr =
+                    (static_cast<uint32_t>(readWramWord(static_cast<uint16_t>(entAddr + 2U))) << 16) |
+                    static_cast<uint32_t>(readWramWord(static_cast<uint16_t>(entAddr + 4U)));
+                if (descPtr > 0U && descPtr < romSize_ && rom_->read8(descPtr) == 0x00U) {
+                    if (readWramWord(static_cast<uint16_t>(entAddr + 0x38U)) < maxHp) {
+                        writeWramWord(static_cast<uint16_t>(entAddr + 0x38U), maxHp);
+                    }
+                    break;
                 }
-                if (readWramWord(0xF010U) < maxHp) {
-                    writeWramWord(0xF010U, maxHp);
-                }
+            }
+            const uint16_t step = ((hdr & 0x8000U) != 0U) ? static_cast<uint16_t>(hdr & 0x1FFFU) : hdr;
+            if (step == 0U || (step & 1U) != 0U) {
                 break;
             }
+            entAddr += step;
         }
-        const uint16_t step = ((hdr & 0x8000U) != 0U) ? static_cast<uint16_t>(hdr & 0x1FFFU) : hdr;
-        if (step == 0U || (step & 1U) != 0U) {
-            break;
-        }
-        entAddr += step;
+    }
+
+    if (readWramWord(0xF010U) < maxHp) {
+        writeWramWord(0xF010U, maxHp);
     }
 
     // Mantener llenos los elementos magicos ya desbloqueados ($FFF130..$FFF133)
@@ -677,6 +708,13 @@ uint8_t MemoryBus::read8(uint32_t address) const {
             case 0x0AU: word = thorCamPadY_; break;
             default: break;
         }
+        return ((addr & 1U) == 0U) ? static_cast<uint8_t>(word >> 8)
+                                   : static_cast<uint8_t>(word & 0xFFU);
+    }
+
+    // 0xA130EC - 0xA130ED: Registro virtual de Modo Dios para Light Crusader (0 = off, 1 = on)
+    if (romGameId_ == GameId::LightCrusader && (addr == 0xA130ECU || addr == 0xA130EDU)) {
+        const uint16_t word = lightCrusaderGodMode_ ? 0x0001U : 0x0000U;
         return ((addr & 1U) == 0U) ? static_cast<uint8_t>(word >> 8)
                                    : static_cast<uint8_t>(word & 0xFFU);
     }

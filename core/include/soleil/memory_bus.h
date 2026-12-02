@@ -61,6 +61,7 @@ public:
     bool warpThorRoom(int roomId);
     int getThorCurrentRoomId() const;
 
+    void setLightCrusaderGodMode(bool enabled);
     void applyLightCrusaderGodModeFrame();
     void applyLightCrusaderDebugUnlockAll();
     bool warpLightCrusaderRoom(int roomId);
@@ -108,6 +109,7 @@ private:
     uint16_t thorWarpSpawnX_{160};
     uint16_t thorWarpSpawnY_{144};
     std::array<uint8_t, 1024> thorExtSat_{};
+    bool lightCrusaderGodMode_{false};
 
     std::array<uint8_t, 65536> workRam_{};
     std::array<uint8_t, 8192> sram_{};

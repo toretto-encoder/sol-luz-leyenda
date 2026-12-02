@@ -116,6 +116,7 @@ bool Engine::isOverclock68k() const {
 
 void Engine::setDebugGodMode(bool enabled) {
     debugGodMode_ = enabled;
+    bus_.setLightCrusaderGodMode(enabled);
     if (enabled && rom_.isLoaded() && rom_.header().gameId == GameId::LightCrusader) {
         bus_.applyLightCrusaderGodModeFrame();
     }

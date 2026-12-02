@@ -1588,7 +1588,7 @@ class MainActivity : Activity() {
         val roomCount = viewportView.withEngineLock { engine.getDebugZoneIds().size }
         val items = arrayOf(
             "Sin ralentizaciones (Turbo 68K): ${if (overclockOn) "ACTIVO" else "OFF (1x)"}",
-            "Modo Dios (Vida y Magia infinitas): ${if (godMode) "ACTIVO" else "OFF"}",
+            "Modo Dios (Invulnerable + 1 golpe): ${if (godMode) "ACTIVO" else "OFF"}",
             "Desbloquear todo (990 HP + 9999 Oro + Magias + Equipo)",
             "Velocidad rápida: ${ff}x (toca para cambiar)",
             "Sala anterior (-1 / L2) [Actual: $roomTag]",
