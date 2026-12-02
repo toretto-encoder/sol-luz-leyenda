@@ -1,6 +1,6 @@
 # Estado del Proyecto — Sol, Luz y Leyenda (Trilogía RPG Mega Drive para Android)
 
-> Última actualización: ***Soleil* (Fase 5N, commit `ac0a208`) y *The Story of Thor* (Fase 6L, commit `830c468`) COMPLETADOS, VERIFICADOS AL 100 % EN ANDROID Y CERRADOS DEFINITIVAMENTE (NO TOCAR)**. **Fase 7L (*Light Crusader*, APK `sol-luz-leyenda-fase7l-debug.apk`) compilándose en GitHub Actions**: corrección completa de los textos de categorías cortados en el inventario (`COMIDA`, `BEBIDA`, `LLAVE`, `ESPECIAL`, `NOTAS`, etc. en las 5 tablas de offsets), corrección del bug original de doble pulsación en la cruceta del inventario (`0x001DFC`), **Doble Salto** activable desde Debug (futuro Cheat en Fase 8, `0x00DB92`) y soporte de **mando de 6 botones con accesos directos** en `X` (Mapa), `Y` (Inventario) y `Z` (Magia).
+> Última actualización: ***Soleil* (Fase 5N, commit `ac0a208`) y *The Story of Thor* (Fase 6L, commit `830c468`) COMPLETADOS, VERIFICADOS AL 100 % EN ANDROID Y CERRADOS DEFINITIVAMENTE (NO TOCAR)**. **Fase 7L (*Light Crusader*, commit `f439188`, APK `sol-luz-leyenda-fase7l-debug.apk`) VERIFICADA AL 100 % EN ANDROID**: categorías de inventario en español completas, corrección del bug original de doble pulsación en la cruceta del inventario, **Doble Salto** (en Debug, futuro Cheat en Fase 8) y **mando de 6 botones con accesos directos** en `X` (Mapa), `Y` (Inventario) y `Z` (Magia). El usuario continúa el testeo completo del juego antes de cerrar Fase 7 y pasar a Fase 8.
 
 ## 1. ROMs locales analizadas (NUNCA suben a GitHub — bloqueadas en `.gitignore`)
 - **`rom_local/Soleil (Spain).md`**: `2 MB` (`GM MK-01182-00`, oct 1994), binario directo, Región `'E'` (PAL → motor a 60 Hz), 3 botones (`'J'`), SRAM `8 KB` (`0x200001–0x203FFF`), checksum `0x9878`.
@@ -398,17 +398,17 @@
      - Título `Light 7J` y artefacto `sol-luz-leyenda-fase7j-debug.apk` (`versionCode = 55`, `versionName = "0.8.9-fase7j"`, commit `8d62e5c`).
 - **Fase 7K (commit `703e1db`, verificada en Android):**
   - Modo Dios reparado mediante registro virtual `$A130EC` + trampolín 68000 (`0x0122C2 -> 0x1FFD00`) y curación directa vía `$FFAA0A`/`$FFE88C`/`$FFE88A`. Verificado OK en Android (invulnerabilidad y vida/magia infinitas operativas).
-- **Fase 7L (en curso — arreglos de inventario + Doble Salto + accesos directos 6 botones en *Light Crusader*, *Soleil* y *The Story of Thor* 100 % intactos):**
+- **Fase 7L (commit `f439188`, VERIFICADA AL 100 % EN ANDROID — arreglos de inventario + Doble Salto + accesos directos 6 botones en *Light Crusader*, *Soleil* y *The Story of Thor* 100 % intactos):**
   1. **Categorías de objetos completas en el inventario (`rom.cpp`):**
-     - Actualizadas las **5 tablas de offsets relativos** (`0x1B1E3E`, `0x1B21D0`, `0x1B2620`, `0x1B29B0` [ES] y `0x1B2D36`) que apuntan al bloque compartido `0x1B2258..0x1B22C9`, corrigiendo definitivamente las palabras cortadas (`E`, `IDA`, `AL`, `EBIDA`) por `LLAVE`, `COMIDA`, `ESPECIAL`, `BEBIDA`, `NOTAS`, etc.
+     - Actualizadas las **5 tablas de offsets relativos** (`0x1B1E3E`, `0x1B21D0`, `0x1B2620`, `0x1B29B0` [ES] y `0x1B2D36`) que apuntan al bloque compartido `0x1B2258..0x1B22C9`, corrigiendo definitivamente las palabras cortadas (`E`, `IDA`, `AL`, `EBIDA`) por `LLAVE`, `COMIDA`, `ESPECIAL`, `BEBIDA`, `NOTAS`, etc. **Verificado OK en Android.**
   2. **Corrección de dobles pulsaciones en el inventario (`rom.cpp`):**
-     - Trampolín `0x001DFC -> 0x1FFD80` en la rutina original de auto-repetición de menús: limpia `($EBA1).w` al soltar la cruceta para que el temporizador (`$EBA0`) no se acumule entre toques cortos consecutivos en la misma dirección.
+     - Trampolín `0x001DFC -> 0x1FFD80` en la rutina original de auto-repetición de menús: limpia `($EBA1).w` al soltar la cruceta para que el temporizador (`$EBA0`) no se acumule entre toques cortos consecutivos en la misma dirección. **Verificado OK en Android.**
   3. **Mecánica de Doble Salto en Debug / futuro Cheat (`rom.cpp`, `memory_bus.h/cpp`, `engine.h/cpp`, `jni_bridge.cpp`, `NativeEngine.kt`, `MainActivity.kt`):**
-     - Trampolín `0x00DB92 -> 0x1FFDA0` controlado por `$A130EE` (activación) y `$A130EA` (usado en el salto actual, restablecido automáticamente al tocar suelo o cambiar de sala). Activación desde el menú Debug con indicador `· 2xSALTO` en la barra superior.
+     - Trampolín `0x00DB92 -> 0x1FFDA0` controlado por `$A130EE` (activación) y `$A130EA` (usado en el salto actual, restablecido automáticamente al tocar suelo o cambiar de sala). Activación desde el menú Debug con indicador `· 2xSALTO` en la barra superior (se mantendrá como **Cheat** opcional en Fase 8). **Verificado OK en Android.**
   4. **Mando de 6 botones con accesos directos `X` (Mapa), `Y` (Inventario) y `Z` (Magia) (`rom.cpp`, `memory_bus.h/cpp`, `MainActivity.kt`):**
-     - Habilitado soporte de 6 botones en *Light Crusader* (`h.hasSixButton = true` en `rom.cpp`, manteniendo el sondeo interno del juego en 3 botones para evitar conflictos) y lectura edge-triggered en `$A130E8` / `$A130E6` mediante trampolines `0x00378A -> 0x1FFDE0`, `0x003AB4 -> 0x1FFE20` y `0x003B0A -> 0x1FFE50` (abrir y cerrar directamente Mapa `0x027172`, Inventario `0x026812` y Magia `0x026D12`). Etiquetas actualizadas en el menú `Botones`.
+     - Habilitado soporte de 6 botones en *Light Crusader* (`h.hasSixButton = true` en `rom.cpp`, manteniendo el sondeo interno del juego en 3 botones para evitar conflictos) y lectura edge-triggered en `$A130E8` / `$A130E6` mediante trampolines `0x00378A -> 0x1FFDE0`, `0x003AB4 -> 0x1FFE20` y `0x003B0A -> 0x1FFE50` (abrir y cerrar directamente Mapa `0x027172`, Inventario `0x026812` y Magia `0x026D12`). Etiquetas actualizadas en el menú `Botones`. **Verificado OK en Android.**
   5. **APK Fase 7L (`NativeEngine.kt`, `build.gradle.kts`, `android-apk.yml`):**
-     - Título `Light 7L` y artefacto `sol-luz-leyenda-fase7l-debug.apk` (`versionCode = 57`, `versionName = "0.8.11-fase7l"`).
+     - Título `Light 7L` y artefacto `sol-luz-leyenda-fase7l-debug.apk` (`versionCode = 57`, `versionName = "0.8.11-fase7l"`, commit `f439188`). **Verificada al 100 % en Android.**
 
 ## 3. Resumen del estado actual y hoja de ruta
 - **Launcher y juegos:** Pantalla **«Sol, Luz y Leyenda»** con *Soleil*, *The Story of Thor* y *Light Crusader* funcionando a 60 Hz, ROM y guardado SRAM independientes por juego (`soleil_save.srm`, `thor_save.srm`, `lightcrusader_save.srm`).
@@ -420,10 +420,10 @@
   - **Regla:** no tocar ni regresar nada de *The Story of Thor* en fases siguientes.
 - **Controles y rendimiento:** Hilo dedicado acoplado a VSync de 60 Hz, audio FM + PSG a 44.100 Hz estéreo, soporte físico y táctil de 3 y 6 botones (verificado en Retroid Pocket Classic `8:7`, Anbernic RG Rotate `1:1` y Retroid Pocket DUO `16:9`), remapeador `A/B/C` + `X/Y/Z/Mode`.
 - **Próximos pasos acordados:**
-  1. **Fase 7 — *Light Crusader* (`rom_local/Light Crusader (Europe) (En,Fr,De,Es).md`, 2 MB):**
-     - Perfil extendido (`16:9`, `8:7`, `1:1`) completamente aislado para su motor isométrico, HUD, menús y Modo Debug (con accesos directos «listos para probar» por cada cambio, según regla permanente de `INSTRUCCIONES.md`), sin tocar *Soleil* ni *The Story of Thor*.
+  1. **Fase 7 — *Light Crusader* (`rom_local/Light Crusader (Europe) (En,Fr,De,Es).md`, 2 MB) — en testeo final completo (Fase 7L verificada):**
+     - `4:3`, `16:9`, `8:7` y `1:1` reales, transiciones limpias, HUD completo, textos de inventario en español corregidos, doble pulsación en inventario eliminada, Modo Dios operativo, **Doble Salto** en Debug (futuro Cheat) y **6 botones con accesos directos `X` (Mapa), `Y` (Inventario) y `Z` (Magia)**. Pendiente únicamente terminar el recorrido completo del juego para cerrar Fase 7 definitivamente.
   2. **Fase 8 — Edición Definitiva («La Trinidad Dorada»):**
-     - Retirar `DEBUG_TOOLS_ENABLED` (incluyendo botón `Debug` y atajos `L2`/`R2`), diseño visual final del launcher y menús, sistema propio de logros offline, filtros visuales (CRT/Scanlines/LCD), soporte de BSO remasterizada local, trucos opcionales y Save States.
+     - Retirar `DEBUG_TOOLS_ENABLED` (incluyendo botón `Debug` y atajos `L2`/`R2`), diseño visual final del launcher y menús, remapeo de botones independiente/personalizable por juego, sistema propio de logros offline, filtros visuales (CRT/Scanlines/LCD), soporte de BSO remasterizada local, sección de **Cheats** (incluyendo el Doble Salto de *Light Crusader*) y Save States.
 
 ## 4. Notas técnicas
 - En este PC Windows no hay Java/C++/CMake locales; toda la compilación de APK ocurre en **GitHub Actions** (`ubuntu-latest`).
