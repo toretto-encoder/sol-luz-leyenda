@@ -1604,11 +1604,11 @@ class MainActivity : Activity() {
             "Sin ralentizaciones (Turbo 68K): ${if (overclockOn) "ACTIVO" else "OFF (1x)"}",
             "Modo Dios (Invulnerable + Vida/Magia): ${if (godMode) "ACTIVO" else "OFF"}",
             "Doble Salto (Cheat): ${if (doubleJumpOn) "ACTIVO" else "OFF"}",
-            "Sin viento (Cheat): ${if (noWindOn) "ACTIVO" else "OFF"}",
+            "Sin viento ni corrientes (Cheat): ${if (noWindOn) "ACTIVO" else "OFF"}",
             "Sin suelo de hielo (Cheat): ${if (noIceOn) "ACTIVO" else "OFF"}",
             "Desbloquear todo (990 HP + 9999 Oro + Magias + Equipo)",
             "Velocidad rápida: ${ff}x (toca para cambiar)",
-            "★ Saltar a zona destacada (pruebas 7N)...",
+            "★ Saltar a zona destacada (pruebas 7O)...",
             "Sala anterior (-1 / L2) [Actual: $roomTag]",
             "Sala siguiente (+1 / R2) [Actual: $roomTag]",
             "Elegir cualquier sala ($roomCount salas)..."
@@ -1696,15 +1696,15 @@ class MainActivity : Activity() {
 
     private fun openLightCrusaderCuratedWarpMenu() {
         val entries = arrayOf(
-            0x0129 to "★ [7N] Mapa (S) Guardado — P1-29 (Planta B1)",
-            0x012A to "★ [7N] Mapa (H) Fuente Curativa — P1-2A (Planta B1)",
-            0x0408 to "★ [7N] Cheat Viento (ráfagas) — P4-08 (Planta B4)",
-            0x041C to "★ [7N] Cheat Hielo resbaladizo — P4-1C (Planta B4)",
-            0x0127 to "★ [7N] Sala de agua (verificar natación) — P1-27 (Planta B1)"
+            0x0127 to "★ [7O] Agua sin corriente (nadando) — P1-27 (Planta B1)",
+            0x0408 to "★ [7O] Viento a ráfagas — P4-08 (Planta B4)",
+            0x041C to "★ [7O] Hielo resbaladizo — P4-1C (Planta B4)",
+            0x0129 to "★ [7O] Mapa (S) Guardado — P1-29 (Planta B1)",
+            0x012A to "★ [7O] Mapa (H) Fuente Curativa — P1-2A (Planta B1)"
         )
         val labels = Array(entries.size) { i -> entries[i].second }
         AlertDialog.Builder(this)
-            .setTitle("Zonas de prueba · Light Crusader 7N")
+            .setTitle("Zonas de prueba · Light Crusader 7O")
             .setItems(labels) { _, idx ->
                 warpLightCrusaderRoomAndResume(entries[idx].first)
             }

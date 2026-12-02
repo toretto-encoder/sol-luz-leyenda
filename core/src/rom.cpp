@@ -1473,8 +1473,11 @@ void RomImage::applyLightCrusaderRuntimePatches() {
                 patchWord16(0x00E5BEU, 0xFEB0U);
             }
 
-            // 10c) Cheat Sin Viento ($A130E2): anula empuje y particulas de viento en B075 (0x00AFEC),
-            //      sin tocar B02E (corrientes de agua / natacion).
+            // 10c) Cheat Sin Viento ni Corrientes ($A130E2):
+            //      - B075 (0x00AFEC): anula empuje y particulas de viento a rafagas (P4-08).
+            //      - B02E (0x00AEA8 y 0x00AE70): omite SOLO el empuje de corriente (jsr $0001673A) y sus
+            //        particulas, ejecutando siempre 0x00AEAE (bset #5,$0007(a4) + evento $36) para conservar
+            //        la natacion normal en salas de agua (P1-27, P2-2B/2C/2E, P3-35/36).
             if (read16(0x00AFECU) == 0x4A6DU && read16(0x00AFEEU) == 0x0008U && read16(0x00AFF0U) == 0x670AU) {
                 static constexpr uint16_t kNoWindB075Stub[] = {
                     0x4A79U, 0x00A1U, 0x30E2U,          // tst.w  ($00A130E2).l
@@ -1493,6 +1496,37 @@ void RomImage::applyLightCrusaderRuntimePatches() {
                 patchWord16(0x00AFECU, 0x4EF9U);
                 patchWord16(0x00AFEEU, 0x001FU);
                 patchWord16(0x00AFF0U, 0xFF10U);
+            }
+            if (read16(0x00AEA8U) == 0x4EB9U && read16(0x00AEAAU) == 0x0001U && read16(0x00AEACU) == 0x673AU &&
+                read16(0x00AE70U) == 0x532DU && read16(0x00AE72U) == 0x003CU && read16(0x00AE74U) == 0x6610U) {
+                static constexpr uint16_t kNoCurrentPushStub[] = {
+                    0x4A79U, 0x00A1U, 0x30E2U,          // tst.w  ($00A130E2).l
+                    0x6702U,                            // beq.s  +2
+                    0x4E75U,                            // rts (vuelve directo a 0x00AEAE -> natacion intacta)
+                    0x4EF9U, 0x0001U, 0x673AU           // jmp    ($0001673A).l
+                };
+                for (size_t i = 0; i < sizeof(kNoCurrentPushStub) / sizeof(kNoCurrentPushStub[0]); ++i) {
+                    patchWord16(0x1FFED0U + static_cast<uint32_t>(i * 2U), kNoCurrentPushStub[i]);
+                }
+                patchWord16(0x00AEA8U, 0x4EB9U);
+                patchWord16(0x00AEAAU, 0x001FU);
+                patchWord16(0x00AEACU, 0xFED0U);
+
+                static constexpr uint16_t kNoCurrentPartStub[] = {
+                    0x4A79U, 0x00A1U, 0x30E2U,          // tst.w  ($00A130E2).l
+                    0x6702U,                            // beq.s  +2
+                    0x4E75U,                            // rts
+                    0x532DU, 0x003CU,                   // subq.b #1, $003C(a5)
+                    0x6606U,                            // bne.s  +6 -> rts
+                    0x4EF9U, 0x0000U, 0xAE76U,          // jmp    ($0000AE76).l
+                    0x4E75U                             // rts
+                };
+                for (size_t i = 0; i < sizeof(kNoCurrentPartStub) / sizeof(kNoCurrentPartStub[0]); ++i) {
+                    patchWord16(0x1FFEF0U + static_cast<uint32_t>(i * 2U), kNoCurrentPartStub[i]);
+                }
+                patchWord16(0x00AE70U, 0x4EF9U);
+                patchWord16(0x00AE72U, 0x001FU);
+                patchWord16(0x00AE74U, 0xFEF0U);
             }
         }
     }

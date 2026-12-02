@@ -1,6 +1,6 @@
 # Estado del Proyecto — Sol, Luz y Leyenda (Trilogía RPG Mega Drive para Android)
 
-> Última actualización: ***Soleil* (Fase 5N, commit `ac0a208`) y *The Story of Thor* (Fase 6L, commit `830c468`) COMPLETADOS, VERIFICADOS AL 100 % EN ANDROID Y CERRADOS DEFINITIVAMENTE (NO TOCAR)**. **Fase 7N (*Light Crusader*, APK `sol-luz-leyenda-fase7n-debug.apk`, pendiente de verificación en Android)**: borde inferior `1:1`/`8:7` sin dientes verificado OK en 7M; corregidos los desfases de 2 bytes que impedían activar las marcas **`S`/`H`** del mapa (`0x02731A`) y el Cheat **Sin hielo** (`0x00DE6E`), y retirado el hook de `B02E` (corrientes de agua) para que Sir David nade normalmente en salas de agua manteniendo **Sin viento** en `B075`.
+> Última actualización: ***Soleil* (Fase 5N, commit `ac0a208`) y *The Story of Thor* (Fase 6L, commit `830c468`) COMPLETADOS, VERIFICADOS AL 100 % EN ANDROID Y CERRADOS DEFINITIVAMENTE (NO TOCAR)**. **Fase 7O (*Light Crusader*, APK `sol-luz-leyenda-fase7o-debug.apk`, pendiente de verificación rápida en agua)**: borde `1:1`/`8:7`, marcas `S`/`H` en el mapa, Cheat **Sin suelo de hielo** y **Sin viento** (`P4-08`) verificados OK en 7N; en 7O el Cheat **Sin viento ni corrientes** elimina también el empuje de las corrientes de agua (`0x00AEA8`) manteniendo intacta la natación (`0x00AEAE`) en `P1-27`, `P2-2B/2C/2E` y `P3-35/36`.
 
 ## 1. ROMs locales analizadas (NUNCA suben a GitHub — bloqueadas en `.gitignore`)
 - **`rom_local/Soleil (Spain).md`**: `2 MB` (`GM MK-01182-00`, oct 1994), binario directo, Región `'E'` (PAL → motor a 60 Hz), 3 botones (`'J'`), SRAM `8 KB` (`0x200001–0x203FFF`), checksum `0x9878`.
@@ -429,7 +429,12 @@
   3. **Natación en salas de agua 100 % intacta (`rom.cpp`):**
      - Retirado el hook sobre `B02E` (`0x00AE70`/`0x00AE88`, corrientes de agua en `P1-27`, `P2-2B/2C/2E`, `P3-35/36`) para que Sir David nunca camine sobre el agua; **Sin viento** actúa exclusivamente sobre `B075` (`0x00AFEC`).
   4. **APK Fase 7N (`NativeEngine.kt`, `MainActivity.kt`, `build.gradle.kts`, `android-apk.yml`):**
-     - Título `Light 7N` y artefacto `sol-luz-leyenda-fase7n-debug.apk` (`versionCode = 59`, `versionName = "0.8.13-fase7n"`).
+     - Título `Light 7N` y artefacto `sol-luz-leyenda-fase7n-debug.apk` (`versionCode = 59`, `versionName = "0.8.13-fase7n"`, commit `4da89c7`). **Verificados OK en Android:** marcas `S`/`H` en mapa, Cheat Sin suelo de hielo y Sin viento en `P4-08`.
+- **Fase 7O (en curso — eliminar corriente de agua manteniendo la natación intacta en *Light Crusader*, *Soleil* y *The Story of Thor* 100 % intactos):**
+  1. **Sin corriente en salas de agua conservando la natación (`rom.cpp`, `MainActivity.kt`):**
+     - En `B02E` (`P1-27`, `P2-2B/2C/2E`, `P3-35/36`), el hook ahora intercepta exclusivamente `0x00AEA8` (`jsr $0001673A`, el empuje de corriente) y `0x00AE70` (partículas de corriente), retornando directo a `0x00AEAE` (`bset #5,$0007(a4)` + evento `$36`) para que Sir David nade con total libertad sin ser arrastrado y sin caminar sobre el agua. Opción renombrada a **Sin viento ni corrientes (Cheat)**.
+  2. **APK Fase 7O (`NativeEngine.kt`, `MainActivity.kt`, `build.gradle.kts`, `android-apk.yml`):**
+     - Título `Light 7O` y artefacto `sol-luz-leyenda-fase7o-debug.apk` (`versionCode = 60`, `versionName = "0.8.14-fase7o"`).
 
 ## 3. Resumen del estado actual y hoja de ruta
 - **Launcher y juegos:** Pantalla **«Sol, Luz y Leyenda»** con *Soleil*, *The Story of Thor* y *Light Crusader* funcionando a 60 Hz, ROM y guardado SRAM independientes por juego (`soleil_save.srm`, `thor_save.srm`, `lightcrusader_save.srm`).
