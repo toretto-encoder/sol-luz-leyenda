@@ -87,8 +87,16 @@ public:
         uint16_t spawnY{0x0080};
         std::string name;
     };
+    struct LightCrusaderMapMarker {
+        uint8_t floor{0};
+        uint8_t room{0};
+        int16_t screenX{0};
+        int16_t screenY{0};
+        char glyph{0}; // 'S' = guardado (C001), 'H' = fuente curativa (3003)
+    };
     void applyLightCrusaderRuntimePatches();
     const std::vector<LightCrusaderRoomEntry>& lightCrusaderRooms() const;
+    const std::vector<LightCrusaderMapMarker>& lightCrusaderMapMarkers() const;
     bool findLightCrusaderRoom(int roomId, LightCrusaderRoomEntry& out) const;
 
     std::string summaryLine() const;
@@ -116,6 +124,7 @@ private:
     std::vector<RuntimeWordPatch> thorSpritePatches_;
     std::vector<ThorZoneEntry> thorZones_;
     std::vector<LightCrusaderRoomEntry> lightCrusaderRooms_;
+    std::vector<LightCrusaderMapMarker> lightCrusaderMapMarkers_;
     bool thorHooksInstalled_{false};
     RomHeader header_{};
     bool loaded_{false};

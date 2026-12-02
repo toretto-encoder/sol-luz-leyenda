@@ -735,6 +735,7 @@ bool RomImage::findThorZone(int roomId, ThorZoneEntry& out) const {
 
 void RomImage::scanLightCrusaderData() {
     lightCrusaderRooms_.clear();
+    lightCrusaderMapMarkers_.clear();
     if (!loaded_ || header_.gameId != GameId::LightCrusader || data_.size() < 0x30000U) {
         return;
     }
@@ -746,6 +747,9 @@ void RomImage::scanLightCrusaderData() {
     if (numFloors == 0U || numFloors > 16U) {
         return;
     }
+
+    // Tabla de cuadriculas 16x16 del mapa (leida en 0x02216A desde 0x0002803E).
+    const uint32_t mapGridTable = read32(0x0002803EU);
 
     static constexpr const char* kFloorNames[8] = {
         "Ciudad",
@@ -767,6 +771,16 @@ void RomImage::scanLightCrusaderData() {
         if (nRooms == 0U || nRooms > 128U) {
             continue;
         }
+
+        uint32_t floorGridBase = 0U;
+        if (floor < 7U && mapGridTable >= 0x10000U && mapGridTable + floor * 2U + 2U <= data_.size()) {
+            const int16_t gridRel = static_cast<int16_t>(read16(mapGridTable + floor * 2U));
+            const int64_t gSigned = static_cast<int64_t>(mapGridTable + floor * 2U) + static_cast<int64_t>(gridRel);
+            if (gSigned >= 0 && static_cast<uint64_t>(gSigned + 256U) <= data_.size()) {
+                floorGridBase = static_cast<uint32_t>(gSigned);
+            }
+        }
+
         const char* floorName = (floor < 8U) ? kFloorNames[floor] : "Planta";
         for (uint32_t r = 0U; r < nRooms; ++r) {
             LightCrusaderRoomEntry entry{};
@@ -774,30 +788,89 @@ void RomImage::scanLightCrusaderData() {
             entry.spawnX = 0x0080U;
             entry.spawnY = 0x0080U;
 
+            bool foundSpawn = false;
+            bool hasSavePoint = false;
+            bool hasHealFountain = false;
+
             // Extraer coordenadas (isoX, isoY) de la primera puerta oficial (registro 0xCxxx)
-            // de la sala (358/360 salas) para que Sir David aparezca siempre sobre suelo valido.
+            // y detectar automaticamente puntos de guardado (0xC001) y fuentes curativas (0x3003).
             const uint32_t roomEntryAddr = fPtr + r * 4U;
             if (roomEntryAddr + 4U <= data_.size()) {
                 const int16_t relOff = static_cast<int16_t>(read16(roomEntryAddr + 2U));
                 const int64_t listAddrSigned = static_cast<int64_t>(roomEntryAddr + 2U) + static_cast<int64_t>(relOff);
                 if (listAddrSigned >= 0 && static_cast<uint64_t>(listAddrSigned + 8U) <= data_.size()) {
                     uint32_t p = static_cast<uint32_t>(listAddrSigned);
-                    for (int k = 0; k < 64 && p + 8U <= data_.size(); ++k) {
+                    for (int k = 0; k < 64 && p + 6U <= data_.size(); ++k) {
                         const uint16_t w0 = read16(p);
                         if (w0 == 0xFFFFU) {
                             break;
                         }
+                        if (w0 == 0xC001U) {
+                            hasSavePoint = true;
+                        } else if (w0 == 0x3003U) {
+                            hasHealFountain = true;
+                        }
                         if ((w0 & 0x8000U) != 0U) {
-                            if ((w0 & 0xF000U) == 0xC000U) {
+                            if (!foundSpawn && (w0 & 0xF000U) == 0xC000U && p + 8U <= data_.size()) {
                                 entry.spawnX = read16(p + 4U);
                                 entry.spawnY = read16(p + 6U);
-                                break;
+                                foundSpawn = true;
                             }
                             p += 8U;
                         } else {
                             p += 6U;
                         }
                     }
+                }
+            }
+
+            if ((hasSavePoint || hasHealFountain) && floorGridBase != 0U) {
+                int sumX = 0;
+                int sumY = 0;
+                int cnt = 0;
+                for (int gy = 0; gy < 16; ++gy) {
+                    for (int gx = 0; gx < 16; ++gx) {
+                        if ((data_[floorGridBase + static_cast<uint32_t>(gy * 16 + gx)] & 0x3FU) == r) {
+                            sumX += gx * 2 + 1;
+                            sumY += gy * 2 + 1;
+                            ++cnt;
+                        }
+                    }
+                }
+                if (cnt > 0) {
+                    int mx = (sumX + cnt / 2) / cnt;
+                    int my = (sumY + cnt / 2) / cnt;
+                    // Si el centroide cae fuera de la sala (p. ej. sala en L), usar la celda mas cercana.
+                    const int cgx = std::clamp(mx >> 1, 0, 15);
+                    const int cgy = std::clamp(my >> 1, 0, 15);
+                    if ((data_[floorGridBase + static_cast<uint32_t>(cgy * 16 + cgx)] & 0x3FU) != r) {
+                        int bestDist = 1 << 20;
+                        int bestMx = mx;
+                        int bestMy = my;
+                        for (int gy = 0; gy < 16; ++gy) {
+                            for (int gx = 0; gx < 16; ++gx) {
+                                if ((data_[floorGridBase + static_cast<uint32_t>(gy * 16 + gx)] & 0x3FU) == r) {
+                                    const int tx = gx * 2 + 1;
+                                    const int ty = gy * 2 + 1;
+                                    const int d = (tx - mx) * (tx - mx) + (ty - my) * (ty - my);
+                                    if (d < bestDist) {
+                                        bestDist = d;
+                                        bestMx = tx;
+                                        bestMy = ty;
+                                    }
+                                }
+                            }
+                        }
+                        mx = bestMx;
+                        my = bestMy;
+                    }
+                    LightCrusaderMapMarker marker{};
+                    marker.floor = static_cast<uint8_t>(floor);
+                    marker.room = static_cast<uint8_t>(r);
+                    marker.screenX = static_cast<int16_t>((mx - my) * 4 + 128);
+                    marker.screenY = static_cast<int16_t>((mx + my) * 4);
+                    marker.glyph = hasSavePoint ? 'S' : 'H';
+                    lightCrusaderMapMarkers_.push_back(marker);
                 }
             }
 
@@ -1340,6 +1413,125 @@ void RomImage::applyLightCrusaderRuntimePatches() {
         }
     }
 
+    // 10) Sonda de pantalla de Mapa activa (0x027318 -> 0x1FFE80) + Cheats Sin Hielo ($A130E4)
+    //     y Sin Viento ($A130E2) en 0x1FFE80..0x1FFF34 (Fase 7M):
+    if (data_.size() >= 0x200000U) {
+        bool freeM = true;
+        for (uint32_t a = 0x1FFE80U; a < 0x1FFF40U; ++a) {
+            if (data_[a] != 0xFFU && data_[a] != 0x00U) {
+                freeM = false;
+                break;
+            }
+        }
+        if (freeM) {
+            // 10a) Mapa abierto (0x027318: jsr $000221C6): marca $A130E0 = 1 cada fotograma del mapa.
+            if (read16(0x027318U) == 0x4EB9U && read16(0x02731AU) == 0x0002U && read16(0x02731CU) == 0x21C6U) {
+                static constexpr uint16_t kMapActiveStub[] = {
+                    0x33FCU, 0x0001U, 0x00A1U, 0x30E0U, // move.w #1, ($00A130E0).l
+                    0x4EF9U, 0x0002U, 0x21C6U           // jmp    ($000221C6).l
+                };
+                for (size_t i = 0; i < sizeof(kMapActiveStub) / sizeof(kMapActiveStub[0]); ++i) {
+                    patchWord16(0x1FFE80U + static_cast<uint32_t>(i * 2U), kMapActiveStub[i]);
+                }
+                patchWord16(0x027318U, 0x4EB9U);
+                patchWord16(0x02731AU, 0x001FU);
+                patchWord16(0x02731CU, 0xFE80U);
+            }
+
+            // 10b) Cheat Sin Hielo ($A130E4): enmascara el bit 1 de $FFEB38 en 0x00DE70 y 0x00E5BA.
+            if (read16(0x00DE70U) == 0x1E38U && read16(0x00DE72U) == 0xEB38U &&
+                read16(0x00DE74U) == 0x6100U && read16(0x00DE76U) == 0x01E6U &&
+                read16(0x00E5BAU) == 0x0838U && read16(0x00E5BCU) == 0x0001U && read16(0x00E5BEU) == 0xEB38U) {
+                static constexpr uint16_t kNoIceMoveStub[] = {
+                    0x1E38U, 0xEB38U,                   // move.b ($EB38).w, d7
+                    0x4A79U, 0x00A1U, 0x30E4U,          // tst.w  ($00A130E4).l
+                    0x6704U,                            // beq.s  +4
+                    0x0207U, 0x00FDU,                   // andi.b #$FD, d7
+                    0x4EF9U, 0x0000U, 0xE05AU           // jmp    ($0000E05A).l
+                };
+                for (size_t i = 0; i < sizeof(kNoIceMoveStub) / sizeof(kNoIceMoveStub[0]); ++i) {
+                    patchWord16(0x1FFE90U + static_cast<uint32_t>(i * 2U), kNoIceMoveStub[i]);
+                }
+                patchWord16(0x00DE70U, 0x4EB9U);
+                patchWord16(0x00DE72U, 0x001FU);
+                patchWord16(0x00DE74U, 0xFE90U);
+                patchWord16(0x00DE76U, 0x4E71U);
+
+                static constexpr uint16_t kNoIceStopStub[] = {
+                    0x4A79U, 0x00A1U, 0x30E4U,          // tst.w  ($00A130E4).l
+                    0x6608U,                            // bne.s  +8 -> ori #$04, ccr
+                    0x0838U, 0x0001U, 0xEB38U,          // btst   #1, ($EB38).w
+                    0x4E75U,                            // rts
+                    0x003CU, 0x0004U,                   // ori    #$04, ccr (Z=1)
+                    0x4E75U                             // rts
+                };
+                for (size_t i = 0; i < sizeof(kNoIceStopStub) / sizeof(kNoIceStopStub[0]); ++i) {
+                    patchWord16(0x1FFEB0U + static_cast<uint32_t>(i * 2U), kNoIceStopStub[i]);
+                }
+                patchWord16(0x00E5BAU, 0x4EB9U);
+                patchWord16(0x00E5BCU, 0x001FU);
+                patchWord16(0x00E5BEU, 0xFEB0U);
+            }
+
+            // 10c) Cheat Sin Viento ($A130E2): anula empuje y particulas de viento en B02E (0x00AE70/0x00AE88)
+            //      y B075 (0x00AFEC).
+            if (read16(0x00AE88U) == 0x302CU && read16(0x00AE8AU) == 0x0006U &&
+                read16(0x00AE8CU) == 0x0240U && read16(0x00AE8EU) == 0x3000U &&
+                read16(0x00AE70U) == 0x532DU && read16(0x00AE72U) == 0x003CU && read16(0x00AE74U) == 0x6610U &&
+                read16(0x00AFECU) == 0x4A6DU && read16(0x00AFEEU) == 0x0008U && read16(0x00AFF0U) == 0x670AU) {
+                static constexpr uint16_t kNoWindB02EPushStub[] = {
+                    0x4A79U, 0x00A1U, 0x30E2U,          // tst.w  ($00A130E2).l
+                    0x6702U,                            // beq.s  +2
+                    0x4E75U,                            // rts
+                    0x302CU, 0x0006U,                   // move.w $0006(a4), d0
+                    0x0240U, 0x3000U,                   // andi.w #$3000, d0
+                    0x4EF9U, 0x0000U, 0xAE90U           // jmp    ($0000AE90).l
+                };
+                for (size_t i = 0; i < sizeof(kNoWindB02EPushStub) / sizeof(kNoWindB02EPushStub[0]); ++i) {
+                    patchWord16(0x1FFED0U + static_cast<uint32_t>(i * 2U), kNoWindB02EPushStub[i]);
+                }
+                patchWord16(0x00AE88U, 0x4EF9U);
+                patchWord16(0x00AE8AU, 0x001FU);
+                patchWord16(0x00AE8CU, 0xFED0U);
+                patchWord16(0x00AE8EU, 0x4E71U);
+
+                static constexpr uint16_t kNoWindB02EPartStub[] = {
+                    0x4A79U, 0x00A1U, 0x30E2U,          // tst.w  ($00A130E2).l
+                    0x6702U,                            // beq.s  +2
+                    0x4E75U,                            // rts
+                    0x532DU, 0x003CU,                   // subq.b #1, $003C(a5)
+                    0x6606U,                            // bne.s  +6 -> rts
+                    0x4EF9U, 0x0000U, 0xAE76U,          // jmp    ($0000AE76).l
+                    0x4E75U                             // rts
+                };
+                for (size_t i = 0; i < sizeof(kNoWindB02EPartStub) / sizeof(kNoWindB02EPartStub[0]); ++i) {
+                    patchWord16(0x1FFEF0U + static_cast<uint32_t>(i * 2U), kNoWindB02EPartStub[i]);
+                }
+                patchWord16(0x00AE70U, 0x4EF9U);
+                patchWord16(0x00AE72U, 0x001FU);
+                patchWord16(0x00AE74U, 0xFEF0U);
+
+                static constexpr uint16_t kNoWindB075Stub[] = {
+                    0x4A79U, 0x00A1U, 0x30E2U,          // tst.w  ($00A130E2).l
+                    0x670AU,                            // beq.s  +10
+                    0x42ADU, 0x0028U,                   // clr.l  $0028(a5)
+                    0x42ADU, 0x002CU,                   // clr.l  $002C(a5)
+                    0x4E75U,                            // rts
+                    0x4A6DU, 0x0008U,                   // tst.w  $0008(a5)
+                    0x6706U,                            // beq.s  +6
+                    0x4EF9U, 0x0000U, 0xAFF2U,          // jmp    ($0000AFF2).l
+                    0x4EF9U, 0x0000U, 0xAFFCU           // jmp    ($0000AFFC).l
+                };
+                for (size_t i = 0; i < sizeof(kNoWindB075Stub) / sizeof(kNoWindB075Stub[0]); ++i) {
+                    patchWord16(0x1FFF10U + static_cast<uint32_t>(i * 2U), kNoWindB075Stub[i]);
+                }
+                patchWord16(0x00AFECU, 0x4EF9U);
+                patchWord16(0x00AFEEU, 0x001FU);
+                patchWord16(0x00AFF0U, 0xFF10U);
+            }
+        }
+    }
+
     // Recalcular el checksum de cabecera (0x00018E) en memoria tras aplicar los parches de texto.
     if (data_.size() >= 0x202U) {
         uint16_t sum = 0U;
@@ -1353,6 +1545,10 @@ void RomImage::applyLightCrusaderRuntimePatches() {
 
 const std::vector<RomImage::LightCrusaderRoomEntry>& RomImage::lightCrusaderRooms() const {
     return lightCrusaderRooms_;
+}
+
+const std::vector<RomImage::LightCrusaderMapMarker>& RomImage::lightCrusaderMapMarkers() const {
+    return lightCrusaderMapMarkers_;
 }
 
 bool RomImage::findLightCrusaderRoom(int roomId, LightCrusaderRoomEntry& out) const {

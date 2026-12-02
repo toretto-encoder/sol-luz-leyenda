@@ -63,6 +63,9 @@ public:
 
     void setLightCrusaderGodMode(bool enabled);
     void setLightCrusaderDoubleJump(bool enabled);
+    void setLightCrusaderNoWind(bool enabled);
+    void setLightCrusaderNoIce(bool enabled);
+    bool isLightCrusaderMapScreenActive() const;
     void onLightCrusaderFrame();
     void applyLightCrusaderGodModeFrame();
     void applyLightCrusaderDebugUnlockAll();
@@ -113,7 +116,10 @@ private:
     std::array<uint8_t, 1024> thorExtSat_{};
     bool lightCrusaderGodMode_{false};
     bool lightCrusaderDoubleJump_{false};
+    bool lightCrusaderNoWind_{false};
+    bool lightCrusaderNoIce_{false};
     bool lcDoubleJumpUsed_{false};
+    uint8_t lcMapScreenLatch_{0};
     uint16_t lcMenuTarget_{0};
     uint16_t lcXyzPressed_{0};
     uint16_t lcXyzLatched_{0};

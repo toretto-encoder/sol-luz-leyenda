@@ -83,7 +83,10 @@ void MemoryBus::reset(bool clearSram) {
     thorExtSat_.fill(0);
     lightCrusaderGodMode_ = false;
     lightCrusaderDoubleJump_ = false;
+    lightCrusaderNoWind_ = false;
+    lightCrusaderNoIce_ = false;
     lcDoubleJumpUsed_ = false;
+    lcMapScreenLatch_ = 0;
     lcMenuTarget_ = 0;
     lcXyzPressed_ = 0;
     lcXyzLatched_ = 0;
@@ -348,9 +351,24 @@ void MemoryBus::setLightCrusaderDoubleJump(bool enabled) {
     }
 }
 
+void MemoryBus::setLightCrusaderNoWind(bool enabled) {
+    lightCrusaderNoWind_ = enabled;
+}
+
+void MemoryBus::setLightCrusaderNoIce(bool enabled) {
+    lightCrusaderNoIce_ = enabled;
+}
+
+bool MemoryBus::isLightCrusaderMapScreenActive() const {
+    return romGameId_ == GameId::LightCrusader && lcMapScreenLatch_ > 0U;
+}
+
 void MemoryBus::onLightCrusaderFrame() {
     if (romGameId_ != GameId::LightCrusader) {
         return;
+    }
+    if (lcMapScreenLatch_ > 0U) {
+        --lcMapScreenLatch_;
     }
     lcXyzPressed_ = lcXyzLatched_;
     lcXyzLatched_ = 0U;
@@ -765,15 +783,21 @@ uint8_t MemoryBus::read8(uint32_t address) const {
                                    : static_cast<uint8_t>(word & 0xFFU);
     }
 
-    // 0xA130E6 - 0xA130EF: Registros virtuales para Light Crusader
+    // 0xA130E0 - 0xA130EF: Registros virtuales para Light Crusader
+    //   0xA130E0: pantalla de Mapa activa (escrito por el hook 0x027318 -> 0x1FFE80)
+    //   0xA130E2: Cheat Sin Viento activo (0/1)
+    //   0xA130E4: Cheat Sin Hielo resbaladizo activo (0/1)
     //   0xA130E6: destino de menu de acceso directo (0=MAIN, 1=MAP, 2=INV, 3=MAGIC)
     //   0xA130E8: boton X/Y/Z recien pulsado en este frame (0=ninguno, 1=X, 2=Y, 3=Z)
     //   0xA130EA: doble salto ya usado en el salto actual (0/1)
     //   0xA130EC: Modo Dios activo (0/1)
     //   0xA130EE: Doble Salto activo (0/1)
-    if (romGameId_ == GameId::LightCrusader && addr >= 0xA130E6U && addr <= 0xA130EFU) {
+    if (romGameId_ == GameId::LightCrusader && addr >= 0xA130E0U && addr <= 0xA130EFU) {
         uint16_t word = 0U;
         switch (addr & 0x0EU) {
+            case 0x00U: word = (lcMapScreenLatch_ > 0U) ? 0x0001U : 0x0000U; break;
+            case 0x02U: word = lightCrusaderNoWind_ ? 0x0001U : 0x0000U; break;
+            case 0x04U: word = lightCrusaderNoIce_ ? 0x0001U : 0x0000U; break;
             case 0x06U: word = lcMenuTarget_; break;
             case 0x08U: word = lcXyzPressed_; break;
             case 0x0AU: word = lcDoubleJumpUsed_ ? 0x0001U : 0x0000U; break;
@@ -972,9 +996,13 @@ void MemoryBus::write8(uint32_t address, uint8_t value) {
         return;
     }
 
-    // Registros virtuales escribibles de Light Crusader (0xA130E6..0xA130EB)
-    if (romGameId_ == GameId::LightCrusader && addr >= 0xA130E6U && addr <= 0xA130EBU) {
-        if (addr == 0xA130E7U) {
+    // Registros virtuales escribibles de Light Crusader (0xA130E0..0xA130EB)
+    if (romGameId_ == GameId::LightCrusader && addr >= 0xA130E0U && addr <= 0xA130EBU) {
+        if (addr == 0xA130E1U) {
+            if (value != 0U) {
+                lcMapScreenLatch_ = 2U;
+            }
+        } else if (addr == 0xA130E7U) {
             lcMenuTarget_ = static_cast<uint16_t>(value & 0x03U);
         } else if (addr == 0xA130EBU) {
             lcDoubleJumpUsed_ = (value != 0U);

@@ -39,7 +39,7 @@ enum class GameSlot(
     LIGHT_CRUSADER(
         gameId = 3,
         title = "Light Crusader",
-        shortTitle = "Light 7L",
+        shortTitle = "Light 7M",
         subtitle = "Treasure · 1995 · 6 botones · 4:3 / 16:9 / 8:7 / 1:1",
         romFileName = "lightcrusader_local_rom.bin",
         sramFileName = "lightcrusader_save.srm",
@@ -115,6 +115,24 @@ class NativeEngine {
 
     fun isDebugDoubleJump(): Boolean =
         if (nativeHandle != 0L) nativeIsDebugDoubleJump(nativeHandle) else false
+
+    fun setDebugNoWind(enabled: Boolean) {
+        if (nativeHandle != 0L) {
+            nativeSetDebugNoWind(nativeHandle, enabled)
+        }
+    }
+
+    fun isDebugNoWind(): Boolean =
+        if (nativeHandle != 0L) nativeIsDebugNoWind(nativeHandle) else false
+
+    fun setDebugNoIce(enabled: Boolean) {
+        if (nativeHandle != 0L) {
+            nativeSetDebugNoIce(nativeHandle, enabled)
+        }
+    }
+
+    fun isDebugNoIce(): Boolean =
+        if (nativeHandle != 0L) nativeIsDebugNoIce(nativeHandle) else false
 
     fun debugUnlockAll() {
         if (nativeHandle != 0L) {
@@ -214,6 +232,10 @@ class NativeEngine {
     private external fun nativeIsDebugGodMode(handle: Long): Boolean
     private external fun nativeSetDebugDoubleJump(handle: Long, enabled: Boolean)
     private external fun nativeIsDebugDoubleJump(handle: Long): Boolean
+    private external fun nativeSetDebugNoWind(handle: Long, enabled: Boolean)
+    private external fun nativeIsDebugNoWind(handle: Long): Boolean
+    private external fun nativeSetDebugNoIce(handle: Long, enabled: Boolean)
+    private external fun nativeIsDebugNoIce(handle: Long): Boolean
     private external fun nativeDebugUnlockAll(handle: Long)
     private external fun nativeDebugWarpRoom(handle: Long, roomId: Int): Boolean
     private external fun nativeGetDebugCurrentRoom(handle: Long): Int

@@ -40,6 +40,10 @@ public:
     bool isDebugGodMode() const;
     void setDebugDoubleJump(bool enabled);
     bool isDebugDoubleJump() const;
+    void setDebugNoWind(bool enabled);
+    bool isDebugNoWind() const;
+    void setDebugNoIce(bool enabled);
+    bool isDebugNoIce() const;
     void debugUnlockAll();
     bool debugWarpRoom(int roomId);
     int getDebugCurrentRoom() const;
@@ -83,6 +87,8 @@ private:
     bool overclock68k_{true};
     bool debugGodMode_{false};
     bool debugDoubleJump_{false};
+    bool debugNoWind_{false};
+    bool debugNoIce_{false};
     std::vector<uint8_t> framebuffer_;
 
     RomImage rom_;

@@ -1,6 +1,6 @@
 # Estado del Proyecto — Sol, Luz y Leyenda (Trilogía RPG Mega Drive para Android)
 
-> Última actualización: ***Soleil* (Fase 5N, commit `ac0a208`) y *The Story of Thor* (Fase 6L, commit `830c468`) COMPLETADOS, VERIFICADOS AL 100 % EN ANDROID Y CERRADOS DEFINITIVAMENTE (NO TOCAR)**. **Fase 7L (*Light Crusader*, commit `f439188`, APK `sol-luz-leyenda-fase7l-debug.apk`) VERIFICADA AL 100 % EN ANDROID**: categorías de inventario en español completas, corrección del bug original de doble pulsación en la cruceta del inventario, **Doble Salto** (en Debug, futuro Cheat en Fase 8) y **mando de 6 botones con accesos directos** en `X` (Mapa), `Y` (Inventario) y `Z` (Magia). El usuario continúa el testeo completo del juego antes de cerrar Fase 7 y pasar a Fase 8.
+> Última actualización: ***Soleil* (Fase 5N, commit `ac0a208`) y *The Story of Thor* (Fase 6L, commit `830c468`) COMPLETADOS, VERIFICADOS AL 100 % EN ANDROID Y CERRADOS DEFINITIVAMENTE (NO TOCAR)**. **Fase 7M (*Light Crusader*, APK `sol-luz-leyenda-fase7m-debug.apk`, pendiente de verificación en Android)**: eliminación de dientes/parpadeo en el borde inferior en `1:1` y `8:7`, marcas **`S`** (salas de guardado) y **`H`** (fuentes curativas) en el mapa una vez descubiertas, y dos nuevos **Cheats** en Debug (futuros Cheats en Fase 8): **Sin viento** y **Sin suelo de hielo resbaladizo**, más accesos directos de prueba en Debug.
 
 ## 1. ROMs locales analizadas (NUNCA suben a GitHub — bloqueadas en `.gitignore`)
 - **`rom_local/Soleil (Spain).md`**: `2 MB` (`GM MK-01182-00`, oct 1994), binario directo, Región `'E'` (PAL → motor a 60 Hz), 3 botones (`'J'`), SRAM `8 KB` (`0x200001–0x203FFF`), checksum `0x9878`.
@@ -409,6 +409,18 @@
      - Habilitado soporte de 6 botones en *Light Crusader* (`h.hasSixButton = true` en `rom.cpp`, manteniendo el sondeo interno del juego en 3 botones para evitar conflictos) y lectura edge-triggered en `$A130E8` / `$A130E6` mediante trampolines `0x00378A -> 0x1FFDE0`, `0x003AB4 -> 0x1FFE20` y `0x003B0A -> 0x1FFE50` (abrir y cerrar directamente Mapa `0x027172`, Inventario `0x026812` y Magia `0x026D12`). Etiquetas actualizadas en el menú `Botones`. **Verificado OK en Android.**
   5. **APK Fase 7L (`NativeEngine.kt`, `build.gradle.kts`, `android-apk.yml`):**
      - Título `Light 7L` y artefacto `sol-luz-leyenda-fase7l-debug.apk` (`versionCode = 57`, `versionName = "0.8.11-fase7l"`, commit `f439188`). **Verificada al 100 % en Android.**
+- **Fase 7M (en curso — pulido borde inferior `1:1`/`8:7`, marcas `S`/`H` en el mapa y Cheats Sin viento / Sin hielo en *Light Crusader*, *Soleil* y *The Story of Thor* 100 % intactos):**
+  1. **Fin de dientes y parpadeo en bordes inferiores en `1:1` y `8:7` (`vdp.cpp`):**
+     - `computeLightCrusaderBottomMask()` muestrea ahora las 4 esquinas de cada celda `8×8` (`my0 = 192 + ry*8`, `my1 = my0 + 7`, además de `mx0`/`mx1`) en lugar de solo el punto medio vertical `my + 4`, impidiendo que el desplazamiento de cámara recorte dientes de 1–4 px en los bordes diagonales inferiores (`P3-0B`, `P3-21`, etc.) y conservando el bloqueo de restos aislados en el vacío.
+  2. **Marcas de salas de guardado (`S`) y fuentes curativas (`H`) en el mapa (`rom.h/cpp`, `memory_bus.h/cpp`, `vdp.h/cpp`, `engine.cpp`):**
+     - `scanLightCrusaderData()` detecta automáticamente en las 360 salas todos los puntos de guardado (`0xC001`, 10 salas en `P0..P6`) y fuentes curativas (`0x3003`, 15 salas en `P1..P6`), calculando su centro exacto en la cuadrícula `16×16` del mapa (`0x0002803E`).
+     - Hook ligero `0x027318 -> 0x1FFE80` (`$A130E0`) para detectar con precisión cuándo está abierta la pantalla de Mapa; `Vdp::renderScanline()` dibuja una **`S`** dorada y una **`H`** verde menta (`5×5` con contorno oscuro y fundido acoplado a CRAM) únicamente en las salas ya descubiertas (`$FFF180 + floor*8 + (room>>3)`).
+  3. **Cheats Sin viento y Sin suelo de hielo resbaladizo en Debug / futuros Cheats Fase 8 (`rom.cpp`, `memory_bus.h/cpp`, `engine.h/cpp`, `jni_bridge.cpp`, `NativeEngine.kt`, `MainActivity.kt`):**
+     - **Sin viento (`$A130E2`):** hooks `0x00AE88 -> 0x1FFED0`, `0x00AE70 -> 0x1FFEF0` (`B02E`: viento constante en `P1-27`, `P2-2B/2C/2E`, `P3-35/36`) y `0x00AFEC -> 0x1FFF10` (`B075`: viento a ráfagas en `P4-08`), anulando empuje y partículas de viento en tiempo real.
+     - **Sin suelo de hielo (`$A130E4`):** hooks `0x00DE70 -> 0x1FFE90` y `0x00E5BA -> 0x1FFEB0`, enmascarando el bit 1 de `$FFEB38` (flag de inercia/deslizamiento sobre hielo) en tiempo real sin necesidad de salir de la sala.
+     - Añadidos indicadores `-VIENTO` / `-HIELO` en cabecera y accesos directos de prueba en **Debug → ★ Saltar a zona destacada (pruebas 7M)** (`P3-0B`, `P3-21`, `P1-29`, `P1-2A`, `P1-27`, `P4-08`, `P4-1C`).
+  4. **APK Fase 7M (`NativeEngine.kt`, `build.gradle.kts`, `android-apk.yml`):**
+     - Título `Light 7M` y artefacto `sol-luz-leyenda-fase7m-debug.apk` (`versionCode = 58`, `versionName = "0.8.12-fase7m"`).
 
 ## 3. Resumen del estado actual y hoja de ruta
 - **Launcher y juegos:** Pantalla **«Sol, Luz y Leyenda»** con *Soleil*, *The Story of Thor* y *Light Crusader* funcionando a 60 Hz, ROM y guardado SRAM independientes por juego (`soleil_save.srm`, `thor_save.srm`, `lightcrusader_save.srm`).

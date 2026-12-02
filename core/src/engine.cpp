@@ -48,6 +48,8 @@ void Engine::resetGame() {
     bus_.reset(false);
     bus_.setLightCrusaderGodMode(debugGodMode_);
     bus_.setLightCrusaderDoubleJump(debugDoubleJump_);
+    bus_.setLightCrusaderNoWind(debugNoWind_);
+    bus_.setLightCrusaderNoIce(debugNoIce_);
     vdp_.reset();
     vdp_.setPalMode(false);
     audio_.reset(false);
@@ -136,6 +138,24 @@ void Engine::setDebugDoubleJump(bool enabled) {
 
 bool Engine::isDebugDoubleJump() const {
     return debugDoubleJump_;
+}
+
+void Engine::setDebugNoWind(bool enabled) {
+    debugNoWind_ = enabled;
+    bus_.setLightCrusaderNoWind(enabled);
+}
+
+bool Engine::isDebugNoWind() const {
+    return debugNoWind_;
+}
+
+void Engine::setDebugNoIce(bool enabled) {
+    debugNoIce_ = enabled;
+    bus_.setLightCrusaderNoIce(enabled);
+}
+
+bool Engine::isDebugNoIce() const {
+    return debugNoIce_;
 }
 
 void Engine::debugUnlockAll() {
@@ -305,6 +325,7 @@ void Engine::runMegaDriveFrame() {
 
     if (rom_.header().gameId == GameId::LightCrusader) {
         bus_.onLightCrusaderFrame();
+        vdp_.setLightCrusaderMapScreenActive(bus_.isLightCrusaderMapScreenActive());
     }
 
     if (debugGodMode_) {

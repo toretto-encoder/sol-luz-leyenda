@@ -33,6 +33,7 @@ public:
     bool isSoleilMapActive() const;
     bool isThorMapActive() const;
     bool isLightCrusaderMapActive() const;
+    void setLightCrusaderMapScreenActive(bool active);
     bool isSoleilWorldMap() const;
     int soleilMapWidthPx() const;
     int soleilMapHeightPx() const;
@@ -311,6 +312,7 @@ private:
     SoleilMapContext mapCtx_{};
     ThorMapContext thorCtx_{};
     LightCrusaderMapContext lcCtx_{};
+    bool lcMapScreenActive_{false};
     bool lcHasSavedWram_{false};
     std::array<uint8_t, 65536> lcSavedWram_{};
     uint32_t thorAnimTick_{0};

@@ -38,6 +38,7 @@ void Vdp::reset() {
     mapCtx_ = {};
     thorCtx_ = {};
     lcCtx_ = {};
+    lcMapScreenActive_ = false;
     lcHasSavedWram_ = false;
     lcSavedWram_.fill(0);
     thorAnimTick_ = 0;
@@ -98,6 +99,10 @@ bool Vdp::isThorMapActive() const {
 
 bool Vdp::isLightCrusaderMapActive() const {
     return lcCtx_.active;
+}
+
+void Vdp::setLightCrusaderMapScreenActive(bool active) {
+    lcMapScreenActive_ = active;
 }
 
 bool Vdp::isSoleilWorldMap() const {
@@ -2236,20 +2241,27 @@ void Vdp::computeLightCrusaderBottomMask(int originXA,
     int qTail = 0;
 
     auto cellHasTile = [&](int cx, int ry) -> bool {
-        const int my = 192 + ry * 8 + 4;
+        const int my0 = 192 + ry * 8;
+        const int my1 = my0 + 7;
         const int mx0 = cx * 8;
         const int mx1 = mx0 + 7;
         if (lcCtx_.planeBActive) {
-            const int wyB = baseYB + my;
-            if (!isVramTileBlank(sampleLightCrusaderTile(0x0E00U, originXB + mx0, wyB, wramSrc)) ||
-                !isVramTileBlank(sampleLightCrusaderTile(0x0E00U, originXB + mx1, wyB, wramSrc))) {
+            const int wyB0 = baseYB + my0;
+            const int wyB1 = baseYB + my1;
+            if (!isVramTileBlank(sampleLightCrusaderTile(0x0E00U, originXB + mx0, wyB0, wramSrc)) ||
+                !isVramTileBlank(sampleLightCrusaderTile(0x0E00U, originXB + mx1, wyB0, wramSrc)) ||
+                !isVramTileBlank(sampleLightCrusaderTile(0x0E00U, originXB + mx0, wyB1, wramSrc)) ||
+                !isVramTileBlank(sampleLightCrusaderTile(0x0E00U, originXB + mx1, wyB1, wramSrc))) {
                 return true;
             }
         }
         if (lcCtx_.planeAActive) {
-            const int wyA = baseYA + my;
-            if (!isVramTileBlank(sampleLightCrusaderTile(0x0F00U, originXA + mx0, wyA, wramSrc)) ||
-                !isVramTileBlank(sampleLightCrusaderTile(0x0F00U, originXA + mx1, wyA, wramSrc))) {
+            const int wyA0 = baseYA + my0;
+            const int wyA1 = baseYA + my1;
+            if (!isVramTileBlank(sampleLightCrusaderTile(0x0F00U, originXA + mx0, wyA0, wramSrc)) ||
+                !isVramTileBlank(sampleLightCrusaderTile(0x0F00U, originXA + mx1, wyA0, wramSrc)) ||
+                !isVramTileBlank(sampleLightCrusaderTile(0x0F00U, originXA + mx0, wyA1, wramSrc)) ||
+                !isVramTileBlank(sampleLightCrusaderTile(0x0F00U, originXA + mx1, wyA1, wramSrc))) {
                 return true;
             }
         }
@@ -4304,6 +4316,81 @@ void Vdp::renderScanline(int mdY, uint8_t* rgbaOut, int outW, int outH) const {
         }
 
         std::memcpy(rowOut + dstX * 4, &rgba, 4U);
+    }
+
+    // Marcas de salas de guardado ('S') y fuentes curativas ('H') en la pantalla de Mapa de Light Crusader
+    // una vez descubiertas ($FFF180 + floor*8 + (room>>3), bit (room&7); planta 0 siempre visible).
+    if (rom_ != nullptr && rom_->header().gameId == GameId::LightCrusader && lcMapScreenActive_ &&
+        workRam_ != nullptr && displayEnabled && mdY >= 0 && mdY < 224) {
+        const uint8_t mapFloor = workRam_[0xEC06U];
+        const auto& markers = rom_->lightCrusaderMapMarkers();
+        if (mapFloor < 7U && !markers.empty()) {
+            int maxBright = 0;
+            for (int ci = 0; ci < 64; ++ci) {
+                const uint32_t c = cramRgba_[1][ci];
+                const int cr = static_cast<int>(c & 0xFFU);
+                const int cg = static_cast<int>((c >> 8) & 0xFFU);
+                const int cb = static_cast<int>((c >> 16) & 0xFFU);
+                if (cr > maxBright) maxBright = cr;
+                if (cg > maxBright) maxBright = cg;
+                if (cb > maxBright) maxBright = cb;
+            }
+            if (maxBright > 0) {
+                static constexpr uint8_t kGlyphS[5] = {0x0FU, 0x10U, 0x0EU, 0x01U, 0x1EU};
+                static constexpr uint8_t kGlyphH[5] = {0x11U, 0x11U, 0x1FU, 0x11U, 0x11U};
+                auto glyphOn = [](const uint8_t* g, int gx, int gy) -> bool {
+                    if (gx < 0 || gx >= 5 || gy < 0 || gy >= 5) {
+                        return false;
+                    }
+                    return ((g[gy] >> (4 - gx)) & 1U) != 0U;
+                };
+                for (const auto& m : markers) {
+                    if (m.floor != mapFloor) {
+                        continue;
+                    }
+                    const int dy = mdY - static_cast<int>(m.screenY);
+                    if (dy < -3 || dy > 3) {
+                        continue;
+                    }
+                    // Comprobar si la sala esta descubierta (planta 0 siempre visible, igual que 0x01B56A)
+                    if (mapFloor != 0U) {
+                        const uint32_t byteAddr = 0xF180U + static_cast<uint32_t>(mapFloor) * 8U +
+                                                  static_cast<uint32_t>(m.room >> 3U);
+                        if ((workRam_[byteAddr] & (1U << (m.room & 7U))) == 0U) {
+                            continue;
+                        }
+                    }
+                    const uint8_t* glyph = (m.glyph == 'S') ? kGlyphS : kGlyphH;
+                    const uint8_t fgR = static_cast<uint8_t>((((m.glyph == 'S') ? 255 : 80) * maxBright) / 255);
+                    const uint8_t fgG = static_cast<uint8_t>((((m.glyph == 'S') ? 224 : 255) * maxBright) / 255);
+                    const uint8_t fgB = static_cast<uint8_t>((((m.glyph == 'S') ? 64 : 136) * maxBright) / 255);
+                    const uint8_t bgR = static_cast<uint8_t>((20 * maxBright) / 255);
+                    const uint8_t bgG = static_cast<uint8_t>((12 * maxBright) / 255);
+                    const uint8_t bgB = static_cast<uint8_t>((6 * maxBright) / 255);
+
+                    const int gy = dy + 2;
+                    for (int dx = -3; dx <= 3; ++dx) {
+                        const int dstX = offsetX + static_cast<int>(m.screenX) + dx;
+                        if (dstX < 0 || dstX >= renderW) {
+                            continue;
+                        }
+                        const int gx = dx + 2;
+                        if (glyphOn(glyph, gx, gy)) {
+                            rowOut[dstX * 4 + 0] = fgR;
+                            rowOut[dstX * 4 + 1] = fgG;
+                            rowOut[dstX * 4 + 2] = fgB;
+                            rowOut[dstX * 4 + 3] = 255;
+                        } else if (glyphOn(glyph, gx - 1, gy) || glyphOn(glyph, gx + 1, gy) ||
+                                   glyphOn(glyph, gx, gy - 1) || glyphOn(glyph, gx, gy + 1)) {
+                            rowOut[dstX * 4 + 0] = bgR;
+                            rowOut[dstX * 4 + 1] = bgG;
+                            rowOut[dstX * 4 + 2] = bgB;
+                            rowOut[dstX * 4 + 3] = 255;
+                        }
+                    }
+                }
+            }
+        }
     }
 }
 

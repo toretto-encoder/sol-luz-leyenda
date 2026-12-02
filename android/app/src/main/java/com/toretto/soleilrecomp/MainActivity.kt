@@ -1590,15 +1590,25 @@ class MainActivity : Activity() {
 
     private fun openLightCrusaderDebugMenu(overclockOn: Boolean, godMode: Boolean, ff: Int, curRoom: Int) {
         val roomTag = formatLightCrusaderRoomId(curRoom)
-        val (roomCount, doubleJumpOn) = viewportView.withEngineLock {
-            engine.getDebugZoneIds().size to engine.isDebugDoubleJump()
+        var roomCount = 0
+        var doubleJumpOn = false
+        var noWindOn = false
+        var noIceOn = false
+        viewportView.withEngineLock {
+            roomCount = engine.getDebugZoneIds().size
+            doubleJumpOn = engine.isDebugDoubleJump()
+            noWindOn = engine.isDebugNoWind()
+            noIceOn = engine.isDebugNoIce()
         }
         val items = arrayOf(
             "Sin ralentizaciones (Turbo 68K): ${if (overclockOn) "ACTIVO" else "OFF (1x)"}",
             "Modo Dios (Invulnerable + Vida/Magia): ${if (godMode) "ACTIVO" else "OFF"}",
             "Doble Salto (Cheat): ${if (doubleJumpOn) "ACTIVO" else "OFF"}",
+            "Sin viento (Cheat): ${if (noWindOn) "ACTIVO" else "OFF"}",
+            "Sin suelo de hielo (Cheat): ${if (noIceOn) "ACTIVO" else "OFF"}",
             "Desbloquear todo (990 HP + 9999 Oro + Magias + Equipo)",
             "Velocidad rápida: ${ff}x (toca para cambiar)",
+            "★ Saltar a zona destacada (pruebas 7M)...",
             "Sala anterior (-1 / L2) [Actual: $roomTag]",
             "Sala siguiente (+1 / R2) [Actual: $roomTag]",
             "Elegir cualquier sala ($roomCount salas)..."
@@ -1638,6 +1648,26 @@ class MainActivity : Activity() {
                         ).show()
                     }
                     3 -> {
+                        val nextWind = !noWindOn
+                        viewportView.withEngineLock { engine.setDebugNoWind(nextWind) }
+                        updateTitleWithRoom(curRoom)
+                        Toast.makeText(
+                            this,
+                            if (nextWind) "Sin viento ACTIVADO." else "Viento restaurado (original).",
+                            Toast.LENGTH_SHORT
+                        ).show()
+                    }
+                    4 -> {
+                        val nextIce = !noIceOn
+                        viewportView.withEngineLock { engine.setDebugNoIce(nextIce) }
+                        updateTitleWithRoom(curRoom)
+                        Toast.makeText(
+                            this,
+                            if (nextIce) "Sin suelo de hielo ACTIVADO." else "Suelo de hielo restaurado (original).",
+                            Toast.LENGTH_SHORT
+                        ).show()
+                    }
+                    5 -> {
                         viewportView.withEngineLock { engine.debugUnlockAll() }
                         Toast.makeText(
                             this,
@@ -1645,7 +1675,7 @@ class MainActivity : Activity() {
                             Toast.LENGTH_SHORT
                         ).show()
                     }
-                    4 -> {
+                    6 -> {
                         val nextFf = when (ff) {
                             1 -> 2
                             2 -> 3
@@ -1654,12 +1684,33 @@ class MainActivity : Activity() {
                         viewportView.fastForwardMultiplier = nextFf
                         Toast.makeText(this, "Velocidad: ${nextFf}x", Toast.LENGTH_SHORT).show()
                     }
-                    5 -> stepLightCrusaderDebugRoom(-1, closeMenu = true)
-                    6 -> stepLightCrusaderDebugRoom(1, closeMenu = true)
-                    7 -> openLightCrusaderAllRoomsWarpMenu(curRoom)
+                    7 -> openLightCrusaderCuratedWarpMenu()
+                    8 -> stepLightCrusaderDebugRoom(-1, closeMenu = true)
+                    9 -> stepLightCrusaderDebugRoom(1, closeMenu = true)
+                    10 -> openLightCrusaderAllRoomsWarpMenu(curRoom)
                 }
             }
             .setNegativeButton("Cerrar", null)
+            .show()
+    }
+
+    private fun openLightCrusaderCuratedWarpMenu() {
+        val entries = arrayOf(
+            0x030B to "★ [7M] Borde 1:1 / 8:7 — P3-0B (Planta B3)",
+            0x0321 to "★ [7M] Borde 1:1 / 8:7 — P3-21 (Planta B3)",
+            0x0129 to "★ [7M] Mapa (S) Guardado — P1-29 (Planta B1)",
+            0x012A to "★ [7M] Mapa (H) Fuente Curativa — P1-2A (Planta B1)",
+            0x0127 to "★ [7M] Cheat Viento (constante) — P1-27 (Planta B1)",
+            0x0408 to "★ [7M] Cheat Viento (ráfagas) — P4-08 (Planta B4)",
+            0x041C to "★ [7M] Cheat Hielo resbaladizo — P4-1C (Planta B4)"
+        )
+        val labels = Array(entries.size) { i -> entries[i].second }
+        AlertDialog.Builder(this)
+            .setTitle("Zonas de prueba · Light Crusader 7M")
+            .setItems(labels) { _, idx ->
+                warpLightCrusaderRoomAndResume(entries[idx].first)
+            }
+            .setNegativeButton("Atrás") { _, _ -> openDebugMenu() }
             .show()
     }
 
@@ -1942,7 +1993,9 @@ class MainActivity : Activity() {
                 GameSlot.LIGHT_CRUSADER -> {
                     val godTag = if (engine.isDebugGodMode()) " · DIOS" else ""
                     val djTag = if (engine.isDebugDoubleJump()) " · 2xSALTO" else ""
-                    "${activeSlot.shortTitle} · ${formatLightCrusaderRoomId(roomId)}$godTag$djTag"
+                    val windTag = if (engine.isDebugNoWind()) " · -VIENTO" else ""
+                    val iceTag = if (engine.isDebugNoIce()) " · -HIELO" else ""
+                    "${activeSlot.shortTitle} · ${formatLightCrusaderRoomId(roomId)}$godTag$djTag$windTag$iceTag"
                 }
                 else -> {
                     if (roomId >= 0) {
