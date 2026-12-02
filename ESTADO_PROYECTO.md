@@ -1,6 +1,6 @@
 # Estado del Proyecto — Sol, Luz y Leyenda (Trilogía RPG Mega Drive para Android)
 
-> Última actualización: ***Soleil* (Fase 5N, commit `ac0a208`) y *The Story of Thor* (Fase 6L, commit `830c468`) COMPLETADOS, VERIFICADOS AL 100 % EN ANDROID Y CERRADOS DEFINITIVAMENTE (NO TOCAR)**. **Fase 7K (*Light Crusader*, APK `sol-luz-leyenda-fase7k-debug.apk`) compilándose en GitHub Actions**: Modo Dios definitivo a nivel de motor 68000 (`$A130EC` + trampolines en `0x1FFD00..0x1FFD67` sobre `0x0122C2`/`0x012310`) con **invulnerabilidad total** (0 daño, 0 retroceso, 0 estados alterados), **recarga instantánea de vida y magia** vía punteros directos oficiales (`$FFAA0A` / `$FFE88C` / `$FFE88A`), y **enemigos derrotados de 1 solo golpe** para facilitar las pruebas completas del juego.
+> Última actualización: ***Soleil* (Fase 5N, commit `ac0a208`) y *The Story of Thor* (Fase 6L, commit `830c468`) COMPLETADOS, VERIFICADOS AL 100 % EN ANDROID Y CERRADOS DEFINITIVAMENTE (NO TOCAR)**. **Fase 7L (*Light Crusader*, APK `sol-luz-leyenda-fase7l-debug.apk`) compilándose en GitHub Actions**: corrección completa de los textos de categorías cortados en el inventario (`COMIDA`, `BEBIDA`, `LLAVE`, `ESPECIAL`, `NOTAS`, etc. en las 5 tablas de offsets), corrección del bug original de doble pulsación en la cruceta del inventario (`0x001DFC`), **Doble Salto** activable desde Debug (futuro Cheat en Fase 8, `0x00DB92`) y soporte de **mando de 6 botones con accesos directos** en `X` (Mapa), `Y` (Inventario) y `Z` (Magia).
 
 ## 1. ROMs locales analizadas (NUNCA suben a GitHub — bloqueadas en `.gitignore`)
 - **`rom_local/Soleil (Spain).md`**: `2 MB` (`GM MK-01182-00`, oct 1994), binario directo, Región `'E'` (PAL → motor a 60 Hz), 3 botones (`'J'`), SRAM `8 KB` (`0x200001–0x203FFF`), checksum `0x9878`.
@@ -395,7 +395,20 @@
   2. **Análisis de sprites en *Terremoto* (`P2-15`):**
      - Verificado en la ROM (`0x0013F8..0x001880`): *Light Crusader* gestiona el puntero SAT `$FFC6E4` en 16 bits (`movea.w`) pegado a variables activas de WRAM (`$FFC400+`), por lo que se mantiene el tope seguro original de 80 sprites sin arriesgar corrupción de memoria.
   3. **APK Fase 7J (`NativeEngine.kt`, `build.gradle.kts`, `android-apk.yml`):**
-     - Título `Light 7J` y artefacto `sol-luz-leyenda-fase7j-debug.apk` (`versionCode = 55`, `versionName = "0.8.9-fase7j"`, commit `8d62e5c`). Probada en Android: muestra `· DIOS` en cabecera, pero Sir David sigue perdiendo vida al recibir golpes → **pendiente de investigar y arreglar en Fase 7K** (revisar puntero real de entidad de Sir David en `$FFD000`/`$FFE888`, dirección real de vida/HUD y/o rutina de daño `0x00E508` / `0x0145C0`).
+     - Título `Light 7J` y artefacto `sol-luz-leyenda-fase7j-debug.apk` (`versionCode = 55`, `versionName = "0.8.9-fase7j"`, commit `8d62e5c`).
+- **Fase 7K (commit `703e1db`, verificada en Android):**
+  - Modo Dios reparado mediante registro virtual `$A130EC` + trampolín 68000 (`0x0122C2 -> 0x1FFD00`) y curación directa vía `$FFAA0A`/`$FFE88C`/`$FFE88A`. Verificado OK en Android (invulnerabilidad y vida/magia infinitas operativas).
+- **Fase 7L (en curso — arreglos de inventario + Doble Salto + accesos directos 6 botones en *Light Crusader*, *Soleil* y *The Story of Thor* 100 % intactos):**
+  1. **Categorías de objetos completas en el inventario (`rom.cpp`):**
+     - Actualizadas las **5 tablas de offsets relativos** (`0x1B1E3E`, `0x1B21D0`, `0x1B2620`, `0x1B29B0` [ES] y `0x1B2D36`) que apuntan al bloque compartido `0x1B2258..0x1B22C9`, corrigiendo definitivamente las palabras cortadas (`E`, `IDA`, `AL`, `EBIDA`) por `LLAVE`, `COMIDA`, `ESPECIAL`, `BEBIDA`, `NOTAS`, etc.
+  2. **Corrección de dobles pulsaciones en el inventario (`rom.cpp`):**
+     - Trampolín `0x001DFC -> 0x1FFD80` en la rutina original de auto-repetición de menús: limpia `($EBA1).w` al soltar la cruceta para que el temporizador (`$EBA0`) no se acumule entre toques cortos consecutivos en la misma dirección.
+  3. **Mecánica de Doble Salto en Debug / futuro Cheat (`rom.cpp`, `memory_bus.h/cpp`, `engine.h/cpp`, `jni_bridge.cpp`, `NativeEngine.kt`, `MainActivity.kt`):**
+     - Trampolín `0x00DB92 -> 0x1FFDA0` controlado por `$A130EE` (activación) y `$A130EA` (usado en el salto actual, restablecido automáticamente al tocar suelo o cambiar de sala). Activación desde el menú Debug con indicador `· 2xSALTO` en la barra superior.
+  4. **Mando de 6 botones con accesos directos `X` (Mapa), `Y` (Inventario) y `Z` (Magia) (`rom.cpp`, `memory_bus.h/cpp`, `MainActivity.kt`):**
+     - Habilitado soporte de 6 botones en *Light Crusader* (`h.hasSixButton = true` en `rom.cpp`, manteniendo el sondeo interno del juego en 3 botones para evitar conflictos) y lectura edge-triggered en `$A130E8` / `$A130E6` mediante trampolines `0x00378A -> 0x1FFDE0`, `0x003AB4 -> 0x1FFE20` y `0x003B0A -> 0x1FFE50` (abrir y cerrar directamente Mapa `0x027172`, Inventario `0x026812` y Magia `0x026D12`). Etiquetas actualizadas en el menú `Botones`.
+  5. **APK Fase 7L (`NativeEngine.kt`, `build.gradle.kts`, `android-apk.yml`):**
+     - Título `Light 7L` y artefacto `sol-luz-leyenda-fase7l-debug.apk` (`versionCode = 57`, `versionName = "0.8.11-fase7l"`).
 
 ## 3. Resumen del estado actual y hoja de ruta
 - **Launcher y juegos:** Pantalla **«Sol, Luz y Leyenda»** con *Soleil*, *The Story of Thor* y *Light Crusader* funcionando a 60 Hz, ROM y guardado SRAM independientes por juego (`soleil_save.srm`, `thor_save.srm`, `lightcrusader_save.srm`).

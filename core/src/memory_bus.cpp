@@ -22,7 +22,9 @@ void MemoryBus::refreshRomCache() {
         romIsPal_ = h.isPal;
         romIsSoleil_ = h.isSoleil;
         romGameId_ = h.gameId;
-        pad1SixButtonMode_ = h.hasSixButton;
+        // En Light Crusader los botones X/Y/Z se leen via registro virtual $A130E8 para accesos directos
+        // (Mapa/Inventario/Magia) sin interferir con el sondeo 3-botones interno del juego.
+        pad1SixButtonMode_ = h.hasSixButton && (h.gameId != GameId::LightCrusader);
         sramStart_ = h.sramStart;
         sramEnd_ = h.sramEnd;
     } else {
@@ -80,10 +82,28 @@ void MemoryBus::reset(bool clearSram) {
     thorWarpPending_ = false;
     thorExtSat_.fill(0);
     lightCrusaderGodMode_ = false;
+    lightCrusaderDoubleJump_ = false;
+    lcDoubleJumpUsed_ = false;
+    lcMenuTarget_ = 0;
+    lcXyzPressed_ = 0;
+    lcXyzLatched_ = 0;
+    lcPrevXyzBits_ = 0;
 }
 
 void MemoryBus::setPad1State(uint16_t buttonsMask) {
     pad1Buttons_ = buttonsMask;
+    if (romGameId_ == GameId::LightCrusader) {
+        const uint16_t xyzNow = static_cast<uint16_t>(buttonsMask & 0x0700U);
+        const uint16_t newlyPressed = static_cast<uint16_t>(xyzNow & ~lcPrevXyzBits_);
+        lcPrevXyzBits_ = xyzNow;
+        if ((newlyPressed & 0x0400U) != 0U) {
+            lcXyzLatched_ = 1U; // X -> Mapa
+        } else if ((newlyPressed & 0x0200U) != 0U) {
+            lcXyzLatched_ = 2U; // Y -> Inventario
+        } else if ((newlyPressed & 0x0100U) != 0U) {
+            lcXyzLatched_ = 3U; // Z -> Magia
+        }
+    }
 }
 
 void MemoryBus::onScanline() {
@@ -319,6 +339,39 @@ int MemoryBus::getThorCurrentRoomId() const {
 
 void MemoryBus::setLightCrusaderGodMode(bool enabled) {
     lightCrusaderGodMode_ = enabled;
+}
+
+void MemoryBus::setLightCrusaderDoubleJump(bool enabled) {
+    lightCrusaderDoubleJump_ = enabled;
+    if (!enabled) {
+        lcDoubleJumpUsed_ = false;
+    }
+}
+
+void MemoryBus::onLightCrusaderFrame() {
+    if (romGameId_ != GameId::LightCrusader) {
+        return;
+    }
+    lcXyzPressed_ = lcXyzLatched_;
+    lcXyzLatched_ = 0U;
+
+    // Restablecer el doble salto en cuanto Sir David toque suelo o cambie de sala/estado
+    if (lcDoubleJumpUsed_) {
+        const uint16_t mainMode = readWramWord(0xEA04U);
+        const uint16_t subState = readWramWord(0xEA06U);
+        if ((mainMode != 0x001CU && mainMode != 0x0020U) || subState != 0x0012U) {
+            lcDoubleJumpUsed_ = false;
+        } else {
+            const uint16_t entPtr = readWramWord(0xE88AU);
+            if (entPtr >= 0xD000U && entPtr <= 0xE7C0U && (entPtr & 1U) == 0U) {
+                const uint16_t flags = readWramWord(static_cast<uint16_t>(entPtr + 0x06U));
+                const int16_t velZHi = static_cast<int16_t>(readWramWord(static_cast<uint16_t>(entPtr + 0x30U)));
+                if ((flags & 0x0800U) != 0U && velZHi <= 0) {
+                    lcDoubleJumpUsed_ = false;
+                }
+            }
+        }
+    }
 }
 
 void MemoryBus::applyLightCrusaderGodModeFrame() {
@@ -712,9 +765,22 @@ uint8_t MemoryBus::read8(uint32_t address) const {
                                    : static_cast<uint8_t>(word & 0xFFU);
     }
 
-    // 0xA130EC - 0xA130ED: Registro virtual de Modo Dios para Light Crusader (0 = off, 1 = on)
-    if (romGameId_ == GameId::LightCrusader && (addr == 0xA130ECU || addr == 0xA130EDU)) {
-        const uint16_t word = lightCrusaderGodMode_ ? 0x0001U : 0x0000U;
+    // 0xA130E6 - 0xA130EF: Registros virtuales para Light Crusader
+    //   0xA130E6: destino de menu de acceso directo (0=MAIN, 1=MAP, 2=INV, 3=MAGIC)
+    //   0xA130E8: boton X/Y/Z recien pulsado en este frame (0=ninguno, 1=X, 2=Y, 3=Z)
+    //   0xA130EA: doble salto ya usado en el salto actual (0/1)
+    //   0xA130EC: Modo Dios activo (0/1)
+    //   0xA130EE: Doble Salto activo (0/1)
+    if (romGameId_ == GameId::LightCrusader && addr >= 0xA130E6U && addr <= 0xA130EFU) {
+        uint16_t word = 0U;
+        switch (addr & 0x0EU) {
+            case 0x06U: word = lcMenuTarget_; break;
+            case 0x08U: word = lcXyzPressed_; break;
+            case 0x0AU: word = lcDoubleJumpUsed_ ? 0x0001U : 0x0000U; break;
+            case 0x0CU: word = lightCrusaderGodMode_ ? 0x0001U : 0x0000U; break;
+            case 0x0EU: word = lightCrusaderDoubleJump_ ? 0x0001U : 0x0000U; break;
+            default: break;
+        }
         return ((addr & 1U) == 0U) ? static_cast<uint8_t>(word >> 8)
                                    : static_cast<uint8_t>(word & 0xFFU);
     }
@@ -903,6 +969,16 @@ void MemoryBus::write8(uint32_t address, uint8_t value) {
     // Acuse de salto de zona en The Story of Thor (0xA130E0..0xA130E1)
     if (romGameId_ == GameId::StoryOfThor && (addr == 0xA130E0U || addr == 0xA130E1U)) {
         thorWarpPending_ = false;
+        return;
+    }
+
+    // Registros virtuales escribibles de Light Crusader (0xA130E6..0xA130EB)
+    if (romGameId_ == GameId::LightCrusader && addr >= 0xA130E6U && addr <= 0xA130EBU) {
+        if (addr == 0xA130E7U) {
+            lcMenuTarget_ = static_cast<uint16_t>(value & 0x03U);
+        } else if (addr == 0xA130EBU) {
+            lcDoubleJumpUsed_ = (value != 0U);
+        }
         return;
     }
 

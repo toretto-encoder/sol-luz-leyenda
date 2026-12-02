@@ -1068,15 +1068,20 @@ class MainActivity : Activity() {
         keyPadMask = 0
         syncPadState()
 
+        val isLc = activeSlot == GameSlot.LIGHT_CRUSADER
+        val labelX = if (isLc) "Botón X (Mapa)" else "Botón X"
+        val labelY = if (isLc) "Botón Y (Inventario)" else "Botón Y"
+        val labelZ = if (isLc) "Botón Z (Magia)" else "Botón Z"
+
         val items = arrayOf(
             "Configurar A → B → C paso a paso",
             "Configurar X → Y → Z (6 botones)",
             "Botón A: ${keyLabel(customKeyA, "Auto")}",
             "Botón B: ${keyLabel(customKeyB, "Auto")}",
             "Botón C: ${keyLabel(customKeyC, "Auto")}",
-            "Botón X: ${keyLabel(customKeyX, "Auto")}",
-            "Botón Y: ${keyLabel(customKeyY, "Auto")}",
-            "Botón Z: ${keyLabel(customKeyZ, "Auto")}",
+            "$labelX: ${keyLabel(customKeyX, "Auto")}",
+            "$labelY: ${keyLabel(customKeyY, "Auto")}",
+            "$labelZ: ${keyLabel(customKeyZ, "Auto")}",
             "Botón Mode: ${keyLabel(customKeyMode, "Auto")}",
             "Botón Start: ${keyLabel(customKeyStart, "START")}",
             "Abrir/Cerrar Menú: ${keyLabel(customKeyMenu, "SELECT")}",
@@ -1585,10 +1590,13 @@ class MainActivity : Activity() {
 
     private fun openLightCrusaderDebugMenu(overclockOn: Boolean, godMode: Boolean, ff: Int, curRoom: Int) {
         val roomTag = formatLightCrusaderRoomId(curRoom)
-        val roomCount = viewportView.withEngineLock { engine.getDebugZoneIds().size }
+        val (roomCount, doubleJumpOn) = viewportView.withEngineLock {
+            engine.getDebugZoneIds().size to engine.isDebugDoubleJump()
+        }
         val items = arrayOf(
             "Sin ralentizaciones (Turbo 68K): ${if (overclockOn) "ACTIVO" else "OFF (1x)"}",
-            "Modo Dios (Invulnerable + 1 golpe): ${if (godMode) "ACTIVO" else "OFF"}",
+            "Modo Dios (Invulnerable + Vida/Magia): ${if (godMode) "ACTIVO" else "OFF"}",
+            "Doble Salto (Cheat): ${if (doubleJumpOn) "ACTIVO" else "OFF"}",
             "Desbloquear todo (990 HP + 9999 Oro + Magias + Equipo)",
             "Velocidad rápida: ${ff}x (toca para cambiar)",
             "Sala anterior (-1 / L2) [Actual: $roomTag]",
@@ -1620,6 +1628,16 @@ class MainActivity : Activity() {
                         ).show()
                     }
                     2 -> {
+                        val nextDj = !doubleJumpOn
+                        viewportView.withEngineLock { engine.setDebugDoubleJump(nextDj) }
+                        updateTitleWithRoom(curRoom)
+                        Toast.makeText(
+                            this,
+                            if (nextDj) "Doble Salto ACTIVADO." else "Doble Salto desactivado.",
+                            Toast.LENGTH_SHORT
+                        ).show()
+                    }
+                    3 -> {
                         viewportView.withEngineLock { engine.debugUnlockAll() }
                         Toast.makeText(
                             this,
@@ -1627,7 +1645,7 @@ class MainActivity : Activity() {
                             Toast.LENGTH_SHORT
                         ).show()
                     }
-                    3 -> {
+                    4 -> {
                         val nextFf = when (ff) {
                             1 -> 2
                             2 -> 3
@@ -1636,9 +1654,9 @@ class MainActivity : Activity() {
                         viewportView.fastForwardMultiplier = nextFf
                         Toast.makeText(this, "Velocidad: ${nextFf}x", Toast.LENGTH_SHORT).show()
                     }
-                    4 -> stepLightCrusaderDebugRoom(-1, closeMenu = true)
-                    5 -> stepLightCrusaderDebugRoom(1, closeMenu = true)
-                    6 -> openLightCrusaderAllRoomsWarpMenu(curRoom)
+                    5 -> stepLightCrusaderDebugRoom(-1, closeMenu = true)
+                    6 -> stepLightCrusaderDebugRoom(1, closeMenu = true)
+                    7 -> openLightCrusaderAllRoomsWarpMenu(curRoom)
                 }
             }
             .setNegativeButton("Cerrar", null)
@@ -1923,7 +1941,8 @@ class MainActivity : Activity() {
                 }
                 GameSlot.LIGHT_CRUSADER -> {
                     val godTag = if (engine.isDebugGodMode()) " · DIOS" else ""
-                    "${activeSlot.shortTitle} · ${formatLightCrusaderRoomId(roomId)}$godTag"
+                    val djTag = if (engine.isDebugDoubleJump()) " · 2xSALTO" else ""
+                    "${activeSlot.shortTitle} · ${formatLightCrusaderRoomId(roomId)}$godTag$djTag"
                 }
                 else -> {
                     if (roomId >= 0) {

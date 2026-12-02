@@ -36,6 +36,7 @@ bool Engine::loadRom(const uint8_t* data, size_t size, std::string& errorOut) {
     z80CycleAccum_ = 0.0;
     frameCounter_ = 0;
     debugGodMode_ = false;
+    debugDoubleJump_ = false;
     return true;
 }
 
@@ -45,6 +46,8 @@ void Engine::resetGame() {
     }
     updateRuntimePatches();
     bus_.reset(false);
+    bus_.setLightCrusaderGodMode(debugGodMode_);
+    bus_.setLightCrusaderDoubleJump(debugDoubleJump_);
     vdp_.reset();
     vdp_.setPalMode(false);
     audio_.reset(false);
@@ -124,6 +127,15 @@ void Engine::setDebugGodMode(bool enabled) {
 
 bool Engine::isDebugGodMode() const {
     return debugGodMode_;
+}
+
+void Engine::setDebugDoubleJump(bool enabled) {
+    debugDoubleJump_ = enabled;
+    bus_.setLightCrusaderDoubleJump(enabled);
+}
+
+bool Engine::isDebugDoubleJump() const {
+    return debugDoubleJump_;
 }
 
 void Engine::debugUnlockAll() {
@@ -290,6 +302,10 @@ void Engine::runMegaDriveFrame() {
         z80CycleAccum_ -= static_cast<double>(z80Step);
         audio_.stepScanline(z80Step);
     };
+
+    if (rom_.header().gameId == GameId::LightCrusader) {
+        bus_.onLightCrusaderFrame();
+    }
 
     if (debugGodMode_) {
         if (rom_.header().isSoleil) {

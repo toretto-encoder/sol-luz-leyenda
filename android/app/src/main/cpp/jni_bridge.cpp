@@ -146,6 +146,25 @@ Java_com_toretto_soleilrecomp_NativeEngine_nativeIsDebugGodMode(JNIEnv*, jobject
 }
 
 JNIEXPORT void JNICALL
+Java_com_toretto_soleilrecomp_NativeEngine_nativeSetDebugDoubleJump(
+    JNIEnv*,
+    jobject,
+    jlong handle,
+    jboolean enabled
+) {
+    auto* engine = fromHandle(handle);
+    if (engine != nullptr) {
+        engine->setDebugDoubleJump(enabled == JNI_TRUE);
+    }
+}
+
+JNIEXPORT jboolean JNICALL
+Java_com_toretto_soleilrecomp_NativeEngine_nativeIsDebugDoubleJump(JNIEnv*, jobject, jlong handle) {
+    auto* engine = fromHandle(handle);
+    return (engine != nullptr && engine->isDebugDoubleJump()) ? JNI_TRUE : JNI_FALSE;
+}
+
+JNIEXPORT void JNICALL
 Java_com_toretto_soleilrecomp_NativeEngine_nativeDebugUnlockAll(JNIEnv*, jobject, jlong handle) {
     auto* engine = fromHandle(handle);
     if (engine != nullptr) {

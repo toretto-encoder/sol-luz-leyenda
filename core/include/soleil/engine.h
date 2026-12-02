@@ -35,9 +35,11 @@ public:
     void setOverclock68k(bool enabled);
     bool isOverclock68k() const;
 
-    // Herramientas temporales de depuracion ("Modo Dios")
+    // Herramientas temporales de depuracion ("Modo Dios" y Doble Salto)
     void setDebugGodMode(bool enabled);
     bool isDebugGodMode() const;
+    void setDebugDoubleJump(bool enabled);
+    bool isDebugDoubleJump() const;
     void debugUnlockAll();
     bool debugWarpRoom(int roomId);
     int getDebugCurrentRoom() const;
@@ -80,6 +82,7 @@ private:
     uint64_t frameCounter_;
     bool overclock68k_{true};
     bool debugGodMode_{false};
+    bool debugDoubleJump_{false};
     std::vector<uint8_t> framebuffer_;
 
     RomImage rom_;

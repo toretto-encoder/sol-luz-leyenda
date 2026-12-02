@@ -172,6 +172,8 @@ bool RomImage::loadFromBytes(const uint8_t* data, size_t size, std::string& erro
         h.gameId = GameId::StoryOfThor;
     } else if (upperTitle.find("LIGHT CRUSADER") != std::string::npos) {
         h.gameId = GameId::LightCrusader;
+        // Fase 7L: habilitar mando de 6 botones para accesos directos X (Mapa), Y (Inventario) y Z (Magia)
+        h.hasSixButton = true;
     } else {
         h.gameId = GameId::Unknown;
     }
@@ -1058,27 +1060,31 @@ void RomImage::applyLightCrusaderRuntimePatches() {
     patchAsciiInPlace(0x163F24U, "JUDGEMENT ",  "  JUICIO  ");
 
     // 5) Traduccion al castellano de las 16 categorias de equipo e inventario
-    //    (tabla de offsets relativos 0x1B21D0..0x1B21EE -> bloque exacto de 114 bytes 0x1B2258..0x1B22C9):
-    if (data_.size() >= 0x1B22CAU &&
+    //    (5 tablas de offsets relativos que apuntan al mismo bloque compartido 0x1B2258..0x1B22C9:
+    //     0x1B1E3E, 0x1B21D0, 0x1B2620, 0x1B29B0 [ES] y 0x1B2D36):
+    if (data_.size() >= 0x1B2E00U &&
         read16(0x1B21D0U) == 0x0088U && read16(0x1B21EEU) == 0x00D5U &&
         data_[0x1B2258U] == 'E' && data_[0x1B22C3U] == 'G') {
         static constexpr const char* kEsCategories[16] = {
-            "ELEM.",    // 0x1B21D0: ELEMENT
-            "ARMA",     // 0x1B21D2: WEAPON
-            "ARMADURA", // 0x1B21D4: ARMOUR
-            "GUANTE",   // 0x1B21D6: GAUNTLET
-            "AMULETO",  // 0x1B21D8: AMULET
-            "BOTA",     // 0x1B21DA: BOOT
-            "COMIDA",   // 0x1B21DC: FOOD
-            "BEBIDA",   // 0x1B21DE: DRINK
-            "MEDICINA", // 0x1B21E0: MEDICINE
-            "LLAVE",    // 0x1B21E2: KEY
-            "ESPECIAL", // 0x1B21E4: SPECIAL
-            "NOTAS",    // 0x1B21E6: DOCUMENT
-            "ARMAS",    // 0x1B21E8: WEAPONS
-            "ESCUDO",   // 0x1B21EA: SHIELD
-            "AMULETOS", // 0x1B21EC: AMULETS
-            "GUANTES",  // 0x1B21EE: GLOVES
+            "ELEM.",    // 0: ELEMENT
+            "ARMA",     // 1: WEAPON
+            "ARMADURA", // 2: ARMOUR
+            "GUANTE",   // 3: GAUNTLET
+            "AMULETO",  // 4: AMULET
+            "BOTA",     // 5: BOOT
+            "COMIDA",   // 6: FOOD
+            "BEBIDA",   // 7: DRINK
+            "MEDICINA", // 8: MEDICINE
+            "LLAVE",    // 9: KEY
+            "ESPECIAL", // 10: SPECIAL
+            "NOTAS",    // 11: DOCUMENT
+            "ARMAS",    // 12: WEAPONS
+            "ESCUDO",   // 13: SHIELD
+            "AMULETOS", // 14: AMULETS
+            "GUANTES",  // 15: GLOVES
+        };
+        static constexpr uint32_t kCategoryTables[5] = {
+            0x1B1E3EU, 0x1B21D0U, 0x1B2620U, 0x1B29B0U, 0x1B2D36U
         };
         uint32_t catCursor = 0x1B2258U;
         for (uint32_t i = 0; i < 16U; ++i) {
@@ -1087,9 +1093,12 @@ void RomImage::applyLightCrusaderRuntimePatches() {
             if (catCursor + len + 1U > 0x1B22CAU) {
                 break;
             }
-            const uint32_t entryAddr = 0x1B21D0U + i * 2U;
-            const uint16_t rel = static_cast<uint16_t>(catCursor - entryAddr);
-            patchWord16(entryAddr, rel);
+            for (uint32_t tableBase : kCategoryTables) {
+                const uint32_t entryAddr = tableBase + i * 2U;
+                const uint16_t rel = static_cast<uint16_t>(
+                    static_cast<int32_t>(catCursor) - static_cast<int32_t>(entryAddr));
+                patchWord16(entryAddr, rel);
+            }
             for (size_t k = 0; k < len; ++k) {
                 data_[catCursor++] = static_cast<uint8_t>(s[k]);
             }
@@ -1160,6 +1169,174 @@ void RomImage::applyLightCrusaderRuntimePatches() {
             patchWord16(0x012310U, 0x4EF9U);
             patchWord16(0x012312U, 0x001FU);
             patchWord16(0x012314U, 0xFD40U);
+        }
+    }
+
+    // 7) Correccion de auto-repeticion de cruceta en menus/inventario (0x001DFC -> 0x1FFD80):
+    //    La rutina original no limpiaba ($EBA1).w al soltar la cruceta, por lo que al dar varias
+    //    pulsaciones cortas en la misma direccion el contador ($EBA0).w seguia bajando hasta 0 y
+    //    disparaba un movimiento doble inesperado. Al limpiar ($EBA1).w al soltar, cada toque corto
+    //    mueve exactamente 1 casilla mientras mantener pulsado conserva el desplazamiento continuo.
+    if (data_.size() >= 0x200000U &&
+        read16(0x001DFCU) == 0x1038U && read16(0x001DFEU) == 0xEBA6U &&
+        read16(0x001E00U) == 0x0200U && read16(0x001E02U) == 0x000FU &&
+        read16(0x001E04U) == 0x6724U) {
+        bool free80 = true;
+        for (uint32_t a = 0x1FFD80U; a < 0x1FFD9CU; ++a) {
+            if (data_[a] != 0xFFU && data_[a] != 0x00U) {
+                free80 = false;
+                break;
+            }
+        }
+        if (free80) {
+            static constexpr uint16_t kMenuRepeatFixStub[] = {
+                // 0x1FFD80:
+                0x1038U, 0xEBA6U,          // move.b ($EBA6).w, d0
+                0x0200U, 0x000FU,          // andi.b #$0F, d0
+                0x660AU,                   // bne.s  0x1FFD94
+                0x4238U, 0xEBA1U,          // clr.b  ($EBA1).w (limpiar direccion previa al soltar)
+                0x4EF9U, 0x0000U, 0x1E2AU, // jmp    ($00001E2A).l
+                // 0x1FFD94:
+                0x4EF9U, 0x0000U, 0x1E06U  // jmp    ($00001E06).l
+            };
+            for (size_t i = 0; i < sizeof(kMenuRepeatFixStub) / sizeof(kMenuRepeatFixStub[0]); ++i) {
+                patchWord16(0x1FFD80U + static_cast<uint32_t>(i * 2U), kMenuRepeatFixStub[i]);
+            }
+            patchWord16(0x001DFCU, 0x4EF9U);
+            patchWord16(0x001DFEU, 0x001FU);
+            patchWord16(0x001E00U, 0xFD80U);
+            patchWord16(0x001E02U, 0x4E71U);
+            patchWord16(0x001E04U, 0x4E71U);
+        }
+    }
+
+    // 8) Mecanica de Doble Salto (Debug / futuro Cheat) en 0x00DB92 -> 0x1FFDA0:
+    //    Lee $A130EE (habilitado) y $A130EA (usado en el salto actual, limpiado al tocar suelo).
+    //    Si Sir David esta en el aire (bit 11 de $0006(a5) == 0) y pulsa C (d1 == 6), aplica un
+    //    segundo impulso vertical saltando limpiamente a la rutina oficial de salto (0x00DBD4).
+    if (data_.size() >= 0x200000U &&
+        read16(0x00DB92U) == 0x41FBU && read16(0x00DB94U) == 0x1006U &&
+        read16(0x00DB96U) == 0xD0D0U && read16(0x00DB98U) == 0x4ED0U) {
+        bool freeA0 = true;
+        for (uint32_t a = 0x1FFDA0U; a < 0x1FFDD8U; ++a) {
+            if (data_[a] != 0xFFU && data_[a] != 0x00U) {
+                freeA0 = false;
+                break;
+            }
+        }
+        if (freeA0) {
+            static constexpr uint16_t kDoubleJumpStub[] = {
+                // 0x1FFDA0:
+                0x0C41U, 0x0006U,                   // cmpi.w #6, d1 (boton C / Salto recien pulsado?)
+                0x6626U,                            // bne.s  0x1FFDCC
+                0x4A79U, 0x00A1U, 0x30EEU,          // tst.w  ($00A130EE).l (Doble Salto activo?)
+                0x671EU,                            // beq.s  0x1FFDCC
+                0x4A79U, 0x00A1U, 0x30EAU,          // tst.w  ($00A130EA).l (ya usado en este salto?)
+                0x6616U,                            // bne.s  0x1FFDCC
+                0x082DU, 0x000BU, 0x0006U,          // btst   #11, $0006(a5) (ya en el suelo?)
+                0x660EU,                            // bne.s  0x1FFDCC
+                0x33FCU, 0x0001U, 0x00A1U, 0x30EAU, // move.w #1, ($00A130EA).l (marcar usado)
+                0x4EF9U, 0x0000U, 0xDBD4U,          // jmp    ($0000DBD4).l (lanzar impulso de salto)
+                // normal dispatch (0x1FFDCC):
+                0x41F9U, 0x0000U, 0xDB9AU,          // lea    ($0000DB9A).l, a0
+                0xD0C1U,                            // adda.w d1, a0
+                0xD0D0U,                            // adda.w (a0), a0
+                0x4ED0U                             // jmp    (a0)
+            };
+            for (size_t i = 0; i < sizeof(kDoubleJumpStub) / sizeof(kDoubleJumpStub[0]); ++i) {
+                patchWord16(0x1FFDA0U + static_cast<uint32_t>(i * 2U), kDoubleJumpStub[i]);
+            }
+            patchWord16(0x00DB92U, 0x4EF9U);
+            patchWord16(0x00DB94U, 0x001FU);
+            patchWord16(0x00DB96U, 0xFDA0U);
+            patchWord16(0x00DB98U, 0x4E71U);
+        }
+    }
+
+    // 9) Accesos directos de 6 botones (X=Mapa, Y=Inventario, Z=Magia) en 0x1FFDE0..0x1FFE73:
+    //    - Hook A (0x00378A -> 0x1FFDE0): en partida, Start abre MAIN (0) y X/Y/Z ($A130E8=1/2/3)
+    //      guardan el destino en $A130E6 y abren el menu de pausa ($EA06=$0014) tras las comprobaciones.
+    //    - Hook B (0x003AB4 -> 0x1FFE20): selecciona la pantalla raiz ($EC14) segun $A130E6:
+    //      0=MAIN (0x0266A8), 1=MAP (0x027172), 2=INVENTORY (0x026812), 3=MAGIC (0x026D12).
+    //    - Hook C (0x003B0A -> 0x1FFE50): volver a pulsar el mismo boton X/Y/Z cierra el menu.
+    if (data_.size() >= 0x200000U &&
+        read16(0x00378AU) == 0x0838U && read16(0x00378CU) == 0x0007U && read16(0x00378EU) == 0xEBA7U &&
+        read16(0x003AB4U) == 0x21FCU && read16(0x003AB6U) == 0x0002U && read16(0x003AB8U) == 0x66A8U &&
+        read16(0x003B0AU) == 0x0838U && read16(0x003B0CU) == 0x0007U && read16(0x003B0EU) == 0xEBA7U) {
+        bool freeE0 = true;
+        for (uint32_t a = 0x1FFDE0U; a < 0x1FFE78U; ++a) {
+            if (data_[a] != 0xFFU && data_[a] != 0x00U) {
+                freeE0 = false;
+                break;
+            }
+        }
+        if (freeE0) {
+            static constexpr uint16_t kShortcutOpenStub[] = {
+                // 0x1FFDE0:
+                0x0838U, 0x0007U, 0xEBA7U, // btst   #7, ($EBA7).w (Start?)
+                0x670EU,                   // beq.s  0x1FFDF6
+                0x4279U, 0x00A1U, 0x30E6U, // clr.w  ($00A130E6).l (target = 0 MAIN)
+                0x4EF9U, 0x0000U, 0x3792U, // jmp    ($00003792).l
+                0x4E71U,                   // nop
+                // 0x1FFDF6:
+                0x3039U, 0x00A1U, 0x30E8U, // move.w ($00A130E8).l, d0 (1=X, 2=Y, 3=Z)
+                0x670EU,                   // beq.s  0x1FFE0C
+                0x33C0U, 0x00A1U, 0x30E6U, // move.w d0, ($00A130E6).l
+                0x4EF9U, 0x0000U, 0x37AAU, // jmp    ($000037AA).l (comprobar vivo/sin escena -> pausa)
+                0x4E71U,                   // nop
+                // 0x1FFE0C:
+                0x4EF9U, 0x0000U, 0x37DAU  // jmp    ($000037DA).l
+            };
+            for (size_t i = 0; i < sizeof(kShortcutOpenStub) / sizeof(kShortcutOpenStub[0]); ++i) {
+                patchWord16(0x1FFDE0U + static_cast<uint32_t>(i * 2U), kShortcutOpenStub[i]);
+            }
+            patchWord16(0x00378AU, 0x4EF9U);
+            patchWord16(0x00378CU, 0x001FU);
+            patchWord16(0x00378EU, 0xFDE0U);
+            patchWord16(0x003790U, 0x4E71U);
+
+            static constexpr uint16_t kShortcutRootStub[] = {
+                // 0x1FFE20:
+                0x3039U, 0x00A1U, 0x30E6U, // move.w ($00A130E6).l, d0
+                0x0240U, 0x0003U,          // andi.w #3, d0
+                0xE548U,                   // lsl.w  #2, d0
+                0x41FAU, 0x000AU,          // lea    (10,pc), a0 -> 0x1FFE38
+                0x21F0U, 0x0000U, 0xEC14U, // move.l (0,a0,d0.w), ($EC14).w
+                0x4E75U,                   // rts
+                // Tabla de pantallas raiz (0x1FFE38):
+                0x0002U, 0x66A8U,          // [0] MAIN
+                0x0002U, 0x7172U,          // [1] MAP (X)
+                0x0002U, 0x6812U,          // [2] INVENTORY (Y)
+                0x0002U, 0x6D12U           // [3] MAGIC (Z)
+            };
+            for (size_t i = 0; i < sizeof(kShortcutRootStub) / sizeof(kShortcutRootStub[0]); ++i) {
+                patchWord16(0x1FFE20U + static_cast<uint32_t>(i * 2U), kShortcutRootStub[i]);
+            }
+            patchWord16(0x003AB4U, 0x4EF9U);
+            patchWord16(0x003AB6U, 0x001FU);
+            patchWord16(0x003AB8U, 0xFE20U);
+            patchWord16(0x003ABAU, 0x4E71U);
+
+            static constexpr uint16_t kShortcutCloseStub[] = {
+                // 0x1FFE50:
+                0x0838U, 0x0007U, 0xEBA7U, // btst   #7, ($EBA7).w (Start?)
+                0x6610U,                   // bne.s  0x1FFE68
+                0x3039U, 0x00A1U, 0x30E8U, // move.w ($00A130E8).l, d0 (X/Y/Z?)
+                0x670EU,                   // beq.s  0x1FFE6E
+                0xB079U, 0x00A1U, 0x30E6U, // cmp.w  ($00A130E6).l, d0 (mismo boton que lo abrio?)
+                0x6606U,                   // bne.s  0x1FFE6E
+                // 0x1FFE68 (cerrar menu):
+                0x4EF9U, 0x0000U, 0x3B12U, // jmp    ($00003B12).l
+                // 0x1FFE6E (seguir en menu):
+                0x4EF9U, 0x0000U, 0x3B2EU  // jmp    ($00003B2E).l
+            };
+            for (size_t i = 0; i < sizeof(kShortcutCloseStub) / sizeof(kShortcutCloseStub[0]); ++i) {
+                patchWord16(0x1FFE50U + static_cast<uint32_t>(i * 2U), kShortcutCloseStub[i]);
+            }
+            patchWord16(0x003B0AU, 0x4EF9U);
+            patchWord16(0x003B0CU, 0x001FU);
+            patchWord16(0x003B0EU, 0xFE50U);
+            patchWord16(0x003B10U, 0x4E71U);
         }
     }
 
