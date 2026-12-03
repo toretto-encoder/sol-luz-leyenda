@@ -2520,12 +2520,66 @@ void Vdp::prepareLightCrusaderFrameContext(const LightCrusaderMapContext& prevLc
             // En jefes gigantes dibujados sobre Plane A (ej. Escorpion de P4-2C, rutina 0x0055DC),
             // Plane A se desplaza independientemente de Plane B ($FFEA22/$FFEA26 != $FFEA3A/$FFEA3E)
             // usando directamente la tabla VRAM 512x256 (planeABase) en lugar del mapa $FFFF0F00.
+            auto computePlaneABossCenter = [&](int& outCenterX, int& outCenterY) {
+                bool colUsed[64]{};
+                bool rowUsed[32]{};
+                bool anyUsed = false;
+                for (int r = 0; r < 32; ++r) {
+                    const uint16_t rowBase = static_cast<uint16_t>(planeABase + r * 64 * 2);
+                    for (int c = 0; c < 64; ++c) {
+                        const uint16_t entry = readVramWord(static_cast<uint16_t>(rowBase + c * 2));
+                        if (!isVramTileBlank(entry)) {
+                            colUsed[c] = true;
+                            rowUsed[r] = true;
+                            anyUsed = true;
+                        }
+                    }
+                }
+                if (!anyUsed) {
+                    outCenterX = prevLcCtx.planeABossVram ? prevLcCtx.bossScreenCenterX : 160;
+                    outCenterY = prevLcCtx.planeABossVram ? prevLcCtx.bossScreenCenterY : 112;
+                    return;
+                }
+                auto findLargestGapMid = [](const bool* used, int n) -> int {
+                    int bestStart = 0;
+                    int bestLen = -1;
+                    for (int i = 0; i < n; ++i) {
+                        if (used[i]) continue;
+                        int len = 0;
+                        while (len < n && !used[(i + len) % n]) {
+                            ++len;
+                        }
+                        if (len > bestLen) {
+                            bestLen = len;
+                            bestStart = i;
+                        }
+                    }
+                    if (bestLen <= 0) {
+                        return 0;
+                    }
+                    return (bestStart + bestLen / 2 + n / 2) % n;
+                };
+                const int tileCenterX = findLargestGapMid(colUsed, 64) * 8 + 4;
+                const int tileCenterY = findLargestGapMid(rowUsed, 32) * 8 + 4;
+                const int refX = prevLcCtx.planeABossVram ? prevLcCtx.bossScreenCenterX : 160;
+                const int refY = prevLcCtx.planeABossVram ? prevLcCtx.bossScreenCenterY : 112;
+                const int modX = (tileCenterX + hScrollA) & 511;
+                const int modY = (tileCenterY - vScrollA) & 255;
+                int diffX = (modX - refX) & 511;
+                if (diffX >= 256) diffX -= 512;
+                int diffY = (modY - refY) & 255;
+                if (diffY >= 128) diffY -= 256;
+                outCenterX = refX + diffX;
+                outCenterY = refY + diffY;
+            };
+
             const bool planeAIndependent =
                 (wramCamXA != wramCamXB) || (wramCamYA != wramCamYB) ||
                 (prevLcCtx.planeABossVram && (hScrollA != hScrollB || vScrollA != vScrollB));
             if (planeAIndependent) {
                 lcCtx_.planeAActive = false;
                 lcCtx_.planeABossVram = true;
+                computePlaneABossCenter(lcCtx_.bossScreenCenterX, lcCtx_.bossScreenCenterY);
             } else {
                 lcCtx_.planeAActive = tryActivateLightCrusaderPlane(
                     0x0F00U, planeABase, hScrollA, vScrollA, wramCamXA, wramCamYA,
@@ -2570,6 +2624,8 @@ void Vdp::prepareLightCrusaderFrameContext(const LightCrusaderMapContext& prevLc
             if (savedPlaneAIndependent) {
                 lcCtx_.planeAActive = false;
                 lcCtx_.planeABossVram = true;
+                lcCtx_.bossScreenCenterX = prevLcCtx.bossScreenCenterX;
+                lcCtx_.bossScreenCenterY = prevLcCtx.bossScreenCenterY;
             } else {
                 lcCtx_.planeAActive = tryActivateLightCrusaderPlane(
                     0x0F00U, planeABase, hScrollA, vScrollA, savedCamXA, savedCamYA,
@@ -3748,6 +3804,11 @@ void Vdp::renderScanline(int mdY, uint8_t* rgbaOut, int outW, int outH) const {
             const bool inWinH = inActiveArea && (winRight ? (mdX >= winHPos) : (mdX < winHPos));
             const bool useWindow = lcInTopHudA || (inActiveArea && (inWinV || inWinH));
             if (useLcExt && !useWindow && !inActiveArea && !lcCtx_.planeAActive && !lcCtx_.planeABossVram) {
+                continue;
+            }
+            if (useLcExt && !useWindow && lcCtx_.planeABossVram &&
+                (std::abs(mdX - lcCtx_.bossScreenCenterX) >= 240 ||
+                 std::abs(mdY - lcCtx_.bossScreenCenterY) >= 120)) {
                 continue;
             }
             if (useLcExt && !useWindow && !lcCtx_.planeABossVram && lcCtx_.bottomMaskComputed &&

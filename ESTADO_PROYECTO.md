@@ -448,7 +448,13 @@
      - Antes, al detectarse Plane A distinto del mapa estático `$FFFF0F00`, `vdp.cpp` omitía Plane A fuera de `4:3` (`!inActiveArea && !lcCtx_.planeAActive`) o lo sustituía por tiles vacíos de WRAM cuando coincidía por ceros, haciendo desaparecer el torso gigante al cruzar los bordes `4:3` en `16:9`, `8:7` y `1:1`.
      - Añadido `lcCtx_.planeABossVram` en `prepareLightCrusaderFrameContext()` cuando Plane A tiene scroll independiente de Plane B (`wramCamXA != wramCamXB || wramCamYA != wramCamYB`), renderizando directamente la tabla VRAM `512×256` de Plane A en toda la pantalla extendida sin recortes.
   2. **APK Fase 7Q (`NativeEngine.kt`, `MainActivity.kt`, `build.gradle.kts`, `android-apk.yml`):**
-     - Título `Light 7Q` y artefacto `sol-luz-leyenda-fase7q-debug.apk` (`versionCode = 62`, `versionName = "0.8.16-fase7q"`).
+     - Título `Light 7Q` y artefacto `sol-luz-leyenda-fase7q-debug.apk` (`versionCode = 62`, `versionName = "0.8.16-fase7q"`, commit `d0b4445`). Verificado el torso completo del Escorpión en `P4-2C`; detectado envoltorio de 512 px de Plane A VRAM en el borde opuesto de `16:9`.
+- **Fase 7R (en curso — eliminación del envoltorio 512×256 de Plane A VRAM en jefes como el Escorpión `P4-2C` en *Light Crusader*, *Soleil* y *The Story of Thor* 100 % intactos):**
+  1. **Recorte de copias fantasma por envoltorio de Plane A VRAM (`vdp.h`, `vdp.cpp`):**
+     - En `prepareLightCrusaderFrameContext()`, cuando `lcCtx_.planeABossVram` está activo, se calcula el centro real sin envoltorio del jefe (`bossScreenCenterX`, `bossScreenCenterY`) a partir del mayor hueco vacío de la tabla `64×32` de `planeABase` y continuidad respecto al fotograma anterior.
+     - En `Vdp::renderScanline()`, solo se dibuja Plane A dentro de la ventana centrada en el jefe (`|mdX - bossScreenCenterX| < 240` y `|mdY - bossScreenCenterY| < 120`), eliminando al 100 % las copias envueltas a ±512 px horizontal o ±256 px vertical en el vacío de `16:9`, `8:7` y `1:1`.
+  2. **APK Fase 7R (`NativeEngine.kt`, `MainActivity.kt`, `build.gradle.kts`, `android-apk.yml`):**
+     - Título `Light 7R` y artefacto `sol-luz-leyenda-fase7r-debug.apk` (`versionCode = 63`, `versionName = "0.8.17-fase7r"`).
 
 ## 3. Resumen del estado actual y hoja de ruta
 - **Launcher y juegos:** Pantalla **«Sol, Luz y Leyenda»** con *Soleil*, *The Story of Thor* y *Light Crusader* funcionando a 60 Hz, ROM y guardado SRAM independientes por juego (`soleil_save.srm`, `thor_save.srm`, `lightcrusader_save.srm`).
