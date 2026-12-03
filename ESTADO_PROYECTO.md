@@ -482,7 +482,16 @@
   2. **Tanque (`P5-38`) completo desde WRAM `$FFFF0F00` sin recuadros de hierba (`vdp.cpp`):**
      - `prepareLightCrusaderFrameContext()` evalúa ahora `tryActivateLightCrusaderPlane(0x0F00U, ...)` también cuando Plane A tiene scroll propio (`hasRefCam = !planeAIndependent`), activando el mapa completo `$FFFF0F00` para el tanque en `16:9`, `8:7` y `1:1`.
   3. **Retirada de la sonda temporal y APK Fase 7V (`vdp.h`, `vdp.cpp`, `engine.cpp`, `NativeEngine.kt`, `MainActivity.kt`, `build.gradle.kts`, `android-apk.yml`):**
-     - Título `Light 7V` y artefacto `sol-luz-leyenda-fase7v-debug.apk` (`versionCode = 67`, `versionName = "0.8.21-fase7v"`).
+     - Título `Light 7V` y artefacto `sol-luz-leyenda-fase7v-debug.apk` (`versionCode = 67`, `versionName = "0.8.21-fase7v"`, commit `cd6a52d`). Verificado **Escorpión `P4-2C` sin cortes ni desapariciones** y **Masa `P5-2A` OK**; detectados dos últimos detalles: copias del escorpión envueltas en el vacío negro dentro de `mdX = 0..319` (`!inActiveArea` no filtraba `prioBuf == 0`) y recorte superior del tanque (`mdY < 32` a los lados del HUD) porque `$EA26 = 0x0570` (`1392 >= 1024`) requería envolver `& 1023` para activar el mapa WRAM `$FFFF0F00`.
+- **Fase 7W (en curso — remate final de Escorpión `P4-2C` y Tanque `P5-38` + sonda de diagnóstico fija durante toda la Fase 7 en *Light Crusader*; *Soleil* y *The Story of Thor* 100 % intactos):**
+  1. **Escorpión (`P4-2C`) sin copias en el vacío negro en toda la pantalla (`vdp.cpp`):**
+     - La máscara `prioBuf[dstX] == 0U` para `planeABossVram` se aplica ahora en toda la pantalla (también dentro de `mdX = 0..319`), bloqueando cualquier copia envuelta a `±512 px` en el vacío negro exterior mientras mantiene el escorpión 100 % entero dentro de la sala.
+  2. **Tanque (`P5-38`) completo incluso en `mdY = 0..31` a los lados del HUD (`vdp.cpp`):**
+     - `prepareLightCrusaderFrameContext()` aplica `& 2047` / `& 1023` a `wramCamXA`/`wramCamYA` cuando Plane A tiene scroll propio (`0x0570 & 1023 = 0x0170`), activando el mapa completo WRAM `$FFFF0F00` (`planeAActive = true`) para el tanque en `16:9`, `8:7` y `1:1`.
+  3. **Sonda de diagnóstico permanente durante toda la Fase 7 (`vdp.h`, `vdp.cpp`, `engine.cpp`):**
+     - Mantiene visible la línea `B:...` en la cabecera de *Light Crusader* en todas las salas hasta el cierre de Fase 7 (se retirará junto con `DEBUG_TOOLS_ENABLED` en Fase 8).
+  4. **APK Fase 7W (`NativeEngine.kt`, `MainActivity.kt`, `build.gradle.kts`, `android-apk.yml`):**
+     - Título `Light 7W` y artefacto `sol-luz-leyenda-fase7w-debug.apk` (`versionCode = 68`, `versionName = "0.8.22-fase7w"`).
 
 ## 3. Resumen del estado actual y hoja de ruta
 - **Launcher y juegos:** Pantalla **«Sol, Luz y Leyenda»** con *Soleil*, *The Story of Thor* y *Light Crusader* funcionando a 60 Hz, ROM y guardado SRAM independientes por juego (`soleil_save.srm`, `thor_save.srm`, `lightcrusader_save.srm`).

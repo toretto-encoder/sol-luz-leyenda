@@ -105,6 +105,45 @@ void Vdp::setLightCrusaderMapScreenActive(bool active) {
     lcMapScreenActive_ = active;
 }
 
+std::string Vdp::lightCrusaderBossDiagLine() const {
+    if (workRam_ == nullptr) {
+        return {};
+    }
+    const uint16_t hScrollBase = static_cast<uint16_t>((regs_[13] & 0x3FU) << 10);
+    auto readHScrollA = [&](int y) -> uint16_t {
+        uint16_t off = 0;
+        switch (regs_[11] & 0x03U) {
+            case 0x01: off = static_cast<uint16_t>((y & 7) * 4); break;
+            case 0x02: off = static_cast<uint16_t>((y & ~7) * 4); break;
+            case 0x03: off = static_cast<uint16_t>(y * 4); break;
+            default: break;
+        }
+        return static_cast<uint16_t>(readVramWord(static_cast<uint16_t>(hScrollBase + off)) & 0x03FFU);
+    };
+    char buf[192];
+    std::snprintf(buf, sizeof(buf),
+                  "B:%d/%d/%d/%d R11=%02X EA=%04X,%04X EB=%04X,%04X E8=%04X,%04X F=%04X,%02X H=%03X/%03X/%03X V=%03X/%03X",
+                  lcCtx_.planeAActive ? 1 : 0,
+                  lcCtx_.planeBActive ? 1 : 0,
+                  lcCtx_.planeABossVram ? 1 : 0,
+                  lcCtx_.planeABossHidden ? 1 : 0,
+                  static_cast<unsigned>(regs_[11]),
+                  static_cast<unsigned>(readWramWord(0xEA22U)),
+                  static_cast<unsigned>(readWramWord(0xEA26U)),
+                  static_cast<unsigned>(readWramWord(0xEA3AU)),
+                  static_cast<unsigned>(readWramWord(0xEA3EU)),
+                  static_cast<unsigned>(readWramWord(0xE874U)),
+                  static_cast<unsigned>(readWramWord(0xE876U)),
+                  static_cast<unsigned>(readWramWord(0xE882U)),
+                  static_cast<unsigned>(workRam_[0xE878U]),
+                  static_cast<unsigned>(readHScrollA(40)),
+                  static_cast<unsigned>(readHScrollA(112)),
+                  static_cast<unsigned>(readHScrollA(184)),
+                  static_cast<unsigned>(vsram_[0] & 0x03FFU),
+                  static_cast<unsigned>(vsram_[1] & 0x03FFU));
+    return std::string(buf);
+}
+
 bool Vdp::isSoleilWorldMap() const {
     return mapCtx_.active && mapCtx_.isWorldMap;
 }
@@ -2523,8 +2562,10 @@ void Vdp::prepareLightCrusaderFrameContext(const LightCrusaderMapContext& prevLc
             // P5-2A con 0x0055DC), renderizar directamente desde VRAM (planeABase) suprimiendo lineas aparcadas.
             const bool planeAIndependent =
                 (wramCamXA != wramCamXB) || (wramCamYA != wramCamYB);
+            const int candCamXA = planeAIndependent ? (wramCamXA & 2047) : wramCamXA;
+            const int candCamYA = planeAIndependent ? (wramCamYA & 1023) : wramCamYA;
             lcCtx_.planeAActive = tryActivateLightCrusaderPlane(
-                0x0F00U, planeABase, hScrollA, vScrollA, wramCamXA, wramCamYA,
+                0x0F00U, planeABase, hScrollA, vScrollA, candCamXA, candCamYA,
                 prevLcCtx.planeAActive, prevLcCtx.baseCamXA, prevLcCtx.baseCamYA,
                 prevLcCtx.baseHScrollA, prevLcCtx.baseVScrollA,
                 !planeAIndependent, !planeAIndependent, lcCtx_.baseCamXB, lcCtx_.baseCamYB,
@@ -3785,7 +3826,7 @@ void Vdp::renderScanline(int mdY, uint8_t* rgbaOut, int outW, int outH) const {
                         continue;
                     }
                 }
-                if (!inActiveArea && prioBuf[dstX] == 0U) {
+                if (prioBuf[dstX] == 0U) {
                     continue;
                 }
             }
