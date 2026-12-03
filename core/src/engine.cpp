@@ -284,15 +284,6 @@ std::string Engine::getStatusSummary() const {
                                 std::to_string(frameConfig_.internalHeight) +
                                 (rom_.isLoaded() && !vdp_.isH40() ? " H32" : "") + ")";
     if (rom_.isLoaded()) {
-        if (rom_.header().gameId == GameId::LightCrusader) {
-            const int rId = bus_.getCurrentRoomId();
-            if (rId == 0x042C || rId == 0x052A || rId == 0x0538) {
-                const std::string diag = vdp_.lightCrusaderBossDiagLine();
-                if (!diag.empty()) {
-                    return diag + " | " + resPart;
-                }
-            }
-        }
         const std::string padTag = rom_.header().hasSixButton ? " | 6-btn" : "";
         return rom_.summaryLine() + " | 60Hz" + padTag + " | " + resPart;
     }

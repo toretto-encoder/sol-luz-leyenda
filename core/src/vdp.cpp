@@ -105,45 +105,6 @@ void Vdp::setLightCrusaderMapScreenActive(bool active) {
     lcMapScreenActive_ = active;
 }
 
-std::string Vdp::lightCrusaderBossDiagLine() const {
-    if (workRam_ == nullptr) {
-        return {};
-    }
-    const uint16_t hScrollBase = static_cast<uint16_t>((regs_[13] & 0x3FU) << 10);
-    auto readHScrollA = [&](int y) -> uint16_t {
-        uint16_t off = 0;
-        switch (regs_[11] & 0x03U) {
-            case 0x01: off = static_cast<uint16_t>((y & 7) * 4); break;
-            case 0x02: off = static_cast<uint16_t>((y & ~7) * 4); break;
-            case 0x03: off = static_cast<uint16_t>(y * 4); break;
-            default: break;
-        }
-        return static_cast<uint16_t>(readVramWord(static_cast<uint16_t>(hScrollBase + off)) & 0x03FFU);
-    };
-    char buf[192];
-    std::snprintf(buf, sizeof(buf),
-                  "B:%d/%d/%d/%d R11=%02X EA=%04X,%04X EB=%04X,%04X E8=%04X,%04X F=%04X,%02X H=%03X/%03X/%03X V=%03X/%03X",
-                  lcCtx_.planeAActive ? 1 : 0,
-                  lcCtx_.planeBActive ? 1 : 0,
-                  lcCtx_.planeABossVram ? 1 : 0,
-                  lcCtx_.planeABossHidden ? 1 : 0,
-                  static_cast<unsigned>(regs_[11]),
-                  static_cast<unsigned>(readWramWord(0xEA22U)),
-                  static_cast<unsigned>(readWramWord(0xEA26U)),
-                  static_cast<unsigned>(readWramWord(0xEA3AU)),
-                  static_cast<unsigned>(readWramWord(0xEA3EU)),
-                  static_cast<unsigned>(readWramWord(0xE874U)),
-                  static_cast<unsigned>(readWramWord(0xE876U)),
-                  static_cast<unsigned>(readWramWord(0xE882U)),
-                  static_cast<unsigned>(workRam_[0xE878U]),
-                  static_cast<unsigned>(readHScrollA(40)),
-                  static_cast<unsigned>(readHScrollA(112)),
-                  static_cast<unsigned>(readHScrollA(184)),
-                  static_cast<unsigned>(vsram_[0] & 0x03FFU),
-                  static_cast<unsigned>(vsram_[1] & 0x03FFU));
-    return std::string(buf);
-}
-
 bool Vdp::isSoleilWorldMap() const {
     return mapCtx_.active && mapCtx_.isWorldMap;
 }
@@ -2556,31 +2517,40 @@ void Vdp::prepareLightCrusaderFrameContext(const LightCrusaderMapContext& prevLc
             std::memcpy(lcSavedWram_.data(), workRam_, lcSavedWram_.size());
             lcHasSavedWram_ = true;
 
-            // En jefes gigantes dibujados sobre Plane A (Escorpion P4-2C, Masa P5-2A, Tanque P5-38;
-            // rutina 0x0055DC): Plane A se desplaza independientemente de Plane B ($FFEA22/$FFEA26 != $FFEA3A/$FFEA3E).
-            // La rutina 0x005604 aparca las lineas sin jefe (o el jefe entero cuando $E882==0 o bit7($E878)==0,
-            // p. ej. al descomponerse la Masa en P5-2A) en HScrollA = ($E874 + $E0) & $3FF (justo fuera de 4:3).
+            // Probar siempre primero si Plane A coincide con el mapa completo WRAM $FFFF0F00
+            // (cubre salas normales y tambien jefes tipo Tanque P5-38 que usan $FFFF0F00 con scroll propio).
+            // Si no coincide y Plane A tiene scroll independiente (Escorpion P4-2C con H-Int $C7B0 o Masa
+            // P5-2A con 0x0055DC), renderizar directamente desde VRAM (planeABase) suprimiendo lineas aparcadas.
             const bool planeAIndependent =
                 (wramCamXA != wramCamXB) || (wramCamYA != wramCamYB);
-            if (planeAIndependent) {
-                lcCtx_.planeAActive = false;
+            lcCtx_.planeAActive = tryActivateLightCrusaderPlane(
+                0x0F00U, planeABase, hScrollA, vScrollA, wramCamXA, wramCamYA,
+                prevLcCtx.planeAActive, prevLcCtx.baseCamXA, prevLcCtx.baseCamYA,
+                prevLcCtx.baseHScrollA, prevLcCtx.baseVScrollA,
+                !planeAIndependent, !planeAIndependent, lcCtx_.baseCamXB, lcCtx_.baseCamYB,
+                workRam_,
+                lcCtx_.baseCamXA, lcCtx_.baseCamYA, lcCtx_.baseHScrollA, lcCtx_.baseVScrollA);
+
+            if (!lcCtx_.planeAActive && planeAIndependent) {
                 lcCtx_.planeABossVram = true;
-                const uint16_t e874 = readWramWord(0xE874U);
+                const bool isHIntBoss = ((regs_[11] & 0x03U) == 0U) && (wramCamXA == 0xFF00);
+                lcCtx_.planeABossHInt = isHIntBoss;
                 const uint16_t e882 = readWramWord(0xE882U);
-                const uint8_t e878 = workRam_[0xE878U];
-                lcCtx_.planeABossHidden = (e882 == 0U) || ((e878 & 0x80U) == 0U);
-                lcCtx_.bossParkedH = static_cast<int>((e874 + 0x00E0U) & 0x03FFU);
-                lcCtx_.bossRealH = static_cast<int>((-static_cast<int>(static_cast<int16_t>(wramCamXA))) & 0x03FF);
+                if (isHIntBoss) {
+                    lcCtx_.planeABossHidden = (e882 == 0U);
+                    lcCtx_.bossParkedH = 0x0100;
+                    lcCtx_.bossRealH = static_cast<int>(readWramWord(0xC7B2U) & 0x03FFU);
+                } else {
+                    const uint16_t e874 = readWramWord(0xE874U);
+                    const uint8_t e878 = workRam_[0xE878U];
+                    lcCtx_.planeABossHidden = (e882 == 0U) || ((e878 & 0x80U) == 0U);
+                    lcCtx_.bossParkedH = static_cast<int>((e874 + 0x00E0U) & 0x03FFU);
+                    lcCtx_.bossRealH = static_cast<int>((-static_cast<int>(static_cast<int16_t>(wramCamXA))) & 0x03FF);
+                }
             } else {
-                lcCtx_.planeAActive = tryActivateLightCrusaderPlane(
-                    0x0F00U, planeABase, hScrollA, vScrollA, wramCamXA, wramCamYA,
-                    prevLcCtx.planeAActive, prevLcCtx.baseCamXA, prevLcCtx.baseCamYA,
-                    prevLcCtx.baseHScrollA, prevLcCtx.baseVScrollA,
-                    true, true, lcCtx_.baseCamXB, lcCtx_.baseCamYB,
-                    workRam_,
-                    lcCtx_.baseCamXA, lcCtx_.baseCamYA, lcCtx_.baseHScrollA, lcCtx_.baseVScrollA);
                 lcCtx_.planeABossVram = false;
                 lcCtx_.planeABossHidden = false;
+                lcCtx_.planeABossHInt = false;
             }
 
             lcCtx_.active = true;
@@ -2617,6 +2587,7 @@ void Vdp::prepareLightCrusaderFrameContext(const LightCrusaderMapContext& prevLc
                 lcCtx_.planeAActive = false;
                 lcCtx_.planeABossVram = true;
                 lcCtx_.planeABossHidden = prevLcCtx.planeABossHidden;
+                lcCtx_.planeABossHInt = prevLcCtx.planeABossHInt;
                 lcCtx_.bossParkedH = prevLcCtx.bossParkedH;
                 lcCtx_.bossRealH = prevLcCtx.bossRealH;
             } else {
@@ -3799,11 +3770,15 @@ void Vdp::renderScanline(int mdY, uint8_t* rgbaOut, int outW, int outH) const {
             if (useLcExt && !useWindow && !inActiveArea && !lcCtx_.planeAActive && !lcCtx_.planeABossVram) {
                 continue;
             }
+            const int effHScrollA = (useLcExt && lcCtx_.planeABossVram && lcCtx_.planeABossHInt &&
+                                     mdY < 0 && workRam_ != nullptr && readWramWord(0xC7B0U) <= 4U)
+                                        ? lcCtx_.bossRealH
+                                        : hScrollA;
             if (useLcExt && !useWindow && lcCtx_.planeABossVram) {
                 if (lcCtx_.planeABossHidden) {
                     continue;
                 }
-                if (hScrollA == lcCtx_.bossParkedH) {
+                if (effHScrollA == lcCtx_.bossParkedH) {
                     int dH = (lcCtx_.bossParkedH - lcCtx_.bossRealH) & 511;
                     if (dH >= 256) dH -= 512;
                     if (std::abs(dH) > 24) {
@@ -3965,7 +3940,7 @@ void Vdp::renderScanline(int mdY, uint8_t* rgbaOut, int outW, int outH) const {
                 const int vScrollA = vScrollPer2Cell
                                          ? static_cast<int>(vsram_[(std::clamp(vramMdX >> 4, 0, maxColPair) * 2) % 40] & 0x03FFU)
                                          : fixedVScrollA;
-                const int worldX = static_cast<int>(static_cast<uint32_t>(vramMdX - hScrollA) & planeWMask);
+                const int worldX = static_cast<int>(static_cast<uint32_t>(vramMdX - effHScrollA) & planeWMask);
                 const int worldY = static_cast<int>(static_cast<uint32_t>(vramMdY + vScrollA) & planeHMask);
                 const uint16_t entryAddr = static_cast<uint16_t>(
                     planeABase + ((worldY >> 3) * planeWTiles + (worldX >> 3)) * 2);

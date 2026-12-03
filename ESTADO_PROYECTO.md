@@ -474,7 +474,15 @@
   2. **Mini-sonda temporal de solo lectura (`vdp.h`, `vdp.cpp`, `engine.cpp`):**
      - Muestra en la línea de estado del menú (únicamente en `P4-2C`, `P5-2A` y `P5-38`) los valores en vivo de `pA/pB/V/H`, `R11`, `$EA22/$EA26`, `$EA3A/$EA3E`, `$E874/$E876`, `$E882/$E878`, `HScrollA` y `VSRAM` para cerrar cualquier fleco restante del Escorpión o el Tanque en un solo paso.
   3. **APK Fase 7U (`NativeEngine.kt`, `MainActivity.kt`, `build.gradle.kts`, `android-apk.yml`):**
-     - Título `Light 7U` y artefacto `sol-luz-leyenda-fase7u-debug.apk` (`versionCode = 66`, `versionName = "0.8.20-fase7u"`).
+     - Título `Light 7U` y artefacto `sol-luz-leyenda-fase7u-debug.apk` (`versionCode = 66`, `versionName = "0.8.20-fase7u"`, commit `f5d63d9`). Verificada **Masa `P5-2A` OK**; la sonda reveló en un solo paso las dos causas exactas restantes: el **Tanque (`P5-38`)** usa el mapa completo WRAM `$FFFF0F00` (`0x0057AE`), y el **Escorpión (`P4-2C`)** usa H-Int (`$C7B0`/`$C7B2`, `EA22=FF00`, `H=100`) con tabla de recorte `4:3` en `0x005924`.
+- **Fase 7V (en curso — solución definitiva de los 3 jefes Plane A: Escorpión `P4-2C`, Masa `P5-2A` y Tanque `P5-38`, y retirada de la sonda temporal; *Soleil* y *The Story of Thor* 100 % intactos):**
+  1. **Jefe Escorpión (`P4-2C`) sin recortes `4:3` (`rom.cpp`, `vdp.h`, `vdp.cpp`):**
+     - Ampliada la tabla de recorte en memoria `0x005924` (`0100 0200 0080 0180` → `0180 0300 0100 0280`) para que `0x005758` nunca aparque el cuerpo del escorpión en `H=0x0100` mientras sea visible en `16:9`, `8:7` o `1:1`.
+     - En `Vdp::renderScanline()`, soporte explícito del modo H-Int (`planeABossHInt`, `bossParkedH = 0x0100`, `bossRealH = $FFC7B2`) para dibujar también la franja superior `mdY < 0` en `1:1`/`8:7` y suprimir líneas aparcadas en `0x0100`.
+  2. **Tanque (`P5-38`) completo desde WRAM `$FFFF0F00` sin recuadros de hierba (`vdp.cpp`):**
+     - `prepareLightCrusaderFrameContext()` evalúa ahora `tryActivateLightCrusaderPlane(0x0F00U, ...)` también cuando Plane A tiene scroll propio (`hasRefCam = !planeAIndependent`), activando el mapa completo `$FFFF0F00` para el tanque en `16:9`, `8:7` y `1:1`.
+  3. **Retirada de la sonda temporal y APK Fase 7V (`vdp.h`, `vdp.cpp`, `engine.cpp`, `NativeEngine.kt`, `MainActivity.kt`, `build.gradle.kts`, `android-apk.yml`):**
+     - Título `Light 7V` y artefacto `sol-luz-leyenda-fase7v-debug.apk` (`versionCode = 67`, `versionName = "0.8.21-fase7v"`).
 
 ## 3. Resumen del estado actual y hoja de ruta
 - **Launcher y juegos:** Pantalla **«Sol, Luz y Leyenda»** con *Soleil*, *The Story of Thor* y *Light Crusader* funcionando a 60 Hz, ROM y guardado SRAM independientes por juego (`soleil_save.srm`, `thor_save.srm`, `lightcrusader_save.srm`).

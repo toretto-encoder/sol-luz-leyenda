@@ -955,6 +955,18 @@ void RomImage::applyLightCrusaderRuntimePatches() {
         }
     }
 
+    // 1b) Ampliar los limites de recorte 4:3 del cuerpo Plane A del Jefe Escorpion (P4-2C, tabla 0x005924
+    //     usada por 0x00589A -> bsr.w 0x005758): en la ROM original (0100, 0200, 0080, 0180) al salir de
+    //     4:3 el juego devolvia d1=0x0100 aparcando el torso fuera de pantalla en 16:9, 8:7 y 1:1.
+    if (read16(0x00589AU) == 0x41FAU && read16(0x00589CU) == 0x0088U &&
+        read16(0x005924U) == 0x0100U && read16(0x005926U) == 0x0200U &&
+        read16(0x005928U) == 0x0080U && read16(0x00592AU) == 0x0180U) {
+        patchWord16(0x005924U, 0x0180U);
+        patchWord16(0x005926U, 0x0300U);
+        patchWord16(0x005928U, 0x0100U);
+        patchWord16(0x00592AU, 0x0280U);
+    }
+
     // 2) Suavizado del desplazamiento horizontal isometrico (eliminacion de vibracion 2-4-2-4 px):
     //    Todas las entidades almacenan (isoX, isoY, isoZ) en punto fijo 16.16 (+$0A.l, +$0E.l, +$12.l).
     //    La ROM original truncaba a enteros ANTES de restar (int(isoX) - int(isoY)), generando saltos
