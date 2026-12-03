@@ -1610,7 +1610,7 @@ class MainActivity : Activity() {
             "Sin suelo de hielo (Cheat): ${if (noIceOn) "ACTIVO" else "OFF"}",
             "Desbloquear todo (990 HP + 9999 Oro + Magias + Equipo)",
             "Velocidad rápida: ${ff}x (toca para cambiar)",
-            "★ Saltar a zona destacada (pruebas 7P)...",
+            "★ Saltar a zona destacada (pruebas 7Q)...",
             "Sala anterior (-1 / L2) [Actual: $roomTag]",
             "Sala siguiente (+1 / R2) [Actual: $roomTag]",
             "Elegir cualquier sala ($roomCount salas)..."

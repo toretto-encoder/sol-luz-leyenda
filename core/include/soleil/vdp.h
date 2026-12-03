@@ -167,6 +167,7 @@ private:
     struct LightCrusaderMapContext {
         bool active{false};
         bool planeAActive{false};
+        bool planeABossVram{false};
         bool planeBActive{false};
         bool hasTopHud{false};
         int baseCamXA{0};

@@ -2517,13 +2517,25 @@ void Vdp::prepareLightCrusaderFrameContext(const LightCrusaderMapContext& prevLc
             std::memcpy(lcSavedWram_.data(), workRam_, lcSavedWram_.size());
             lcHasSavedWram_ = true;
 
-            lcCtx_.planeAActive = tryActivateLightCrusaderPlane(
-                0x0F00U, planeABase, hScrollA, vScrollA, wramCamXA, wramCamYA,
-                prevLcCtx.planeAActive, prevLcCtx.baseCamXA, prevLcCtx.baseCamYA,
-                prevLcCtx.baseHScrollA, prevLcCtx.baseVScrollA,
-                true, true, lcCtx_.baseCamXB, lcCtx_.baseCamYB,
-                workRam_,
-                lcCtx_.baseCamXA, lcCtx_.baseCamYA, lcCtx_.baseHScrollA, lcCtx_.baseVScrollA);
+            // En jefes gigantes dibujados sobre Plane A (ej. Escorpion de P4-2C, rutina 0x0055DC),
+            // Plane A se desplaza independientemente de Plane B ($FFEA22/$FFEA26 != $FFEA3A/$FFEA3E)
+            // usando directamente la tabla VRAM 512x256 (planeABase) en lugar del mapa $FFFF0F00.
+            const bool planeAIndependent =
+                (wramCamXA != wramCamXB) || (wramCamYA != wramCamYB) ||
+                (prevLcCtx.planeABossVram && (hScrollA != hScrollB || vScrollA != vScrollB));
+            if (planeAIndependent) {
+                lcCtx_.planeAActive = false;
+                lcCtx_.planeABossVram = true;
+            } else {
+                lcCtx_.planeAActive = tryActivateLightCrusaderPlane(
+                    0x0F00U, planeABase, hScrollA, vScrollA, wramCamXA, wramCamYA,
+                    prevLcCtx.planeAActive, prevLcCtx.baseCamXA, prevLcCtx.baseCamYA,
+                    prevLcCtx.baseHScrollA, prevLcCtx.baseVScrollA,
+                    true, true, lcCtx_.baseCamXB, lcCtx_.baseCamYB,
+                    workRam_,
+                    lcCtx_.baseCamXA, lcCtx_.baseCamYA, lcCtx_.baseHScrollA, lcCtx_.baseVScrollA);
+                lcCtx_.planeABossVram = false;
+            }
 
             lcCtx_.active = true;
             lcCtx_.hasTopHud = hasGameplayTopHud;
@@ -2553,13 +2565,21 @@ void Vdp::prepareLightCrusaderFrameContext(const LightCrusaderMapContext& prevLc
             lcCtx_.baseCamXB, lcCtx_.baseCamYB, lcCtx_.baseHScrollB, lcCtx_.baseVScrollB);
 
         if (lcCtx_.planeBActive) {
-            lcCtx_.planeAActive = tryActivateLightCrusaderPlane(
-                0x0F00U, planeABase, hScrollA, vScrollA, savedCamXA, savedCamYA,
-                prevLcCtx.planeAActive, prevLcCtx.baseCamXA, prevLcCtx.baseCamYA,
-                prevLcCtx.baseHScrollA, prevLcCtx.baseVScrollA,
-                true, true, lcCtx_.baseCamXB, lcCtx_.baseCamYB,
-                lcSavedWram_.data(),
-                lcCtx_.baseCamXA, lcCtx_.baseCamYA, lcCtx_.baseHScrollA, lcCtx_.baseVScrollA);
+            const bool savedPlaneAIndependent =
+                (savedCamXA != savedCamXB) || (savedCamYA != savedCamYB) || prevLcCtx.planeABossVram;
+            if (savedPlaneAIndependent) {
+                lcCtx_.planeAActive = false;
+                lcCtx_.planeABossVram = true;
+            } else {
+                lcCtx_.planeAActive = tryActivateLightCrusaderPlane(
+                    0x0F00U, planeABase, hScrollA, vScrollA, savedCamXA, savedCamYA,
+                    prevLcCtx.planeAActive, prevLcCtx.baseCamXA, prevLcCtx.baseCamYA,
+                    prevLcCtx.baseHScrollA, prevLcCtx.baseVScrollA,
+                    true, true, lcCtx_.baseCamXB, lcCtx_.baseCamYB,
+                    lcSavedWram_.data(),
+                    lcCtx_.baseCamXA, lcCtx_.baseCamYA, lcCtx_.baseHScrollA, lcCtx_.baseVScrollA);
+                lcCtx_.planeABossVram = false;
+            }
 
             lcCtx_.active = true;
             lcCtx_.hasTopHud = hasGameplayTopHud;
@@ -3727,11 +3747,11 @@ void Vdp::renderScanline(int mdY, uint8_t* rgbaOut, int outW, int outH) const {
             const bool lcInTopHudA = lcTopHudLine && inActiveX;
             const bool inWinH = inActiveArea && (winRight ? (mdX >= winHPos) : (mdX < winHPos));
             const bool useWindow = lcInTopHudA || (inActiveArea && (inWinV || inWinH));
-            if (useLcExt && !useWindow && !inActiveArea && !lcCtx_.planeAActive) {
+            if (useLcExt && !useWindow && !inActiveArea && !lcCtx_.planeAActive && !lcCtx_.planeABossVram) {
                 continue;
             }
-            if (useLcExt && !useWindow && lcCtx_.bottomMaskComputed && mdY >= 224 && mdY < 288 &&
-                mdX >= 0 && mdX < 320 &&
+            if (useLcExt && !useWindow && !lcCtx_.planeABossVram && lcCtx_.bottomMaskComputed &&
+                mdY >= 224 && mdY < 288 && mdX >= 0 && mdX < 320 &&
                 !lcCtx_.bottomReachable[((mdY - 224) >> 3) * 40 + (mdX >> 3)]) {
                 continue;
             }

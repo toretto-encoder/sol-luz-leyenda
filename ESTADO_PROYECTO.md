@@ -441,7 +441,14 @@
   2. **Acceso rápido `★ FULLCHEAT` en el menú Debug de *Light Crusader* (`MainActivity.kt`):**
      - Activa de un solo toque **Modo Dios**, **Doble Salto**, **Sin viento ni corrientes**, **Sin suelo de hielo** y **Desbloquear todo** (y añade `P4-2C` al selector de zonas destacadas de prueba).
   3. **APK Fase 7P (`NativeEngine.kt`, `MainActivity.kt`, `build.gradle.kts`, `android-apk.yml`):**
-     - Título `Light 7P` y artefacto `sol-luz-leyenda-fase7p-debug.apk` (`versionCode = 61`, `versionName = "0.8.15-fase7p"`).
+     - Título `Light 7P` y artefacto `sol-luz-leyenda-fase7p-debug.apk` (`versionCode = 61`, `versionName = "0.8.15-fase7p"`, commit `f3f78d2`). Verificado `FULLCHEAT` OK; confirmado que el torso del escorpión en `P4-2C` seguía cortándose fuera de `4:3` porque se dibuja sobre **Plane A** en VRAM (`0x0055DC`), no como sprites.
+- **Fase 7Q (en curso — solución definitiva del Jefe Escorpión `P4-2C` y jefes sobre Plane A en `16:9`/`8:7`/`1:1` de *Light Crusader*, *Soleil* y *The Story of Thor* 100 % intactos):**
+  1. **Soporte completo de jefes dinámicos sobre Plane A en VRAM (`vdp.h`, `vdp.cpp`):**
+     - En *Light Crusader*, Treasure dibuja el cuerpo gigante del Jefe Escorpión (`P4-2C`, rutina `0x0055DC`) sobre **Plane A** (`planeABase`, `512×256` px en VRAM) desplazando `$FFEA22`/`$FFEA26` de forma independiente a Plane B (`$FFEA3A`/`$FFEA3E`), mientras pinzas y cola son sprites.
+     - Antes, al detectarse Plane A distinto del mapa estático `$FFFF0F00`, `vdp.cpp` omitía Plane A fuera de `4:3` (`!inActiveArea && !lcCtx_.planeAActive`) o lo sustituía por tiles vacíos de WRAM cuando coincidía por ceros, haciendo desaparecer el torso gigante al cruzar los bordes `4:3` en `16:9`, `8:7` y `1:1`.
+     - Añadido `lcCtx_.planeABossVram` en `prepareLightCrusaderFrameContext()` cuando Plane A tiene scroll independiente de Plane B (`wramCamXA != wramCamXB || wramCamYA != wramCamYB`), renderizando directamente la tabla VRAM `512×256` de Plane A en toda la pantalla extendida sin recortes.
+  2. **APK Fase 7Q (`NativeEngine.kt`, `MainActivity.kt`, `build.gradle.kts`, `android-apk.yml`):**
+     - Título `Light 7Q` y artefacto `sol-luz-leyenda-fase7q-debug.apk` (`versionCode = 62`, `versionName = "0.8.16-fase7q"`).
 
 ## 3. Resumen del estado actual y hoja de ruta
 - **Launcher y juegos:** Pantalla **«Sol, Luz y Leyenda»** con *Soleil*, *The Story of Thor* y *Light Crusader* funcionando a 60 Hz, ROM y guardado SRAM independientes por juego (`soleil_save.srm`, `thor_save.srm`, `lightcrusader_save.srm`).
