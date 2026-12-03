@@ -170,8 +170,6 @@ private:
         bool planeABossVram{false};
         bool planeBActive{false};
         bool hasTopHud{false};
-        int bossScreenCenterX{160};
-        int bossScreenCenterY{112};
         int baseCamXA{0};
         int baseCamYA{0};
         int baseHScrollA{0};

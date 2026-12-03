@@ -461,7 +461,12 @@
      - El recorte anti-envoltorio (`|mdX - bossScreenCenterX| >= 240` o `|mdY - bossScreenCenterY| >= 120`) solo se aplica **fuera de `4:3`** (`!inActiveArea`), garantizando que nunca oculte ningún píxel dentro de `0..319 × 0..223` (`P4-2C`, `P5-2A`, `P5-38`).
      - Si Plane A no coincide con `$FFFF0F00` estando Plane B activo (p. ej. jefes en VRAM sin `0x0055DC`), también activa `planeABossVram` para no cortar en `mdX = 0` (`P5-38`).
   2. **APK Fase 7S (`NativeEngine.kt`, `MainActivity.kt`, `build.gradle.kts`, `android-apk.yml`):**
-     - Título `Light 7S` y artefacto `sol-luz-leyenda-fase7s-debug.apk` (`versionCode = 64`, `versionName = "0.8.18-fase7s"`), con accesos directos a `P4-2C`, `P5-2A` y `P5-38` en Debug.
+     - Título `Light 7S` y artefacto `sol-luz-leyenda-fase7s-debug.apk` (`versionCode = 64`, `versionName = "0.8.18-fase7s"`, commit `72f1e6e`). Eliminó copias fantasma pero recortaba los jefes fuera de `4:3` por desfase del rango vertical `±120`.
+- **Fase 7T (en curso — jefes sobre Plane A completos en toda la sala extendida y cero copias en el vacío negro en *Light Crusader*, *Soleil* y *The Story of Thor* 100 % intactos):**
+  1. **Enmascarado directo sobre la sala (`prioBuf[dstX] == 0U`) fuera de `4:3` (`vdp.h`, `vdp.cpp`):**
+     - Retirado el recorte por coordenadas `bossScreenCenterX/Y`: cuando `lcCtx_.planeABossVram` está activo (`P4-2C` Escorpión, `P5-2A` Masa, `P5-38` Tanque y cualquier otro jefe de Plane A), Plane A VRAM se dibuja completo en toda la sala extendida (`16:9`, `8:7` y `1:1`) siempre que haya suelo/pared de sala debajo (`prioBuf[dstX] != 0U`), y se oculta automáticamente en el vacío negro exterior (`prioBuf[dstX] == 0U`), eliminando cualquier copia envuelta a `±512 px` sin recortar nunca al jefe en `mdX = 0` o `mdX = 320`.
+  2. **APK Fase 7T (`NativeEngine.kt`, `MainActivity.kt`, `build.gradle.kts`, `android-apk.yml`):**
+     - Título `Light 7T` y artefacto `sol-luz-leyenda-fase7t-debug.apk` (`versionCode = 65`, `versionName = "0.8.19-fase7t"`).
 
 ## 3. Resumen del estado actual y hoja de ruta
 - **Launcher y juegos:** Pantalla **«Sol, Luz y Leyenda»** con *Soleil*, *The Story of Thor* y *Light Crusader* funcionando a 60 Hz, ROM y guardado SRAM independientes por juego (`soleil_save.srm`, `thor_save.srm`, `lightcrusader_save.srm`).

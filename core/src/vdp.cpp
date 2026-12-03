@@ -2517,18 +2517,15 @@ void Vdp::prepareLightCrusaderFrameContext(const LightCrusaderMapContext& prevLc
             std::memcpy(lcSavedWram_.data(), workRam_, lcSavedWram_.size());
             lcHasSavedWram_ = true;
 
-            // En jefes gigantes dibujados sobre Plane A (Escorpion P4-2C, Masa P5-2A, Tanque P5-38;
-            // rutina 0x0055DC): $FFEA22 = -(bossScreenX + 128 + $FFE874) y $FFEA26 = -(bossScreenY + 128 + $FFE876).
-            // Esto da la posicion exacta sin envoltorio en 16 bits con signo, sin deriva ni falsos positivos.
+            // En jefes gigantes dibujados sobre Plane A (Escorpion P4-2C, Masa P5-2A, Tanque P5-38),
+            // Plane A se desplaza independientemente de Plane B ($FFEA22/$FFEA26 != $FFEA3A/$FFEA3E)
+            // o no coincide con $FFFF0F00: renderizar directamente desde VRAM (planeABase) y enmascarar
+            // fuera de 4:3 contra el vacio negro (prioBuf == 0) para bloquear copias envueltas a +-512 px.
             const bool planeAIndependent =
                 (wramCamXA != wramCamXB) || (wramCamYA != wramCamYB);
             if (planeAIndependent) {
                 lcCtx_.planeAActive = false;
                 lcCtx_.planeABossVram = true;
-                const int offX = static_cast<int>(static_cast<int16_t>(readWramWord(0xE874U)));
-                const int offY = static_cast<int>(static_cast<int16_t>(readWramWord(0xE876U)));
-                lcCtx_.bossScreenCenterX = -static_cast<int>(static_cast<int16_t>(wramCamXA)) - 128 - offX;
-                lcCtx_.bossScreenCenterY = -static_cast<int>(static_cast<int16_t>(wramCamYA)) - 128 - offY;
             } else {
                 lcCtx_.planeAActive = tryActivateLightCrusaderPlane(
                     0x0F00U, planeABase, hScrollA, vScrollA, wramCamXA, wramCamYA,
@@ -2537,15 +2534,7 @@ void Vdp::prepareLightCrusaderFrameContext(const LightCrusaderMapContext& prevLc
                     true, true, lcCtx_.baseCamXB, lcCtx_.baseCamYB,
                     workRam_,
                     lcCtx_.baseCamXA, lcCtx_.baseCamYA, lcCtx_.baseHScrollA, lcCtx_.baseVScrollA);
-                if (!lcCtx_.planeAActive) {
-                    // Si Plane A no coincide con $FFFF0F00 estando Plane B activo (p. ej. jefe en VRAM
-                    // sin 0x0055DC), permitir renderizar Plane A desde VRAM tambien fuera de 4:3.
-                    lcCtx_.planeABossVram = true;
-                    lcCtx_.bossScreenCenterX = 160;
-                    lcCtx_.bossScreenCenterY = 112;
-                } else {
-                    lcCtx_.planeABossVram = false;
-                }
+                lcCtx_.planeABossVram = !lcCtx_.planeAActive;
             }
 
             lcCtx_.active = true;
@@ -2581,8 +2570,6 @@ void Vdp::prepareLightCrusaderFrameContext(const LightCrusaderMapContext& prevLc
             if (savedPlaneAIndependent) {
                 lcCtx_.planeAActive = false;
                 lcCtx_.planeABossVram = true;
-                lcCtx_.bossScreenCenterX = prevLcCtx.bossScreenCenterX;
-                lcCtx_.bossScreenCenterY = prevLcCtx.bossScreenCenterY;
             } else {
                 lcCtx_.planeAActive = tryActivateLightCrusaderPlane(
                     0x0F00U, planeABase, hScrollA, vScrollA, savedCamXA, savedCamYA,
@@ -3763,9 +3750,7 @@ void Vdp::renderScanline(int mdY, uint8_t* rgbaOut, int outW, int outH) const {
             if (useLcExt && !useWindow && !inActiveArea && !lcCtx_.planeAActive && !lcCtx_.planeABossVram) {
                 continue;
             }
-            if (useLcExt && !useWindow && !inActiveArea && lcCtx_.planeABossVram &&
-                (std::abs(mdX - lcCtx_.bossScreenCenterX) >= 240 ||
-                 std::abs(mdY - lcCtx_.bossScreenCenterY) >= 120)) {
+            if (useLcExt && !useWindow && !inActiveArea && lcCtx_.planeABossVram && prioBuf[dstX] == 0U) {
                 continue;
             }
             if (useLcExt && !useWindow && !lcCtx_.planeABossVram && lcCtx_.bottomMaskComputed &&
