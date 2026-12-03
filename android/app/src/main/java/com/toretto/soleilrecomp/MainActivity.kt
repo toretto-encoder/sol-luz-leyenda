@@ -1600,7 +1600,9 @@ class MainActivity : Activity() {
             noWindOn = engine.isDebugNoWind()
             noIceOn = engine.isDebugNoIce()
         }
+        val allCheatsOn = godMode && doubleJumpOn && noWindOn && noIceOn
         val items = arrayOf(
+            "★ FULLCHEAT (Dios + 2xSalto + -Viento + -Hielo + Todo): ${if (allCheatsOn) "ACTIVO" else "ACTIVAR"}",
             "Sin ralentizaciones (Turbo 68K): ${if (overclockOn) "ACTIVO" else "OFF (1x)"}",
             "Modo Dios (Invulnerable + Vida/Magia): ${if (godMode) "ACTIVO" else "OFF"}",
             "Doble Salto (Cheat): ${if (doubleJumpOn) "ACTIVO" else "OFF"}",
@@ -1608,7 +1610,7 @@ class MainActivity : Activity() {
             "Sin suelo de hielo (Cheat): ${if (noIceOn) "ACTIVO" else "OFF"}",
             "Desbloquear todo (990 HP + 9999 Oro + Magias + Equipo)",
             "Velocidad rápida: ${ff}x (toca para cambiar)",
-            "★ Saltar a zona destacada (pruebas 7O)...",
+            "★ Saltar a zona destacada (pruebas 7P)...",
             "Sala anterior (-1 / L2) [Actual: $roomTag]",
             "Sala siguiente (+1 / R2) [Actual: $roomTag]",
             "Elegir cualquier sala ($roomCount salas)..."
@@ -1619,6 +1621,21 @@ class MainActivity : Activity() {
             .setItems(items) { _, which ->
                 when (which) {
                     0 -> {
+                        viewportView.withEngineLock {
+                            engine.setDebugGodMode(true)
+                            engine.setDebugDoubleJump(true)
+                            engine.setDebugNoWind(true)
+                            engine.setDebugNoIce(true)
+                            engine.debugUnlockAll()
+                        }
+                        updateTitleWithRoom(curRoom)
+                        Toast.makeText(
+                            this,
+                            "FULLCHEAT ACTIVADO (Dios + 2xSalto + Sin viento/corrientes + Sin hielo + Todo desbloqueado).",
+                            Toast.LENGTH_LONG
+                        ).show()
+                    }
+                    1 -> {
                         val nextOc = !overclockOn
                         viewportView.withEngineLock { engine.setOverclock68k(nextOc) }
                         Toast.makeText(
@@ -1627,7 +1644,7 @@ class MainActivity : Activity() {
                             Toast.LENGTH_SHORT
                         ).show()
                     }
-                    1 -> {
+                    2 -> {
                         val next = !godMode
                         viewportView.withEngineLock { engine.setDebugGodMode(next) }
                         updateTitleWithRoom(curRoom)
@@ -1637,7 +1654,7 @@ class MainActivity : Activity() {
                             Toast.LENGTH_SHORT
                         ).show()
                     }
-                    2 -> {
+                    3 -> {
                         val nextDj = !doubleJumpOn
                         viewportView.withEngineLock { engine.setDebugDoubleJump(nextDj) }
                         updateTitleWithRoom(curRoom)
@@ -1647,17 +1664,17 @@ class MainActivity : Activity() {
                             Toast.LENGTH_SHORT
                         ).show()
                     }
-                    3 -> {
+                    4 -> {
                         val nextWind = !noWindOn
                         viewportView.withEngineLock { engine.setDebugNoWind(nextWind) }
                         updateTitleWithRoom(curRoom)
                         Toast.makeText(
                             this,
-                            if (nextWind) "Sin viento ACTIVADO." else "Viento restaurado (original).",
+                            if (nextWind) "Sin viento ni corrientes ACTIVADO." else "Viento y corrientes restaurados.",
                             Toast.LENGTH_SHORT
                         ).show()
                     }
-                    4 -> {
+                    5 -> {
                         val nextIce = !noIceOn
                         viewportView.withEngineLock { engine.setDebugNoIce(nextIce) }
                         updateTitleWithRoom(curRoom)
@@ -1667,7 +1684,7 @@ class MainActivity : Activity() {
                             Toast.LENGTH_SHORT
                         ).show()
                     }
-                    5 -> {
+                    6 -> {
                         viewportView.withEngineLock { engine.debugUnlockAll() }
                         Toast.makeText(
                             this,
@@ -1675,7 +1692,7 @@ class MainActivity : Activity() {
                             Toast.LENGTH_SHORT
                         ).show()
                     }
-                    6 -> {
+                    7 -> {
                         val nextFf = when (ff) {
                             1 -> 2
                             2 -> 3
@@ -1684,10 +1701,10 @@ class MainActivity : Activity() {
                         viewportView.fastForwardMultiplier = nextFf
                         Toast.makeText(this, "Velocidad: ${nextFf}x", Toast.LENGTH_SHORT).show()
                     }
-                    7 -> openLightCrusaderCuratedWarpMenu()
-                    8 -> stepLightCrusaderDebugRoom(-1, closeMenu = true)
-                    9 -> stepLightCrusaderDebugRoom(1, closeMenu = true)
-                    10 -> openLightCrusaderAllRoomsWarpMenu(curRoom)
+                    8 -> openLightCrusaderCuratedWarpMenu()
+                    9 -> stepLightCrusaderDebugRoom(-1, closeMenu = true)
+                    10 -> stepLightCrusaderDebugRoom(1, closeMenu = true)
+                    11 -> openLightCrusaderAllRoomsWarpMenu(curRoom)
                 }
             }
             .setNegativeButton("Cerrar", null)
@@ -1696,15 +1713,16 @@ class MainActivity : Activity() {
 
     private fun openLightCrusaderCuratedWarpMenu() {
         val entries = arrayOf(
-            0x0127 to "★ [7O] Agua sin corriente (nadando) — P1-27 (Planta B1)",
-            0x0408 to "★ [7O] Viento a ráfagas — P4-08 (Planta B4)",
-            0x041C to "★ [7O] Hielo resbaladizo — P4-1C (Planta B4)",
-            0x0129 to "★ [7O] Mapa (S) Guardado — P1-29 (Planta B1)",
-            0x012A to "★ [7O] Mapa (H) Fuente Curativa — P1-2A (Planta B1)"
+            0x042C to "★ [7P] Jefe Escorpión — P4-2C (Planta B4)",
+            0x0127 to "★ [7P] Agua sin corriente (nadando) — P1-27 (Planta B1)",
+            0x0408 to "★ [7P] Viento a ráfagas — P4-08 (Planta B4)",
+            0x041C to "★ [7P] Hielo resbaladizo — P4-1C (Planta B4)",
+            0x0129 to "★ [7P] Mapa (S) Guardado — P1-29 (Planta B1)",
+            0x012A to "★ [7P] Mapa (H) Fuente Curativa — P1-2A (Planta B1)"
         )
         val labels = Array(entries.size) { i -> entries[i].second }
         AlertDialog.Builder(this)
-            .setTitle("Zonas de prueba · Light Crusader 7O")
+            .setTitle("Zonas de prueba · Light Crusader 7P")
             .setItems(labels) { _, idx ->
                 warpLightCrusaderRoomAndResume(entries[idx].first)
             }

@@ -3962,11 +3962,19 @@ void Vdp::renderScanline(int mdY, uint8_t* rgbaOut, int outW, int outH) const {
         const uint16_t word3 = readVramWord(static_cast<uint16_t>(base + 6U));
 
         const bool interlace2 = (regs_[12] & 0x06U) == 0x06U;
-        const int sprY = interlace2
-                             ? (static_cast<int>(word0 & 0x03FFU) - 256)
-                             : (useLcExt
-                                    ? (static_cast<int>(static_cast<int16_t>(word0)) - 128)
-                                    : (static_cast<int>(word0 & 0x01FFU) - 128));
+        const int sprYHardware = static_cast<int>(word0 & 0x01FFU) - 128;
+        int sprY = interlace2 ? (static_cast<int>(word0 & 0x03FFU) - 256) : sprYHardware;
+        if (useLcExt && !interlace2 && (mdY < 0 || mdY >= 224)) {
+            // En hardware real Mega Drive, bits 9..15 de word0 se ignoran (solo 9 bits: 0..511).
+            // Algunos jefes multiparte (ej. escorpion de P4-2C) dejan bits altos en word0 esperando
+            // el enmascarado de 9 bits; dentro de mdY = 0..223 usamos siempre sprYHardware (100% fiel
+            // a 4:3) y solo evitamos envoltorios en las franjas extendidas verticales (8:7 / 1:1).
+            const int signedY = static_cast<int>(static_cast<int16_t>(word0));
+            if ((mdY >= 224 && signedY < 0 && signedY >= -160) ||
+                (mdY < 0 && signedY >= 512 && signedY < 640)) {
+                sprY = signedY - 128;
+            }
+        }
         const int sizeH = static_cast<int>((word1 >> 10) & 0x03U) + 1;
         const int sizeV = static_cast<int>((word1 >> 8) & 0x03U) + 1;
         const uint8_t nextLink = static_cast<uint8_t>(word1 & 0x7FU);
