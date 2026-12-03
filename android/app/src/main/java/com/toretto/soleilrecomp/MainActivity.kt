@@ -1610,7 +1610,7 @@ class MainActivity : Activity() {
             "Sin suelo de hielo (Cheat): ${if (noIceOn) "ACTIVO" else "OFF"}",
             "Desbloquear todo (990 HP + 9999 Oro + Magias + Equipo)",
             "Velocidad rápida: ${ff}x (toca para cambiar)",
-            "★ Saltar a zona destacada (pruebas 7R)...",
+            "★ Saltar a zona destacada (pruebas 7S)...",
             "Sala anterior (-1 / L2) [Actual: $roomTag]",
             "Sala siguiente (+1 / R2) [Actual: $roomTag]",
             "Elegir cualquier sala ($roomCount salas)..."
@@ -1713,16 +1713,16 @@ class MainActivity : Activity() {
 
     private fun openLightCrusaderCuratedWarpMenu() {
         val entries = arrayOf(
-            0x042C to "★ [7P] Jefe Escorpión — P4-2C (Planta B4)",
-            0x0127 to "★ [7P] Agua sin corriente (nadando) — P1-27 (Planta B1)",
-            0x0408 to "★ [7P] Viento a ráfagas — P4-08 (Planta B4)",
-            0x041C to "★ [7P] Hielo resbaladizo — P4-1C (Planta B4)",
-            0x0129 to "★ [7P] Mapa (S) Guardado — P1-29 (Planta B1)",
-            0x012A to "★ [7P] Mapa (H) Fuente Curativa — P1-2A (Planta B1)"
+            0x042C to "★ [7S] Jefe Escorpión — P4-2C (Planta B4)",
+            0x052A to "★ [7S] Masa — P5-2A (Planta B5)",
+            0x0538 to "★ [7S] Tanque — P5-38 (Planta B5)",
+            0x0127 to "★ [7S] Agua sin corriente (nadando) — P1-27 (Planta B1)",
+            0x0408 to "★ [7S] Viento a ráfagas — P4-08 (Planta B4)",
+            0x041C to "★ [7S] Hielo resbaladizo — P4-1C (Planta B4)"
         )
         val labels = Array(entries.size) { i -> entries[i].second }
         AlertDialog.Builder(this)
-            .setTitle("Zonas de prueba · Light Crusader 7P")
+            .setTitle("Zonas de prueba · Light Crusader 7S")
             .setItems(labels) { _, idx ->
                 warpLightCrusaderRoomAndResume(entries[idx].first)
             }

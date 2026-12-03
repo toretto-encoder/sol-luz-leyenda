@@ -454,7 +454,14 @@
      - En `prepareLightCrusaderFrameContext()`, cuando `lcCtx_.planeABossVram` está activo, se calcula el centro real sin envoltorio del jefe (`bossScreenCenterX`, `bossScreenCenterY`) a partir del mayor hueco vacío de la tabla `64×32` de `planeABase` y continuidad respecto al fotograma anterior.
      - En `Vdp::renderScanline()`, solo se dibuja Plane A dentro de la ventana centrada en el jefe (`|mdX - bossScreenCenterX| < 240` y `|mdY - bossScreenCenterY| < 120`), eliminando al 100 % las copias envueltas a ±512 px horizontal o ±256 px vertical en el vacío de `16:9`, `8:7` y `1:1`.
   2. **APK Fase 7R (`NativeEngine.kt`, `MainActivity.kt`, `build.gradle.kts`, `android-apk.yml`):**
-     - Título `Light 7R` y artefacto `sol-luz-leyenda-fase7r-debug.apk` (`versionCode = 63`, `versionName = "0.8.17-fase7r"`).
+     - Título `Light 7R` y artefacto `sol-luz-leyenda-fase7r-debug.apk` (`versionCode = 63`, `versionName = "0.8.17-fase7r"`, commit `72453cb`). Descartada tras confirmar en Android que el rastreador modular `hScrollA` derivaba ±512 px al nacer el jefe fuera de pantalla (ocultando el cuerpo en `P4-2C`/`P5-2A` y cortando el tanque en `P5-38`).
+- **Fase 7S (en curso — posición exacta de jefes en Plane A desde WRAM `$FFEA22`/`$FFEA26`/`$FFE874`/`$FFE876` y protección total de la zona `4:3` en *Light Crusader*, *Soleil* y *The Story of Thor* 100 % intactos):**
+  1. **Centro exacto sin envoltorio desde WRAM y cero recortes dentro de `4:3` (`vdp.cpp`):**
+     - La rutina oficial `0x0055DC` almacena directamente `$FFEA22 = -(bossScreenX + 128 + $FFE874)` y `$FFEA26 = -(bossScreenY + 128 + $FFE876)` en 16 bits con signo. `prepareLightCrusaderFrameContext()` calcula ahora `bossScreenCenterX`/`bossScreenCenterY` directamente de esos registros (sin heurísticas ni deriva ±512 px).
+     - El recorte anti-envoltorio (`|mdX - bossScreenCenterX| >= 240` o `|mdY - bossScreenCenterY| >= 120`) solo se aplica **fuera de `4:3`** (`!inActiveArea`), garantizando que nunca oculte ningún píxel dentro de `0..319 × 0..223` (`P4-2C`, `P5-2A`, `P5-38`).
+     - Si Plane A no coincide con `$FFFF0F00` estando Plane B activo (p. ej. jefes en VRAM sin `0x0055DC`), también activa `planeABossVram` para no cortar en `mdX = 0` (`P5-38`).
+  2. **APK Fase 7S (`NativeEngine.kt`, `MainActivity.kt`, `build.gradle.kts`, `android-apk.yml`):**
+     - Título `Light 7S` y artefacto `sol-luz-leyenda-fase7s-debug.apk` (`versionCode = 64`, `versionName = "0.8.18-fase7s"`), con accesos directos a `P4-2C`, `P5-2A` y `P5-38` en Debug.
 
 ## 3. Resumen del estado actual y hoja de ruta
 - **Launcher y juegos:** Pantalla **«Sol, Luz y Leyenda»** con *Soleil*, *The Story of Thor* y *Light Crusader* funcionando a 60 Hz, ROM y guardado SRAM independientes por juego (`soleil_save.srm`, `thor_save.srm`, `lightcrusader_save.srm`).
