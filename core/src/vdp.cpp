@@ -3812,7 +3812,8 @@ void Vdp::renderScanline(int mdY, uint8_t* rgbaOut, int outW, int outH) const {
                 continue;
             }
             const int effHScrollA = (useLcExt && lcCtx_.planeABossVram && lcCtx_.planeABossHInt &&
-                                     mdY < 0 && workRam_ != nullptr && readWramWord(0xC7B0U) <= 4U)
+                                     mdY < 32 && hScrollA == lcCtx_.bossParkedH &&
+                                     workRam_ != nullptr && readWramWord(0xC7B0U) <= 4U)
                                         ? lcCtx_.bossRealH
                                         : hScrollA;
             if (useLcExt && !useWindow && lcCtx_.planeABossVram) {

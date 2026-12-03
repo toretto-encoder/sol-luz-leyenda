@@ -491,7 +491,12 @@
   3. **Sonda de diagnóstico permanente durante toda la Fase 7 (`vdp.h`, `vdp.cpp`, `engine.cpp`):**
      - Mantiene visible la línea `B:...` en la cabecera de *Light Crusader* en todas las salas hasta el cierre de Fase 7 (se retirará junto con `DEBUG_TOOLS_ENABLED` en Fase 8).
   4. **APK Fase 7W (`NativeEngine.kt`, `MainActivity.kt`, `build.gradle.kts`, `android-apk.yml`):**
-     - Título `Light 7W` y artefacto `sol-luz-leyenda-fase7w-debug.apk` (`versionCode = 68`, `versionName = "0.8.22-fase7w"`).
+     - Título `Light 7W` y artefacto `sol-luz-leyenda-fase7w-debug.apk` (`versionCode = 68`, `versionName = "0.8.22-fase7w"`, commit `6c1959e`). Verificados **Tanque `P5-38` OK**, **Masa `P5-2A` OK** y **Escorpión `P4-2C` sin copias en el vacío**; solo quedaba un pequeño recorte de 8 px arriba a la izquierda del HUD (`mdY = 0..7`) antes del primer H-Int del Escorpión.
+- **Fase 7X (en curso — remate de los últimos 8 px superiores del Escorpión `P4-2C` en `mdY < 32` con sonda fija Fase 7; *Soleil* y *The Story of Thor* 100 % intactos):**
+  1. **Franja superior `mdY < 32` en jefes H-Int (`vdp.cpp`):**
+     - Ampliado `effHScrollA` de `mdY < 0` a `mdY < 32` cuando `hScrollA == bossParkedH` y `$FFC7B0 <= 4`, eliminando el recorte de 8 px arriba a la izquierda/derecha del HUD en `16:9` antes del primer H-Int (`0x0058CE`).
+  2. **APK Fase 7X (`NativeEngine.kt`, `MainActivity.kt`, `build.gradle.kts`, `android-apk.yml`):**
+     - Título `Light 7X` y artefacto `sol-luz-leyenda-fase7x-debug.apk` (`versionCode = 69`, `versionName = "0.8.23-fase7x"`).
 
 ## 3. Resumen del estado actual y hoja de ruta
 - **Launcher y juegos:** Pantalla **«Sol, Luz y Leyenda»** con *Soleil*, *The Story of Thor* y *Light Crusader* funcionando a 60 Hz, ROM y guardado SRAM independientes por juego (`soleil_save.srm`, `thor_save.srm`, `lightcrusader_save.srm`).
