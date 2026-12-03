@@ -34,6 +34,7 @@ public:
     bool isThorMapActive() const;
     bool isLightCrusaderMapActive() const;
     void setLightCrusaderMapScreenActive(bool active);
+    std::string lightCrusaderBossDiagLine() const;
     bool isSoleilWorldMap() const;
     int soleilMapWidthPx() const;
     int soleilMapHeightPx() const;
@@ -168,8 +169,11 @@ private:
         bool active{false};
         bool planeAActive{false};
         bool planeABossVram{false};
+        bool planeABossHidden{false};
         bool planeBActive{false};
         bool hasTopHud{false};
+        int bossParkedH{0};
+        int bossRealH{0};
         int baseCamXA{0};
         int baseCamYA{0};
         int baseHScrollA{0};

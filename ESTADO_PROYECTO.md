@@ -466,7 +466,15 @@
   1. **Enmascarado directo sobre la sala (`prioBuf[dstX] == 0U`) fuera de `4:3` (`vdp.h`, `vdp.cpp`):**
      - Retirado el recorte por coordenadas `bossScreenCenterX/Y`: cuando `lcCtx_.planeABossVram` está activo (`P4-2C` Escorpión, `P5-2A` Masa, `P5-38` Tanque y cualquier otro jefe de Plane A), Plane A VRAM se dibuja completo en toda la sala extendida (`16:9`, `8:7` y `1:1`) siempre que haya suelo/pared de sala debajo (`prioBuf[dstX] != 0U`), y se oculta automáticamente en el vacío negro exterior (`prioBuf[dstX] == 0U`), eliminando cualquier copia envuelta a `±512 px` sin recortar nunca al jefe en `mdX = 0` o `mdX = 320`.
   2. **APK Fase 7T (`NativeEngine.kt`, `MainActivity.kt`, `build.gradle.kts`, `android-apk.yml`):**
-     - Título `Light 7T` y artefacto `sol-luz-leyenda-fase7t-debug.apk` (`versionCode = 65`, `versionName = "0.8.19-fase7t"`).
+     - Título `Light 7T` y artefacto `sol-luz-leyenda-fase7t-debug.apk` (`versionCode = 65`, `versionName = "0.8.19-fase7t"`, commit `29c4901`). Eliminó copias en el vacío negro; detectado que al descomponerse la Masa (`P5-2A`) la forma grande aparecía aparcada en el borde derecho de `16:9` (`0x005608` aparca Plane A en `($E874 + $E0)` justo fuera de `4:3`).
+- **Fase 7U (en curso — supresión de Plane A aparcado `0x005604` para Masa `P5-2A` + mini-sonda temporal solo en `P4-2C`/`P5-2A`/`P5-38`, *Soleil* y *The Story of Thor* 100 % intactos):**
+  1. **Supresión de líneas/jefes aparcados en Plane A (`0x005604..0x00562C`) (`vdp.h`, `vdp.cpp`):**
+     - La rutina oficial `0x005604` rellena todas las líneas sin jefe (y las 224 líneas completas cuando `$FFE882 == 0` o `bit 7($FFE878) == 0`, como al descomponerse la Masa en `P5-2A`) con `HScrollA = ($E874 + $E0) & $3FF`, aparcando Plane A justo fuera del borde derecho de `4:3` (visible en `16:9`).
+     - Ahora `Vdp::renderScanline()` omite Plane A cuando `planeABossHidden` está activo o cuando `hScrollA == bossParkedH` (a más de 24 px del `bossRealH` real), y retira el fallback `planeABossVram = !planeAActive` para dejar 100 % intactas las salas normales.
+  2. **Mini-sonda temporal de solo lectura (`vdp.h`, `vdp.cpp`, `engine.cpp`):**
+     - Muestra en la línea de estado del menú (únicamente en `P4-2C`, `P5-2A` y `P5-38`) los valores en vivo de `pA/pB/V/H`, `R11`, `$EA22/$EA26`, `$EA3A/$EA3E`, `$E874/$E876`, `$E882/$E878`, `HScrollA` y `VSRAM` para cerrar cualquier fleco restante del Escorpión o el Tanque en un solo paso.
+  3. **APK Fase 7U (`NativeEngine.kt`, `MainActivity.kt`, `build.gradle.kts`, `android-apk.yml`):**
+     - Título `Light 7U` y artefacto `sol-luz-leyenda-fase7u-debug.apk` (`versionCode = 66`, `versionName = "0.8.20-fase7u"`).
 
 ## 3. Resumen del estado actual y hoja de ruta
 - **Launcher y juegos:** Pantalla **«Sol, Luz y Leyenda»** con *Soleil*, *The Story of Thor* y *Light Crusader* funcionando a 60 Hz, ROM y guardado SRAM independientes por juego (`soleil_save.srm`, `thor_save.srm`, `lightcrusader_save.srm`).
