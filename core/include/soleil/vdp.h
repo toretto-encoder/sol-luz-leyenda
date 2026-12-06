@@ -171,10 +171,12 @@ private:
         bool planeABossVram{false};
         bool planeABossHidden{false};
         bool planeABossHInt{false};
+        bool planeABossDragon{false};
         bool planeBActive{false};
         bool hasTopHud{false};
         int bossParkedH{0};
         int bossRealH{0};
+        int bossRealY{0};
         int baseCamXA{0};
         int baseCamYA{0};
         int baseHScrollA{0};

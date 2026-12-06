@@ -2576,28 +2576,38 @@ void Vdp::prepareLightCrusaderFrameContext(const LightCrusaderMapContext& prevLc
                 lcCtx_.planeABossVram = true;
                 const bool isHIntBoss = ((regs_[11] & 0x03U) == 0U) &&
                                         (wramCamXA == 0xFF00 || wramCamXA == 0xFEC0);
+                const bool isDragon = isHIntBoss && (wramCamXA == 0xFEC0);
                 lcCtx_.planeABossHInt = isHIntBoss;
+                lcCtx_.planeABossDragon = isDragon;
                 const uint16_t e882 = readWramWord(0xE882U);
-                if (isHIntBoss) {
-                    const int parkedH = (wramCamXA == 0xFEC0) ? 0x0140 : 0x0100;
+                if (isDragon) {
+                    const uint16_t c7b0 = readWramWord(0xC7B0U);
+                    const int signedH = static_cast<int>(static_cast<int16_t>(readWramWord(0xC7B2U)));
+                    const int signedY = static_cast<int>(static_cast<int16_t>(readWramWord(0xEA26U)));
+                    lcCtx_.planeABossHidden = (e882 == 0U) || (c7b0 == 0U && (signedH & 0x03FF) == 0x0140);
+                    lcCtx_.bossParkedH = 0x0140;
+                    lcCtx_.bossRealH = signedH;
+                    lcCtx_.bossRealY = signedY;
+                } else if (isHIntBoss) {
                     const uint16_t c7b0 = readWramWord(0xC7B0U);
                     const int realH = static_cast<int>(readWramWord(0xC7B2U) & 0x03FFU);
-                    // Cuando el jefe H-Int esta oculto/aparcado fuera de pantalla (0x005DA4 en Dragon
-                    // P5-31 o equivalente en Escorpion P4-2C), escribe $C7B0=0 y $C7B2=parkedH.
-                    lcCtx_.planeABossHidden = (e882 == 0U) || (c7b0 == 0U && realH == parkedH);
-                    lcCtx_.bossParkedH = parkedH;
+                    lcCtx_.planeABossHidden = (e882 == 0U) || (c7b0 == 0U && realH == 0x0100);
+                    lcCtx_.bossParkedH = 0x0100;
                     lcCtx_.bossRealH = realH;
+                    lcCtx_.bossRealY = 0;
                 } else {
                     const uint16_t e874 = readWramWord(0xE874U);
                     const uint8_t e878 = workRam_[0xE878U];
                     lcCtx_.planeABossHidden = (e882 == 0U) || ((e878 & 0x80U) == 0U);
                     lcCtx_.bossParkedH = static_cast<int>((e874 + 0x00E0U) & 0x03FFU);
                     lcCtx_.bossRealH = static_cast<int>((-static_cast<int>(static_cast<int16_t>(wramCamXA))) & 0x03FF);
+                    lcCtx_.bossRealY = 0;
                 }
             } else {
                 lcCtx_.planeABossVram = false;
                 lcCtx_.planeABossHidden = false;
                 lcCtx_.planeABossHInt = false;
+                lcCtx_.planeABossDragon = false;
             }
 
             lcCtx_.active = true;
@@ -2635,8 +2645,10 @@ void Vdp::prepareLightCrusaderFrameContext(const LightCrusaderMapContext& prevLc
                 lcCtx_.planeABossVram = true;
                 lcCtx_.planeABossHidden = prevLcCtx.planeABossHidden;
                 lcCtx_.planeABossHInt = prevLcCtx.planeABossHInt;
+                lcCtx_.planeABossDragon = prevLcCtx.planeABossDragon;
                 lcCtx_.bossParkedH = prevLcCtx.bossParkedH;
                 lcCtx_.bossRealH = prevLcCtx.bossRealH;
+                lcCtx_.bossRealY = prevLcCtx.bossRealY;
             } else {
                 lcCtx_.planeAActive = tryActivateLightCrusaderPlane(
                     0x0F00U, planeABase, hScrollA, vScrollA, savedCamXA, savedCamYA,
@@ -3823,25 +3835,38 @@ void Vdp::renderScanline(int mdY, uint8_t* rgbaOut, int outW, int outH) const {
             if (useLcExt && !useWindow && !inActiveArea && !lcCtx_.planeAActive && !lcCtx_.planeABossVram) {
                 continue;
             }
-            const int effHScrollA = (useLcExt && lcCtx_.planeABossVram && lcCtx_.planeABossHInt &&
-                                     mdY < 32 && hScrollA == lcCtx_.bossParkedH &&
-                                     workRam_ != nullptr && readWramWord(0xC7B0U) > 0U &&
-                                     readWramWord(0xC7B0U) <= 4U)
+            const int effHScrollA = (useLcExt && lcCtx_.planeABossVram && lcCtx_.planeABossDragon)
                                         ? lcCtx_.bossRealH
-                                        : hScrollA;
+                                        : ((useLcExt && lcCtx_.planeABossVram && lcCtx_.planeABossHInt &&
+                                            mdY < 32 && hScrollA == lcCtx_.bossParkedH &&
+                                            workRam_ != nullptr && readWramWord(0xC7B0U) > 0U &&
+                                            readWramWord(0xC7B0U) <= 4U)
+                                               ? lcCtx_.bossRealH
+                                               : hScrollA);
             if (useLcExt && !useWindow && lcCtx_.planeABossVram) {
                 if (lcCtx_.planeABossHidden) {
                     continue;
                 }
-                if (effHScrollA == lcCtx_.bossParkedH) {
-                    int dH = (lcCtx_.bossParkedH - lcCtx_.bossRealH) & 511;
-                    if (dH >= 256) dH -= 512;
-                    if (std::abs(dH) > 24) {
+                if (lcCtx_.planeABossDragon) {
+                    // Jefe Dragon (P5-31): usar coordenadas sin envoltorio [0..320) x [0..208)
+                    // directamente desde $C7B2 y $EA26, evitando tanto cortes superiores como el
+                    // envoltorio vertical de 256 px hacia la parte baja de la sala.
+                    const int rawY = mdY + lcCtx_.bossRealY;
+                    const int rawX = mdX - lcCtx_.bossRealH;
+                    if (rawY < 0 || rawY >= 208 || rawX < 0 || rawX >= 320 || prioBuf[dstX] == 0U) {
                         continue;
                     }
-                }
-                if (prioBuf[dstX] == 0U) {
-                    continue;
+                } else {
+                    if (effHScrollA == lcCtx_.bossParkedH) {
+                        int dH = (lcCtx_.bossParkedH - lcCtx_.bossRealH) & 511;
+                        if (dH >= 256) dH -= 512;
+                        if (std::abs(dH) > 24) {
+                            continue;
+                        }
+                    }
+                    if (prioBuf[dstX] == 0U) {
+                        continue;
+                    }
                 }
             }
             if (useLcExt && !useWindow && !lcCtx_.planeABossVram && lcCtx_.bottomMaskComputed &&

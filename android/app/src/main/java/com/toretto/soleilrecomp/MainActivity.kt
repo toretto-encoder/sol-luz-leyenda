@@ -1610,7 +1610,7 @@ class MainActivity : Activity() {
             "Sin suelo de hielo (Cheat): ${if (noIceOn) "ACTIVO" else "OFF"}",
             "Desbloquear todo (990 HP + 9999 Oro + Magias + Equipo)",
             "Velocidad rápida: ${ff}x (toca para cambiar)",
-            "★ Saltar a zona destacada (pruebas 7Z)...",
+            "★ Saltar a zona destacada (pruebas 7Z2)...",
             "Sala anterior (-1 / L2) [Actual: $roomTag]",
             "Sala siguiente (+1 / R2) [Actual: $roomTag]",
             "Elegir cualquier sala ($roomCount salas)..."
@@ -1713,7 +1713,7 @@ class MainActivity : Activity() {
 
     private fun openLightCrusaderCuratedWarpMenu() {
         val entries = arrayOf(
-            0x0531 to "★ [7Z] Jefe Dragón — P5-31 (Planta B5)",
+            0x0531 to "★ [7Z2] Jefe Dragón — P5-31 (Planta B5)",
             0x0016 to "★ [7Z] Tienda diálogo SI/NO — P0-16 (Ciudad)",
             0x042C to "★ [7X] Jefe Escorpión — P4-2C (Planta B4)",
             0x052A to "★ [7X] Masa — P5-2A (Planta B5)",
@@ -1724,7 +1724,7 @@ class MainActivity : Activity() {
         )
         val labels = Array(entries.size) { i -> entries[i].second }
         AlertDialog.Builder(this)
-            .setTitle("Zonas de prueba · Light Crusader 7Z")
+            .setTitle("Zonas de prueba · Light Crusader 7Z2")
             .setItems(labels) { _, idx ->
                 warpLightCrusaderRoomAndResume(entries[idx].first)
             }

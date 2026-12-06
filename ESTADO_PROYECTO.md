@@ -1,6 +1,6 @@
 # Estado del Proyecto — Sol, Luz y Leyenda (Trilogía RPG Mega Drive para Android)
 
-> Última actualización: ***Soleil* (Fase 5N + viento `1:1`/`8:7` verificado OK en 7Y) y *The Story of Thor* (Fase 6L, commit `830c468`) VERIFICADOS AL 100 % EN ANDROID**. **Fase 7Z (*Light Crusader*, APK `sol-luz-leyenda-fase7z-debug.apk`) EN TESTEO EN ANDROID**: corregido el desfase de 2 bytes del **Jefe Dragón (`P5-31`, `0x005D38`/`0x005D4E`)** para que no desaparezca su cuerpo/alas, parcheados los 3 estados del **botón gráfico 4bpp `[ YES ]` → `[ SI ]`** (`0x1AB436`/`0x1AB536`/`0x1AB636`) y corregidos los **teletransportes Debug** (`$FFEFE0 = 0xFFFF`, `$FFEFEA = 0`, `$FFC766 = 0`) para cargar siempre el tileset correcto sin fallos gráficos.
+> Última actualización: ***Soleil* (Fase 5N + viento `1:1`/`8:7` verificado OK en 7Y) y *The Story of Thor* (Fase 6L, commit `830c468`) VERIFICADOS AL 100 % EN ANDROID**. **Fase 7Z2 (*Light Crusader*, APK `sol-luz-leyenda-fase7z2-debug.apk`) EN TESTEO EN ANDROID**: **botón gráfico `[ SI ]` / `[ NO ]`** y **teletransportes Debug limpios** verificados OK en 7Z; **Jefe Dragón (`P5-31`)** renderizado ahora con ventana directa sin envoltorio `[0..320) × [0..208)` desde `$C7B2`/`$EA26` (sin depender del H-Int, cero cortes arriba y cero envoltorios abajo).
 
 ## 1. ROMs locales analizadas (NUNCA suben a GitHub — bloqueadas en `.gitignore`)
 - **`rom_local/Soleil (Spain).md`**: `2 MB` (`GM MK-01182-00`, oct 1994), binario directo, Región `'E'` (PAL → motor a 60 Hz), 3 botones (`'J'`), SRAM `8 KB` (`0x200001–0x203FFF`), checksum `0x9878`.
@@ -519,7 +519,12 @@
   3. **Teletransportes Debug de *Light Crusader* sin fallos gráficos (`memory_bus.cpp`):**
      - `warpLightCrusaderRoom()` escribe ahora `$FFEFE0 = 0xFFFF`, `$FFEFEA = 0`, `$FFC766 = 0` y `$FFE882 = 0` para forzar siempre la recarga del tileset de VRAM de la planta destino (incluida Ciudad `P0`, cuyo ID de tileset es `0`) y apagar cualquier H-Int de jefe de la sala anterior.
   4. **APK Fase 7Z (`NativeEngine.kt`, `MainActivity.kt`, `build.gradle.kts`, `android-apk.yml`):**
-     - Título `Light 7Z` y artefacto `sol-luz-leyenda-fase7z-debug.apk` (`versionCode = 71`, `versionName = "0.8.25-fase7z"`).
+     - Título `Light 7Z` y artefacto `sol-luz-leyenda-fase7z-debug.apk` (`versionCode = 71`, `versionName = "0.8.25-fase7z"`, commit `fb9e578`). Verificados OK en Android: botón gráfico `[ SI ]` / `[ NO ]` y teletransportes Debug limpios; detectado que ampliar el límite vertical del Dragón (`P5-31`) hacía que el Plane A de `256 px` envolviera hacia abajo (`V=0B5`/`088`) al desbordarse `d4` en `0x005D80`.
+- **Fase 7Z2 (en curso — solución definitiva sin envoltorio del Jefe Dragón `P5-31` en `16:9`/`8:7`/`1:1` de *Light Crusader*; *Soleil* y *The Story of Thor* 100 % intactos):**
+  1. **Ventana directa sin envoltorio `[0..320) × [0..208)` para el Dragón (`P5-31`) (`vdp.h`, `vdp.cpp`):**
+     - Añadido `planeABossDragon` (`EA22 == 0xFEC0`) usando las coordenadas completas con signo `bossRealH = int16($C7B2)` y `bossRealY = int16($EA26)`: solo dibuja Plane A dentro de `rawX = mdX - bossRealH in [0..320)` y `rawY = mdY + bossRealY in [0..208)` (la altura exacta `0x00D0` del dragón) con `effHScrollA = bossRealH`, eliminando tanto los cortes superiores como cualquier envoltorio vertical u horizontal sin depender del H-Int.
+  2. **APK Fase 7Z2 (`NativeEngine.kt`, `MainActivity.kt`, `build.gradle.kts`, `android-apk.yml`):**
+     - Título `Light 7Z2` y artefacto `sol-luz-leyenda-fase7z2-debug.apk` (`versionCode = 72`, `versionName = "0.8.26-fase7z2"`).
 
 ## 3. Resumen del estado actual y hoja de ruta
 - **Launcher y juegos:** Pantalla **«Sol, Luz y Leyenda»** con *Soleil*, *The Story of Thor* y *Light Crusader* funcionando a 60 Hz, ROM y guardado SRAM independientes por juego (`soleil_save.srm`, `thor_save.srm`, `lightcrusader_save.srm`).
