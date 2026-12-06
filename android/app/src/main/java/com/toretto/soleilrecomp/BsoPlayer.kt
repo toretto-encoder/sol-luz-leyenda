@@ -452,12 +452,12 @@ class BsoPlayer(private val context: Context) {
     }
 
     private fun prefKeyEnabled(slot: GameSlot): String = "bso_enabled_${slot.gameId}"
-    private fun prefKeyVolume(slot: GameSlot): String = "bso_volume_${slot.gameId}"
+    private fun prefKeyVolume(slot: GameSlot): String = "bso_volume_v2_${slot.gameId}"
     private fun prefKeyFolder(slot: GameSlot): String = "bso_folder_${slot.gameId}"
 
     companion object {
         private const val PREFS_NAME = "soleil_prefs"
-        private const val DEFAULT_VOLUME_PERCENT = 85
+        private const val DEFAULT_VOLUME_PERCENT = 40
 
         // Tabla exacta de las 26 pistas BGM del driver Z80 de Soleil (0x01..0x11 en banco 7, 0x21..0x29 en banco 6)
         val SOLEIL_TRACKS: List<TrackSpec> = listOf(

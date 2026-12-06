@@ -535,7 +535,15 @@
      - Añadidos accesos directos **`★ [8A]`** en **Debug → Saltar a zona destacada** y el nuevo **`★ [8A] Probador de pistas BSO (26 pistas)`** en el menú Debug de *Soleil* para comprobar cada pista y alternar MD / `.ogg` al instante.
   3. **Protección CI anti-BSO y APK Fase 8A (`build.gradle.kts`, `android-apk.yml`):**
      - Añadida verificación automática anti-`bso/` y anti-`.ogg`/`.mp3`/`.flac` en GitHub Actions.
-     - Título `Soleil 8A` y artefacto `sol-luz-leyenda-fase8a-debug.apk` (`versionCode = 73`, `versionName = "0.9.0-fase8a"`).
+     - Título `Soleil 8A` y artefacto `sol-luz-leyenda-fase8a-debug.apk` (`versionCode = 73`, `versionName = "0.9.0-fase8a"`, commit `c8aead7`). Verificado en Android: carpeta `.ogg` detectada y modo híbrido con SFX funcionando.
+- **Fase 8B (en curso — volumen BSO por defecto al 40 %, recarga limpia de BGM al teletransportar y lista Debug de las 22 zonas de pista BSO para auditar 1 a 1):**
+  1. **Volumen BSO por defecto al 40 % (`BsoPlayer.kt`):**
+     - Ajustado `DEFAULT_VOLUME_PERCENT = 40` (clave `bso_volume_v2_`) para equilibrar la BSO remasterizada con los SFX de Mega Drive.
+  2. **Recarga garantizada de BGM en teletransporte Debug y lista limpia de 22 zonas BSO (`memory_bus.cpp`, `MainActivity.kt`):**
+     - `warpSoleilRoom()` limpia `$FFAC02 = 0` antes de disparar la transición para que el juego siempre envíe la pista real de la sala destino al Z80.
+     - Reemplazada la lista de accesos directos Debug de *Soleil* por **1 acceso directo por cada una de las 22 zonas con pista BGM** (`BGM 0xXX — Nombre (Sala)`), además del probador de las 26 pistas (`0x01..0x29`).
+  3. **APK Fase 8B (`NativeEngine.kt`, `MainActivity.kt`, `build.gradle.kts`, `android-apk.yml`):**
+     - Título `Soleil 8B` y artefacto `sol-luz-leyenda-fase8b-debug.apk` (`versionCode = 74`, `versionName = "0.9.1-fase8b"`).
 
 ## 3. Resumen del estado actual y hoja de ruta
 - **Launcher y juegos:** Pantalla **«Sol, Luz y Leyenda»** con *Soleil*, *The Story of Thor* y *Light Crusader* funcionando a 60 Hz, ROM y guardado SRAM independientes por juego (`soleil_save.srm`, `thor_save.srm`, `lightcrusader_save.srm`).

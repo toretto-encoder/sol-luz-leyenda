@@ -213,7 +213,8 @@ bool MemoryBus::warpSoleilRoom(int roomId) {
         return false;
     }
     // Mecanismo oficial de transicion de sala de Soleil (0x006C0E..0x006C1E):
-    // $FFFE76 = ID de sala, $FFFE78 = entrada 0, $FFA4D6 = 1 dispara carga limpia.
+    // $FFFE76 = ID de sala, $FFFE78 = entrada 0, $FFAC02 = 0 fuerza recarga de BGM, $FFA4D6 = 1 dispara carga limpia.
+    writeWramWord(0xAC02U, 0x0000U);
     writeWramWord(0xFE76U, static_cast<uint16_t>(roomId));
     writeWramWord(0xFE78U, 0x0000U);
     writeWramWord(0xA4D6U, 0x0001U);

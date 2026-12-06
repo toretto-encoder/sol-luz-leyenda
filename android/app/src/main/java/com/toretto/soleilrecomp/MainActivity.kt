@@ -214,7 +214,7 @@ class MainActivity : Activity() {
         }
 
         titleView = TextView(this).apply {
-            text = "Soleil 8A"
+            text = "Soleil 8B"
             maxLines = 1
             ellipsize = TextUtils.TruncateAt.END
             setTextColor(Color.parseColor("#F8FAFC"))
@@ -1309,14 +1309,14 @@ class MainActivity : Activity() {
         val curBgmId = viewportView.withEngineLock { engine.getCurrentBgmId() }
         val curBgmText = bsoPlayer.getTrackDisplayName(curBgmId)
         val items = arrayOf(
-            "★ [8A] Probador de pistas BSO (26 pistas) [$curBgmText]",
+            "★ [8B] Probador de pistas BSO (26 pistas) [$curBgmText]",
             "Sin ralentizaciones (Turbo 68K): ${if (overclockOn) "ACTIVO" else "OFF (1x)"}",
             "Modo Dios (Vida infinita): ${if (godMode) "ACTIVO" else "OFF"}",
             "Desbloquear todo (8 Manzanas + 9999 Oro + Animales)",
             "Velocidad rápida: ${ff}x (toca para cambiar)",
             "Sala anterior (-1) [Actual: $roomHex]",
             "Sala siguiente (+1) [Actual: $roomHex]",
-            "Saltar a zona destacada de Soleil...",
+            "★ [8B] Saltar a zona por cada pista BSO (22 zonas)...",
             "Elegir cualquier sala (0x00 .. 0x8C)..."
         )
 
@@ -2449,42 +2449,28 @@ class MainActivity : Activity() {
         private const val SLOT_MENU = 8
 
         private val SOLEIL_CURATED_ROOMS = listOf(
-            SoleilWarpTarget(0x01, "★ [8A] Pueblo Soleil — BSO Town (0x01)"),
-            SoleilWarpTarget(0x04, "★ [8A] Campo Rafresa — BSO Rafflesia (0x07)"),
-            SoleilWarpTarget(0x1A, "★ [8A] Playa Anémona — BSO Beach (0x04)"),
-            SoleilWarpTarget(0x58, "★ [8A] Jefe Leviatán — BSO Battle 3 (0x21)"),
-            SoleilWarpTarget(0x1C, "★ [7Y] Playa Anémona — Viento 1:1 / 8:7"),
-            SoleilWarpTarget(0x57, "★ [7Y] Playa tormenta — Viento 1:1 / 8:7"),
-            SoleilWarpTarget(0x10041, "★ Jefe Patoso / Marionetas — Presente (listo)"),
-            SoleilWarpTarget(0x10074, "★ Jefe Patoso / Marionetas — Pasado (listo)"),
-            SoleilWarpTarget(0x10042, "★ Jefe Maestro Marioneta — Presente (listo)"),
-            SoleilWarpTarget(0x10075, "★ Jefe Maestro Marioneta — Pasado (listo)"),
-            SoleilWarpTarget(0x10019, "★ Pueblo de Iris — Chica texto Ciro (listo)"),
-            SoleilWarpTarget(0x07, "★ Iglesia de Soleil — Salida inferior"),
-            SoleilWarpTarget(0x06, "Casa de Corona (inicio)"),
-            SoleilWarpTarget(0x01, "Pueblo Soleil"),
-            SoleilWarpTarget(0x04, "Campo de entrenamiento Rafresa"),
-            SoleilWarpTarget(0x14, "Torre exterior (cielo)"),
-            SoleilWarpTarget(0x15, "Bosque / Valle Dalia (dosel 16:9)"),
-            SoleilWarpTarget(0x1C, "Playa Anémona (viento 16:9)"),
-            SoleilWarpTarget(0x24, "Torre / Jefe Cuerda Roxie (cielo)"),
-            SoleilWarpTarget(0x2C, "Cárcel del castillo (ladrillo oscuro)"),
-            SoleilWarpTarget(0x38, "Cabaña / Árbol columna central"),
-            SoleilWarpTarget(0x39, "Jefe Pulpo (acantilado)"),
-            SoleilWarpTarget(0x4E, "Zona suelo morado (corredor)"),
-            SoleilWarpTarget(0x57, "Playa tormenta / viento"),
-            SoleilWarpTarget(0x58, "Jefe Leviatán (muros 16:9)"),
-            SoleilWarpTarget(0x8C, "Jefe Leviatán — Fin de combate (muros 16:9)"),
-            SoleilWarpTarget(0x78, "Jefe Baron (arena inclinable)"),
-            SoleilWarpTarget(0x7A, "Jefe Oruga / Ojo (techo cueva)"),
-            SoleilWarpTarget(0x7B, "Jefe Manos Azules (estatuas + pinchos)"),
-            SoleilWarpTarget(0x7C, "Jefe Nota Musical (estatuas + pinchos)"),
-            SoleilWarpTarget(0x7D, "Jefe Laberinto Manzanas (techo cueva)"),
-            SoleilWarpTarget(0x7E, "Jefe Araña (techo cueva)"),
-            SoleilWarpTarget(0x7F, "Jefe Final (plataformas)"),
-            SoleilWarpTarget(0x81, "Jefe Corazón / Madre Monstruo"),
-            SoleilWarpTarget(0x27, "Zona de agua / playa"),
-            SoleilWarpTarget(0x41, "Castillo / torre")
+            SoleilWarpTarget(0x01, "BGM 0x01 — Town (Pueblo Soleil)"),
+            SoleilWarpTarget(0x10, "BGM 0x02 — Soleil Plaza (Sala 0x10)"),
+            SoleilWarpTarget(0x1B, "BGM 0x03 — Water Lily (Nenúfar)"),
+            SoleilWarpTarget(0x1A, "BGM 0x04 — Anemone Beach (Playa Anémona)"),
+            SoleilWarpTarget(0x12, "BGM 0x05 — Root Temple (Templo Raíz)"),
+            SoleilWarpTarget(0x14, "BGM 0x06 — Dahlia Valley (Valle Dalia)"),
+            SoleilWarpTarget(0x04, "BGM 0x07 — Rafflesia Training Grounds (Rafresa)"),
+            SoleilWarpTarget(0x00, "BGM 0x08 — Opening (Intro / Título)"),
+            SoleilWarpTarget(0x39, "BGM 0x09 — Battle Theme 1 (Jefe Pulpo)"),
+            SoleilWarpTarget(0x1F, "BGM 0x0A — Animal Town (Pueblo Animal)"),
+            SoleilWarpTarget(0x22, "BGM 0x0B — Burn Daisy (Margarita)"),
+            SoleilWarpTarget(0x45, "BGM 0x0C — Castle Freesia (Castillo Fresa)"),
+            SoleilWarpTarget(0x28, "BGM 0x0D — Camellia Desert (Desierto Camelia)"),
+            SoleilWarpTarget(0x80, "BGM 0x0E — Mother Monster (Madre Monstruo)"),
+            SoleilWarpTarget(0x07, "BGM 0x0F — Place of Peace (Iglesia / San Cielo)"),
+            SoleilWarpTarget(0x47, "BGM 0x10 — Tower of Babel (Torre de Babel)"),
+            SoleilWarpTarget(0x41, "BGM 0x11 — Fortuneteller? (Sala Patoso 0x41)"),
+            SoleilWarpTarget(0x58, "BGM 0x21 — Battle Theme 3 (Jefe Leviatán)"),
+            SoleilWarpTarget(0x1C, "BGM 0x22 — Battle Theme 2? (Playa viento 0x1C)"),
+            SoleilWarpTarget(0x1D, "BGM 0x23 — Monster Area (Zona Monstruos)"),
+            SoleilWarpTarget(0x2F, "BGM 0x26 — Desert Palace (Palacio Camelia)"),
+            SoleilWarpTarget(0x79, "BGM 0x29 — Dark Night (Noche Oscura)")
         )
 
         private val THOR_CURATED_ZONES = listOf(
