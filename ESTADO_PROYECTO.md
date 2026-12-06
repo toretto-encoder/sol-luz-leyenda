@@ -557,7 +557,14 @@
   2. **Restauración instantánea de música Mega Drive al cambiar de Remasterizada → Original (`audio.h`, `audio.cpp`):**
      - Añadida caché sombra `ymShadowReg_[2][256]` con los valores reales escritos por el Z80 antes de silenciar BGM y `restoreSoleilBgmHardware()` para restaurar al instante los registros `TL` (`0x40..0x4F`) en los canales FM de música al volver a `Original (MD)` en mitad de cualquier sala (ej. San Cielo).
   3. **APK Fase 8D (`NativeEngine.kt`, `MainActivity.kt`, `build.gradle.kts`, `android-apk.yml`):**
-     - Título `Soleil 8D` y artefacto `sol-luz-leyenda-fase8d-debug.apk` (`versionCode = 76`, `versionName = "0.9.3-fase8d"`).
+     - Título `Soleil 8D` y artefacto `sol-luz-leyenda-fase8d-debug.apk` (`versionCode = 76`, `versionName = "0.9.3-fase8d"`, commit `7058892`). Verificado OK en Android: restauración instantánea a Original MD en San Cielo y 24/26 pistas correctas (solo quedaba `0x02` ↔ `0x03`).
+- **Fase 8E (en curso — remate final de las 26/26 pistas BSO de *Soleil*: `0x02` ↔ `0x03` y acceso directo a `0x7F` Jefe Final para `Battle Theme 3`):**
+  1. **Intercambio final `0x02` ↔ `0x03` (`BsoPlayer.kt`, `MainActivity.kt`):**
+     - `0x02` → **`Battle Theme 2`** (`Sala 0x10`) y `0x03` → **`Soleil Plaza`** (`Sala 0x1B`), completando el 26/26 exacto.
+  2. **Acceso directo Debug para `Battle Theme 3` (`MainActivity.kt`):**
+     - Cambiado el salto de `BGM 0x21` de `0x58` (que en partidas con Leviatán derrotado redirige automáticamente a `0x8C` con `Root Temple`) a **`0x7F` (Jefe Final)** para que siempre suene `Battle Theme 3`.
+  3. **APK Fase 8E (`NativeEngine.kt`, `MainActivity.kt`, `build.gradle.kts`, `android-apk.yml`):**
+     - Título `Soleil 8E` y artefacto `sol-luz-leyenda-fase8e-debug.apk` (`versionCode = 77`, `versionName = "0.9.4-fase8e"`).
 
 ## 3. Resumen del estado actual y hoja de ruta
 - **Launcher y juegos:** Pantalla **«Sol, Luz y Leyenda»** con *Soleil*, *The Story of Thor* y *Light Crusader* funcionando a 60 Hz, ROM y guardado SRAM independientes por juego (`soleil_save.srm`, `thor_save.srm`, `lightcrusader_save.srm`).

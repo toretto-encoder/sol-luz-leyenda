@@ -819,8 +819,8 @@ class BsoPlayer(private val context: Context) {
         // Verificada 1:1 por huella acustica chroma (Z80 vs .ogg) y tabla oficial de zonas de la ROM.
         val SOLEIL_TRACKS: List<TrackSpec> = listOf(
             TrackSpec(0x01, "Town"),
-            TrackSpec(0x02, "Soleil Plaza"),
-            TrackSpec(0x03, "Battle Theme 2"),
+            TrackSpec(0x02, "Battle Theme 2"),
+            TrackSpec(0x03, "Soleil Plaza"),
             TrackSpec(0x04, "Anemone Beach"),
             TrackSpec(0x05, "Root Temple"),
             TrackSpec(0x06, "Dahlia Valley"),
