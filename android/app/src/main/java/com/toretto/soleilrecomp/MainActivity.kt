@@ -24,6 +24,7 @@ import android.widget.Button
 import android.widget.FrameLayout
 import android.widget.LinearLayout
 import android.widget.ScrollView
+import android.widget.SeekBar
 import android.widget.TextView
 import android.widget.Toast
 import java.io.File
@@ -32,6 +33,7 @@ class MainActivity : Activity() {
 
     private lateinit var engine: NativeEngine
     private lateinit var audioOutput: AudioOutput
+    private lateinit var bsoPlayer: BsoPlayer
 
     private lateinit var rootFrame: FrameLayout
     private lateinit var gameRootLayout: LinearLayout
@@ -51,6 +53,7 @@ class MainActivity : Activity() {
     private lateinit var remapButton: Button
     private lateinit var toggleControlsButton: Button
     private lateinit var muteButton: Button
+    private lateinit var bsoButton: Button
     private lateinit var fullscreenButton: Button
 
     private val aspectButtons = mutableMapOf<AspectMode, Button>()
@@ -75,6 +78,9 @@ class MainActivity : Activity() {
 
     @Volatile
     private var currentGameHasSixButton = false
+
+    @Volatile
+    private var lastEngineBgmMuted = false
 
     private val sramFileLock = Any()
 
@@ -113,6 +119,7 @@ class MainActivity : Activity() {
 
         engine = NativeEngine()
         audioOutput = AudioOutput(44100)
+        bsoPlayer = BsoPlayer(this)
         viewportView = ViewportView(this, engine, audioOutput) { currentW ->
             if (currentW != lastReportedFrameW) {
                 lastReportedFrameW = currentW
@@ -120,6 +127,9 @@ class MainActivity : Activity() {
                 runOnUiThread {
                     statusText.text = summary
                 }
+            }
+            if (bsoPlayer.isSlotSupported(activeSlot)) {
+                syncBsoFromEngineFrame()
             }
             frameTickCounter++
             if (DEBUG_TOOLS_ENABLED && !isFullscreen && (frameTickCounter % 10 == 0)) {
@@ -204,7 +214,7 @@ class MainActivity : Activity() {
         }
 
         titleView = TextView(this).apply {
-            text = "Soleil 5N"
+            text = "Soleil 8A"
             maxLines = 1
             ellipsize = TextUtils.TruncateAt.END
             setTextColor(Color.parseColor("#F8FAFC"))
@@ -226,7 +236,12 @@ class MainActivity : Activity() {
 
         muteButton = createHeaderButton("Audio", "#1E293B", "#34D399") {
             audioOutput.setMuted(!audioOutput.muted)
+            bsoPlayer.setGlobalMuted(audioOutput.muted)
             updateMuteButton()
+        }
+
+        bsoButton = createHeaderButton("BSO", "#1E293B", "#FACC15") {
+            openBsoDialog()
         }
 
         remapButton = createHeaderButton("Botones", "#334155", "#38BDF8") {
@@ -240,6 +255,8 @@ class MainActivity : Activity() {
 
         resetButton = createHeaderButton("Reset", "#334155", "#FACC15") {
             saveSramIfDirty()
+            bsoPlayer.stopPlayback()
+            lastEngineBgmMuted = false
             viewportView.withEngineLock {
                 engine.resetGame()
             }
@@ -268,6 +285,7 @@ class MainActivity : Activity() {
             headerActionsRow.addView(debugButton, headerActionBtnParams())
         }
         headerActionsRow.addView(muteButton, headerActionBtnParams())
+        headerActionsRow.addView(bsoButton, headerActionBtnParams())
         headerActionsRow.addView(remapButton, headerActionBtnParams())
         headerActionsRow.addView(toggleControlsButton, headerActionBtnParams())
         headerActionsRow.addView(resetButton, headerActionBtnParams())
@@ -580,6 +598,8 @@ class MainActivity : Activity() {
             viewportView.fastForwardMultiplier = 1
             viewportView.stopRendering()
             audioOutput.pause()
+            bsoPlayer.setAppPaused(true)
+            bsoPlayer.stopPlayback()
             keyPadMask = 0
             touchPadMask = 0
             axisPadMask = 0
@@ -592,6 +612,7 @@ class MainActivity : Activity() {
             launcherOverlay.visibility = View.GONE
             gameRootLayout.visibility = View.VISIBLE
             audioOutput.start()
+            bsoPlayer.setAppPaused(false)
             viewportView.startRendering()
         }
     }
@@ -616,6 +637,8 @@ class MainActivity : Activity() {
         saveSramIfDirty()
         viewportView.stopRendering()
         audioOutput.pause()
+        bsoPlayer.setAppPaused(true)
+        bsoPlayer.stopPlayback()
         finishAffinity()
     }
 
@@ -664,6 +687,10 @@ class MainActivity : Activity() {
         }
         currentGameHasSixButton = sixBtn
         touchControlsView.setSixButtonMode(sixBtn)
+        bsoPlayer.loadForSlot(slot)
+        bsoPlayer.setGlobalMuted(audioOutput.muted)
+        lastEngineBgmMuted = false
+        updateBsoButton()
         lastReportedFrameW = -1
         lastReportedRoomId = Int.MIN_VALUE
         updateTitleWithRoom(-1)
@@ -710,6 +737,7 @@ class MainActivity : Activity() {
         super.onResume()
         if (!isLauncherVisible) {
             audioOutput.start()
+            bsoPlayer.setAppPaused(false)
             viewportView.startRendering()
         } else {
             refreshLauncherCards()
@@ -719,6 +747,7 @@ class MainActivity : Activity() {
     override fun onPause() {
         viewportView.stopRendering()
         audioOutput.pause()
+        bsoPlayer.setAppPaused(true)
         saveSramIfDirty()
         super.onPause()
     }
@@ -726,6 +755,7 @@ class MainActivity : Activity() {
     override fun onDestroy() {
         viewportView.stopRendering()
         saveSramIfDirty()
+        bsoPlayer.release()
         audioOutput.release()
         viewportView.withEngineLock {
             engine.destroy()
@@ -1276,7 +1306,10 @@ class MainActivity : Activity() {
         }
 
         val roomHex = if (curRoom >= 0) String.format("0x%02X", curRoom) else "--"
+        val curBgmId = viewportView.withEngineLock { engine.getCurrentBgmId() }
+        val curBgmText = bsoPlayer.getTrackDisplayName(curBgmId)
         val items = arrayOf(
+            "★ [8A] Probador de pistas BSO (26 pistas) [$curBgmText]",
             "Sin ralentizaciones (Turbo 68K): ${if (overclockOn) "ACTIVO" else "OFF (1x)"}",
             "Modo Dios (Vida infinita): ${if (godMode) "ACTIVO" else "OFF"}",
             "Desbloquear todo (8 Manzanas + 9999 Oro + Animales)",
@@ -1291,7 +1324,8 @@ class MainActivity : Activity() {
             .setTitle("Modo Depuración · Soleil ($roomHex)")
             .setItems(items) { _, which ->
                 when (which) {
-                    0 -> {
+                    0 -> openSoleilBsoTesterMenu()
+                    1 -> {
                         val nextOc = !overclockOn
                         viewportView.withEngineLock { engine.setOverclock68k(nextOc) }
                         Toast.makeText(
@@ -1300,7 +1334,7 @@ class MainActivity : Activity() {
                             Toast.LENGTH_SHORT
                         ).show()
                     }
-                    1 -> {
+                    2 -> {
                         val next = !godMode
                         viewportView.withEngineLock { engine.setDebugGodMode(next) }
                         Toast.makeText(
@@ -1309,7 +1343,7 @@ class MainActivity : Activity() {
                             Toast.LENGTH_SHORT
                         ).show()
                     }
-                    2 -> {
+                    3 -> {
                         viewportView.withEngineLock { engine.debugUnlockAll() }
                         Toast.makeText(
                             this,
@@ -1317,7 +1351,7 @@ class MainActivity : Activity() {
                             Toast.LENGTH_SHORT
                         ).show()
                     }
-                    3 -> {
+                    4 -> {
                         val nextFf = when (ff) {
                             1 -> 2
                             2 -> 3
@@ -1326,16 +1360,16 @@ class MainActivity : Activity() {
                         viewportView.fastForwardMultiplier = nextFf
                         Toast.makeText(this, "Velocidad: ${nextFf}x", Toast.LENGTH_SHORT).show()
                     }
-                    4 -> {
+                    5 -> {
                         val target = if (curRoom > 0) curRoom - 1 else 0x8C
                         warpSoleilRoomAndResume(target)
                     }
-                    5 -> {
+                    6 -> {
                         val target = if (curRoom in 0 until 0x8C) curRoom + 1 else 0
                         warpSoleilRoomAndResume(target)
                     }
-                    6 -> openSoleilCuratedWarpMenu()
-                    7 -> openSoleilAllRoomsWarpMenu(curRoom)
+                    7 -> openSoleilCuratedWarpMenu()
+                    8 -> openSoleilAllRoomsWarpMenu(curRoom)
                 }
             }
             .setNegativeButton("Cerrar", null)
@@ -1826,7 +1860,272 @@ class MainActivity : Activity() {
             if (uri != null) {
                 importRomFromUri(pendingRomPickerSlot, uri)
             }
+        } else if (requestCode == REQUEST_PICK_BSO_FOLDER && resultCode == RESULT_OK) {
+            val treeUri = data?.data
+            if (treeUri != null) {
+                val matched = bsoPlayer.setFolderUri(activeSlot, treeUri)
+                syncBsoMuteImmediate()
+                updateBsoButton()
+                val msg = if (matched > 0) {
+                    "Carpeta BSO guardada: $matched/${bsoPlayer.totalTrackCount} pistas .ogg detectadas."
+                } else {
+                    "Carpeta guardada, pero no se encontraron pistas .ogg de ${activeSlot.title}."
+                }
+                Toast.makeText(this, msg, Toast.LENGTH_LONG).show()
+                openBsoDialog()
+            }
         }
+    }
+
+    private fun syncBsoFromEngineFrame() {
+        var tid = 0
+        var seq = 0
+        var paused = false
+        var gain = 1.0f
+        viewportView.withEngineLock {
+            tid = engine.getCurrentBgmId()
+            seq = engine.getBgmChangeSeq()
+            paused = engine.isBgmPaused()
+            gain = engine.getBgmFadeGain()
+        }
+        val wantMute = bsoPlayer.syncFromEngine(tid, seq, paused, gain)
+        if (wantMute != lastEngineBgmMuted) {
+            lastEngineBgmMuted = wantMute
+            viewportView.withEngineLock {
+                engine.setBgmMuted(wantMute)
+            }
+        }
+    }
+
+    private fun syncBsoMuteImmediate() {
+        if (!bsoPlayer.isSlotSupported(activeSlot)) {
+            if (lastEngineBgmMuted) {
+                lastEngineBgmMuted = false
+                viewportView.withEngineLock { engine.setBgmMuted(false) }
+            }
+            return
+        }
+        val tid = viewportView.withEngineLock { engine.getCurrentBgmId() }
+        val wantMute = bsoPlayer.shouldMuteOriginalBgm(tid)
+        lastEngineBgmMuted = wantMute
+        viewportView.withEngineLock {
+            engine.setBgmMuted(wantMute)
+        }
+    }
+
+    private fun updateBsoButton() {
+        val supported = bsoPlayer.isSlotSupported(activeSlot)
+        bsoButton.visibility = if (supported) View.VISIBLE else View.GONE
+        if (!supported) return
+        val activeRemastered = bsoPlayer.remasteredEnabled && bsoPlayer.matchedTrackCount > 0
+        bsoButton.text = if (activeRemastered) "BSO♪" else "BSO"
+        bsoButton.setTextColor(Color.parseColor(if (activeRemastered) "#0F172A" else "#FACC15"))
+        bsoButton.background = GradientDrawable().apply {
+            cornerRadius = dp(8).toFloat()
+            setColor(Color.parseColor(if (activeRemastered) "#FACC15" else "#1E293B"))
+        }
+    }
+
+    private fun openBsoFolderPicker() {
+        val intent = Intent(Intent.ACTION_OPEN_DOCUMENT_TREE).apply {
+            addFlags(
+                Intent.FLAG_GRANT_READ_URI_PERMISSION or
+                    Intent.FLAG_GRANT_PERSISTABLE_URI_PERMISSION
+            )
+        }
+        try {
+            @Suppress("DEPRECATION")
+            startActivityForResult(intent, REQUEST_PICK_BSO_FOLDER)
+        } catch (e: Exception) {
+            Toast.makeText(
+                this,
+                "No se pudo abrir el selector de carpetas: ${e.message}",
+                Toast.LENGTH_LONG
+            ).show()
+        }
+    }
+
+    private fun openBsoDialog() {
+        if (!bsoPlayer.isSlotSupported(activeSlot)) {
+            Toast.makeText(this, "BSO alternativa disponible próximamente para ${activeSlot.title}.", Toast.LENGTH_SHORT).show()
+            return
+        }
+
+        val curBgmId = viewportView.withEngineLock { engine.getCurrentBgmId() }
+        val curTrackLabel = bsoPlayer.getTrackDisplayName(curBgmId)
+        val curTrackHasOgg = bsoPlayer.hasMatchedTrack(curBgmId)
+
+        val container = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(20), dp(14), dp(20), dp(8))
+        }
+
+        val infoText = TextView(this).apply {
+            setTextColor(Color.parseColor("#334155"))
+            setTextSize(TypedValue.COMPLEX_UNIT_SP, 13f)
+        }
+
+        val modeRow = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            setPadding(0, dp(10), 0, dp(12))
+        }
+
+        val origBtn = Button(this).apply {
+            text = "Original (MD)"
+            isAllCaps = false
+            setTypeface(typeface, Typeface.BOLD)
+            setTextSize(TypedValue.COMPLEX_UNIT_SP, 12.5f)
+        }
+        val remastBtn = Button(this).apply {
+            text = "Remasterizada (.ogg)"
+            isAllCaps = false
+            setTypeface(typeface, Typeface.BOLD)
+            setTextSize(TypedValue.COMPLEX_UNIT_SP, 12.5f)
+        }
+
+        val volLabel = TextView(this).apply {
+            text = "Volumen BSO: ${bsoPlayer.volumePercent}%"
+            setTextColor(Color.parseColor("#0F172A"))
+            setTextSize(TypedValue.COMPLEX_UNIT_SP, 13f)
+            setTypeface(typeface, Typeface.BOLD)
+        }
+
+        val volSeek = SeekBar(this).apply {
+            max = 100
+            progress = bsoPlayer.volumePercent
+            setOnSeekBarChangeListener(object : SeekBar.OnSeekBarChangeListener {
+                override fun onProgressChanged(seekBar: SeekBar?, progress: Int, fromUser: Boolean) {
+                    volLabel.text = "Volumen BSO: $progress%"
+                    if (fromUser) {
+                        bsoPlayer.setVolumePercent(progress)
+                    }
+                }
+                override fun onStartTrackingTouch(seekBar: SeekBar?) {}
+                override fun onStopTrackingTouch(seekBar: SeekBar?) {}
+            })
+        }
+
+        fun refreshDialogState() {
+            val rem = bsoPlayer.remasteredEnabled
+            val matched = bsoPlayer.matchedTrackCount
+            val total = bsoPlayer.totalTrackCount
+            val folderState = if (bsoPlayer.folderUriString.isNullOrBlank()) {
+                "Carpeta: sin seleccionar"
+            } else {
+                "Carpeta activa: $matched / $total pistas .ogg detectadas"
+            }
+            val playingNote = if (curBgmId > 0) {
+                val srcTag = if (rem && curTrackHasOgg) "sonando .ogg + SFX Mega Drive" else "sonando Mega Drive"
+                "\nPista actual: $curTrackLabel ($srcTag)"
+            } else {
+                "\nPista actual: Silencio"
+            }
+            infoText.text = "$folderState$playingNote"
+
+            origBtn.setTextColor(Color.parseColor(if (!rem) "#FFFFFF" else "#334155"))
+            origBtn.background = GradientDrawable().apply {
+                cornerRadius = dp(8).toFloat()
+                setColor(Color.parseColor(if (!rem) "#0F172A" else "#E2E8F0"))
+            }
+            remastBtn.setTextColor(Color.parseColor(if (rem) "#0F172A" else "#334155"))
+            remastBtn.background = GradientDrawable().apply {
+                cornerRadius = dp(8).toFloat()
+                setColor(Color.parseColor(if (rem) "#FACC15" else "#E2E8F0"))
+            }
+            updateBsoButton()
+        }
+
+        origBtn.setOnClickListener {
+            bsoPlayer.setRemasteredEnabled(false)
+            syncBsoMuteImmediate()
+            refreshDialogState()
+        }
+        remastBtn.setOnClickListener {
+            if (bsoPlayer.matchedTrackCount == 0) {
+                Toast.makeText(
+                    this,
+                    "Primero elige una carpeta con archivos .ogg de ${activeSlot.title}.",
+                    Toast.LENGTH_SHORT
+                ).show()
+                return@setOnClickListener
+            }
+            bsoPlayer.setRemasteredEnabled(true)
+            syncBsoMuteImmediate()
+            refreshDialogState()
+        }
+
+        modeRow.addView(
+            origBtn,
+            LinearLayout.LayoutParams(0, dp(38), 1f).apply { marginEnd = dp(6) }
+        )
+        modeRow.addView(
+            remastBtn,
+            LinearLayout.LayoutParams(0, dp(38), 1f)
+        )
+
+        container.addView(infoText)
+        container.addView(modeRow)
+        container.addView(volLabel)
+        container.addView(
+            volSeek,
+            LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT,
+                LinearLayout.LayoutParams.WRAP_CONTENT
+            ).apply {
+                topMargin = dp(4)
+                bottomMargin = dp(6)
+            }
+        )
+
+        refreshDialogState()
+
+        val builder = AlertDialog.Builder(this)
+            .setTitle("BSO Híbrida · ${activeSlot.title}")
+            .setView(container)
+            .setPositiveButton("Elegir carpeta .ogg") { _, _ ->
+                openBsoFolderPicker()
+            }
+            .setNegativeButton("Cerrar", null)
+
+        if (!bsoPlayer.folderUriString.isNullOrBlank()) {
+            builder.setNeutralButton("Quitar carpeta") { _, _ ->
+                bsoPlayer.clearFolder(activeSlot)
+                syncBsoMuteImmediate()
+                updateBsoButton()
+                Toast.makeText(this, "Carpeta BSO eliminada (modo Original).", Toast.LENGTH_SHORT).show()
+            }
+        }
+        builder.show()
+    }
+
+    private fun openSoleilBsoTesterMenu() {
+        val curId = viewportView.withEngineLock { engine.getCurrentBgmId() }
+        val tracks = BsoPlayer.SOLEIL_TRACKS
+        val labels = tracks.map { spec ->
+            val hasOgg = bsoPlayer.hasMatchedTrack(spec.id)
+            val tag = if (hasOgg) "♪ .ogg" else "MD"
+            val mark = if (spec.id == curId) " ◀" else ""
+            String.format("0x%02X — %s [%s]%s", spec.id, spec.canonicalName, tag, mark)
+        }.toTypedArray()
+
+        AlertDialog.Builder(this)
+            .setTitle("Probador BSO Soleil (26 pistas)")
+            .setItems(labels) { _, idx ->
+                val spec = tracks[idx]
+                viewportView.withEngineLock {
+                    engine.debugTriggerBgm(spec.id)
+                }
+                Toast.makeText(
+                    this,
+                    String.format("Reproduciendo 0x%02X — %s", spec.id, spec.canonicalName),
+                    Toast.LENGTH_SHORT
+                ).show()
+            }
+            .setNeutralButton("Cambiar MD / .ogg") { _, _ ->
+                openBsoDialog()
+            }
+            .setNegativeButton("Atrás") { _, _ -> openDebugMenu() }
+            .show()
     }
 
     private fun openRomPickerForSlot(slot: GameSlot) {
@@ -2125,6 +2424,7 @@ class MainActivity : Activity() {
         private const val DEBUG_TOOLS_ENABLED = true
 
         private const val REQUEST_PICK_ROM = 1001
+        private const val REQUEST_PICK_BSO_FOLDER = 1002
         private const val PREFS_NAME = "soleil_prefs"
         private const val KEY_ASPECT_MODE_V2 = "aspect_mode_v2"
         private const val KEY_BIND_A = "bind_a"
@@ -2149,6 +2449,10 @@ class MainActivity : Activity() {
         private const val SLOT_MENU = 8
 
         private val SOLEIL_CURATED_ROOMS = listOf(
+            SoleilWarpTarget(0x01, "★ [8A] Pueblo Soleil — BSO Town (0x01)"),
+            SoleilWarpTarget(0x04, "★ [8A] Campo Rafresa — BSO Rafflesia (0x07)"),
+            SoleilWarpTarget(0x1A, "★ [8A] Playa Anémona — BSO Beach (0x04)"),
+            SoleilWarpTarget(0x58, "★ [8A] Jefe Leviatán — BSO Battle 3 (0x21)"),
             SoleilWarpTarget(0x1C, "★ [7Y] Playa Anémona — Viento 1:1 / 8:7"),
             SoleilWarpTarget(0x57, "★ [7Y] Playa tormenta — Viento 1:1 / 8:7"),
             SoleilWarpTarget(0x10041, "★ Jefe Patoso / Marionetas — Presente (listo)"),

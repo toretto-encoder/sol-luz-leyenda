@@ -59,6 +59,15 @@ public:
     // Audio PCM estereo a 44100 Hz
     size_t drainAudioPcm(int16_t* outSamples, size_t maxSamples);
 
+    // BSO alternativa en modo hibrido (silencia solo BGM en FM/PSG/DAC, mantiene SFX)
+    void setBgmMuted(bool muted);
+    bool isBgmMuted() const;
+    int getCurrentBgmId() const;
+    int getBgmChangeSeq() const;
+    bool isBgmPaused() const;
+    float getBgmFadeGain() const;
+    void debugTriggerBgm(int trackId);
+
     void setAspectRatio(AspectRatioMode mode);
     AspectRatioMode getAspectRatio() const;
 

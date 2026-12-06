@@ -21,8 +21,8 @@ enum class GameSlot(
     SOLEIL(
         gameId = 1,
         title = "Soleil",
-        shortTitle = "Soleil 5N",
-        subtitle = "Nextech · 1994 · 4:3 / 16:9 / 8:7 / 1:1",
+        shortTitle = "Soleil 8A",
+        subtitle = "Nextech · 1994 · 4:3 / 16:9 / 8:7 / 1:1 · BSO .ogg",
         romFileName = "soleil_local_rom.bin",
         sramFileName = "soleil_save.srm",
         accentHex = "#FACC15"
@@ -182,6 +182,30 @@ class NativeEngine {
     fun drainAudioPcm(outBuffer: ShortArray): Int =
         if (nativeHandle != 0L) nativeDrainAudioPcm(nativeHandle, outBuffer) else 0
 
+    fun setBgmMuted(muted: Boolean) {
+        if (nativeHandle != 0L) {
+            nativeSetBgmMuted(nativeHandle, muted)
+        }
+    }
+
+    fun getCurrentBgmId(): Int =
+        if (nativeHandle != 0L) nativeGetCurrentBgmId(nativeHandle) else 0
+
+    fun getBgmChangeSeq(): Int =
+        if (nativeHandle != 0L) nativeGetBgmChangeSeq(nativeHandle) else 0
+
+    fun isBgmPaused(): Boolean =
+        if (nativeHandle != 0L) nativeIsBgmPaused(nativeHandle) else false
+
+    fun getBgmFadeGain(): Float =
+        if (nativeHandle != 0L) nativeGetBgmFadeGain(nativeHandle) else 1.0f
+
+    fun debugTriggerBgm(trackId: Int) {
+        if (nativeHandle != 0L) {
+            nativeDebugTriggerBgm(nativeHandle, trackId)
+        }
+    }
+
     fun setAspectMode(mode: AspectMode) {
         if (nativeHandle != 0L) {
             nativeSetAspectRatio(nativeHandle, mode.id)
@@ -248,6 +272,12 @@ class NativeEngine {
     private external fun nativeIsSramDirty(handle: Long): Boolean
     private external fun nativeClearSramDirty(handle: Long)
     private external fun nativeDrainAudioPcm(handle: Long, outBuffer: ShortArray): Int
+    private external fun nativeSetBgmMuted(handle: Long, muted: Boolean)
+    private external fun nativeGetCurrentBgmId(handle: Long): Int
+    private external fun nativeGetBgmChangeSeq(handle: Long): Int
+    private external fun nativeIsBgmPaused(handle: Long): Boolean
+    private external fun nativeGetBgmFadeGain(handle: Long): Float
+    private external fun nativeDebugTriggerBgm(handle: Long, trackId: Int)
     private external fun nativeSetAspectRatio(handle: Long, mode: Int)
     private external fun nativeGetFrameWidth(handle: Long): Int
     private external fun nativeGetFrameHeight(handle: Long): Int

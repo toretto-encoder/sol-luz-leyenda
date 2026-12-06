@@ -12,6 +12,18 @@ namespace soleil {
 
 class MemoryBus;
 
+enum class BgmDriverMode : int {
+    None = 0,
+    Soleil = 1
+};
+
+struct BgmState {
+    int trackId{0};
+    uint32_t changeSeq{0};
+    bool paused{false};
+    float fadeGain{1.0f};
+};
+
 // Subsistema de audio completo de Sega Mega Drive:
 // - CPU Zilog Z80 (3.55 MHz PAL / 3.58 MHz NTSC) + 8 KB Z80 RAM + registro de banco 68K
 // - Sintetizador FM Yamaha YM2612 (ymfm, licencia BSD-3-Clause) con DAC PCM y timers A/B
@@ -47,6 +59,13 @@ public:
     size_t drainPcm(int16_t* outSamples, size_t maxSamples);
     void clearPcmBuffer();
 
+    // Soporte de BSO alternativa en modo hibrido (silencia solo canales de musica BGM y conserva SFX)
+    void setBgmDriverMode(BgmDriverMode mode);
+    void setMuteBgmChannels(bool muted);
+    bool isMuteBgmChannels() const { return muteBgmChannels_; }
+    BgmState getBgmState() const;
+    void triggerSoleilBgmCommand(uint8_t cmd);
+
     // Metodos internos usados por los callbacks de memoria del Z80
     uint8_t z80ReadByte(uint16_t addr);
     void z80WriteByte(uint16_t addr, uint8_t value);
@@ -55,6 +74,8 @@ private:
     void resetZ80Cpu();
     void stepZ80Cycles(int cycles);
     void generateYmAndMixSample();
+    void handleSoleilSoundCommand(uint8_t value);
+    void silenceSoleilBgmHardware();
 
     struct Impl;
     std::unique_ptr<Impl> impl_;
@@ -81,6 +102,14 @@ private:
     int32_t prevYmR_{0};
     int32_t currYmL_{0};
     int32_t currYmR_{0};
+
+    BgmDriverMode bgmDriverMode_{BgmDriverMode::None};
+    bool muteBgmChannels_{false};
+    int currentBgmId_{0};
+    uint32_t bgmChangeSeq_{0};
+    bool bgmPaused_{false};
+    uint8_t ymReg0_{0};
+    uint8_t ymReg1_{0};
 
     std::vector<int16_t> pcmQueue_;
 };

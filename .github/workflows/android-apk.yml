@@ -33,7 +33,15 @@ jobs:
             echo "ERROR: Se detecto un archivo .md demasiado grande (posible ROM de Mega Drive)."
             exit 1
           fi
-          echo "Verificacion anti-ROM superada correctamente."
+          if [ -d "bso" ] && [ -n "$(find bso -type f 2>/dev/null)" ]; then
+            echo "ERROR: Se detectaron archivos dentro de bso/."
+            exit 1
+          fi
+          if [ -n "$(find . -maxdepth 6 \( -iname '*.ogg' -o -iname '*.mp3' -o -iname '*.flac' \) -not -path './.git/*' 2>/dev/null)" ]; then
+            echo "ERROR: Se detectaron archivos de audio BSO prohibidos (.ogg, .mp3 o .flac)."
+            exit 1
+          fi
+          echo "Verificacion anti-ROM y anti-BSO superada correctamente."
 
       - name: Preparar nucleos open-source (Musashi 68K, Z80 y YM2612)
         shell: bash
@@ -127,12 +135,12 @@ jobs:
         run: |
           set -euo pipefail
           mkdir -p dist
-          cp android/app/build/outputs/apk/debug/app-debug.apk dist/sol-luz-leyenda-fase7z2-debug.apk
-          ls -lh dist/sol-luz-leyenda-fase7z2-debug.apk
+          cp android/app/build/outputs/apk/debug/app-debug.apk dist/sol-luz-leyenda-fase8a-debug.apk
+          ls -lh dist/sol-luz-leyenda-fase8a-debug.apk
 
       - name: Subir APK como artefacto descargable
         uses: actions/upload-artifact@v4
         with:
-          name: sol-luz-leyenda-fase7z2-debug-apk
-          path: dist/sol-luz-leyenda-fase7z2-debug.apk
+          name: sol-luz-leyenda-fase8a-debug-apk
+          path: dist/sol-luz-leyenda-fase8a-debug.apk
           retention-days: 30

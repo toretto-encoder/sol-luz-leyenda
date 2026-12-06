@@ -31,6 +31,7 @@ bool Engine::loadRom(const uint8_t* data, size_t size, std::string& errorOut) {
     bus_.reset(true);
     vdp_.reset();
     vdp_.setPalMode(false);
+    audio_.setBgmDriverMode(rom_.header().isSoleil ? BgmDriverMode::Soleil : BgmDriverMode::None);
     audio_.reset(false);
     cpu_.reset();
     z80CycleAccum_ = 0.0;
@@ -52,6 +53,7 @@ void Engine::resetGame() {
     bus_.setLightCrusaderNoIce(debugNoIce_);
     vdp_.reset();
     vdp_.setPalMode(false);
+    audio_.setBgmDriverMode(rom_.header().isSoleil ? BgmDriverMode::Soleil : BgmDriverMode::None);
     audio_.reset(false);
     cpu_.reset();
     z80CycleAccum_ = 0.0;
@@ -257,6 +259,36 @@ void Engine::clearSramDirty() {
 
 size_t Engine::drainAudioPcm(int16_t* outSamples, size_t maxSamples) {
     return audio_.drainPcm(outSamples, maxSamples);
+}
+
+void Engine::setBgmMuted(bool muted) {
+    audio_.setMuteBgmChannels(muted);
+}
+
+bool Engine::isBgmMuted() const {
+    return audio_.isMuteBgmChannels();
+}
+
+int Engine::getCurrentBgmId() const {
+    return audio_.getBgmState().trackId;
+}
+
+int Engine::getBgmChangeSeq() const {
+    return static_cast<int>(audio_.getBgmState().changeSeq);
+}
+
+bool Engine::isBgmPaused() const {
+    return audio_.getBgmState().paused;
+}
+
+float Engine::getBgmFadeGain() const {
+    return audio_.getBgmState().fadeGain;
+}
+
+void Engine::debugTriggerBgm(int trackId) {
+    if (rom_.isLoaded() && rom_.header().isSoleil && trackId >= 1 && trackId <= 0xFF) {
+        audio_.triggerSoleilBgmCommand(static_cast<uint8_t>(trackId));
+    }
 }
 
 void Engine::setAspectRatio(AspectRatioMode mode) {

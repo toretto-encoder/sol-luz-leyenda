@@ -366,6 +366,56 @@ Java_com_toretto_soleilrecomp_NativeEngine_nativeDrainAudioPcm(
 }
 
 JNIEXPORT void JNICALL
+Java_com_toretto_soleilrecomp_NativeEngine_nativeSetBgmMuted(
+    JNIEnv*,
+    jobject,
+    jlong handle,
+    jboolean muted
+) {
+    auto* engine = fromHandle(handle);
+    if (engine != nullptr) {
+        engine->setBgmMuted(muted == JNI_TRUE);
+    }
+}
+
+JNIEXPORT jint JNICALL
+Java_com_toretto_soleilrecomp_NativeEngine_nativeGetCurrentBgmId(JNIEnv*, jobject, jlong handle) {
+    auto* engine = fromHandle(handle);
+    return engine != nullptr ? static_cast<jint>(engine->getCurrentBgmId()) : 0;
+}
+
+JNIEXPORT jint JNICALL
+Java_com_toretto_soleilrecomp_NativeEngine_nativeGetBgmChangeSeq(JNIEnv*, jobject, jlong handle) {
+    auto* engine = fromHandle(handle);
+    return engine != nullptr ? static_cast<jint>(engine->getBgmChangeSeq()) : 0;
+}
+
+JNIEXPORT jboolean JNICALL
+Java_com_toretto_soleilrecomp_NativeEngine_nativeIsBgmPaused(JNIEnv*, jobject, jlong handle) {
+    auto* engine = fromHandle(handle);
+    return (engine != nullptr && engine->isBgmPaused()) ? JNI_TRUE : JNI_FALSE;
+}
+
+JNIEXPORT jfloat JNICALL
+Java_com_toretto_soleilrecomp_NativeEngine_nativeGetBgmFadeGain(JNIEnv*, jobject, jlong handle) {
+    auto* engine = fromHandle(handle);
+    return engine != nullptr ? engine->getBgmFadeGain() : 1.0f;
+}
+
+JNIEXPORT void JNICALL
+Java_com_toretto_soleilrecomp_NativeEngine_nativeDebugTriggerBgm(
+    JNIEnv*,
+    jobject,
+    jlong handle,
+    jint trackId
+) {
+    auto* engine = fromHandle(handle);
+    if (engine != nullptr) {
+        engine->debugTriggerBgm(static_cast<int>(trackId));
+    }
+}
+
+JNIEXPORT void JNICALL
 Java_com_toretto_soleilrecomp_NativeEngine_nativeSetAspectRatio(
     JNIEnv*,
     jobject,

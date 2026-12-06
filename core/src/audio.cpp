@@ -121,6 +121,13 @@ void AudioSubsystem::reset(bool isPal) {
     currYmL_ = 0;
     currYmR_ = 0;
 
+    muteBgmChannels_ = false;
+    currentBgmId_ = 0;
+    bgmChangeSeq_ = 0;
+    bgmPaused_ = false;
+    ymReg0_ = 0;
+    ymReg1_ = 0;
+
     resetZ80Cpu();
     impl_->ymIntf.resetTimers();
     impl_->ym2612.reset();
@@ -164,14 +171,109 @@ uint8_t AudioSubsystem::readZ80Space8(uint32_t offset) const {
     return 0xFF;
 }
 
+void AudioSubsystem::setBgmDriverMode(BgmDriverMode mode) {
+    bgmDriverMode_ = mode;
+    muteBgmChannels_ = false;
+    currentBgmId_ = 0;
+    bgmChangeSeq_ = 0;
+    bgmPaused_ = false;
+}
+
+void AudioSubsystem::setMuteBgmChannels(bool muted) {
+    if (muted && !muteBgmChannels_ && bgmDriverMode_ == BgmDriverMode::Soleil) {
+        silenceSoleilBgmHardware();
+    }
+    muteBgmChannels_ = muted;
+}
+
+BgmState AudioSubsystem::getBgmState() const {
+    BgmState st{};
+    st.trackId = currentBgmId_;
+    st.changeSeq = bgmChangeSeq_;
+    st.paused = bgmPaused_;
+    st.fadeGain = 1.0f;
+
+    if (bgmDriverMode_ == BgmDriverMode::Soleil && currentBgmId_ > 0) {
+        // En el driver Z80 de Soleil (0x1EE000):
+        // $15A3 != 0 indica fundido de salida activo (comandos 0xFC rapido / 0xFD lento)
+        // $15A9 avanza de 0 a 12 (0x0C) hasta detener la musica en $039C.
+        if (z80Ram_[0x15A3U] != 0U) {
+            const int step = static_cast<int>(z80Ram_[0x15A9U]);
+            st.fadeGain = std::clamp(1.0f - (static_cast<float>(step) / 12.0f), 0.0f, 1.0f);
+        }
+    }
+    return st;
+}
+
+void AudioSubsystem::triggerSoleilBgmCommand(uint8_t cmd) {
+    if (bgmDriverMode_ != BgmDriverMode::Soleil || cmd == 0U) {
+        return;
+    }
+    z80Ram_[0x1FFFU] = cmd;
+    handleSoleilSoundCommand(cmd);
+}
+
+void AudioSubsystem::handleSoleilSoundCommand(uint8_t value) {
+    if (value >= 0x01U && value <= 0x40U) {
+        currentBgmId_ = static_cast<int>(value);
+        bgmPaused_ = false;
+        ++bgmChangeSeq_;
+    } else if (value == 0xFEU) {
+        currentBgmId_ = 0;
+        bgmPaused_ = false;
+        ++bgmChangeSeq_;
+    } else if (value == 0xFFU) {
+        bgmPaused_ = !bgmPaused_;
+    }
+}
+
+void AudioSubsystem::silenceSoleilBgmHardware() {
+    // Silenciar canales FM de BGM sin tocar canales FM donde haya un SFX activo ($1543/$1563/$1583)
+    for (uint8_t ch = 0; ch < 3; ++ch) {
+        impl_->ym2612.write(0U, 0x28U);
+        impl_->ym2612.write(1U, ch);
+        for (uint8_t op = 0; op < 4; ++op) {
+            impl_->ym2612.write(0U, static_cast<uint8_t>(0x40U + op * 4U + ch));
+            impl_->ym2612.write(1U, 0x7FU);
+        }
+    }
+    for (uint8_t ch = 0; ch < 3; ++ch) {
+        const uint16_t sfxActiveAddr = static_cast<uint16_t>(0x1543U + ch * 0x20U);
+        if (z80Ram_[sfxActiveAddr] == 0U) {
+            impl_->ym2612.write(0U, 0x28U);
+            impl_->ym2612.write(1U, static_cast<uint8_t>(0x04U + ch));
+            for (uint8_t op = 0; op < 4; ++op) {
+                impl_->ym2612.write(2U, static_cast<uint8_t>(0x40U + op * 4U + ch));
+                impl_->ym2612.write(3U, 0x7FU);
+            }
+        }
+    }
+    // Silenciar canales PSG de BGM (canales 0 y 1); canales 2 y 3 son SFX
+    psg_.write(0x9FU);
+    psg_.write(0xBFU);
+    // Restaurar punteros de registro del YM2612 para total transparencia con el Z80
+    impl_->ym2612.write(0U, ymReg0_);
+    impl_->ym2612.write(2U, ymReg1_);
+}
+
 void AudioSubsystem::writeZ80Space8(uint32_t offset, uint8_t value) {
     const uint32_t addr = offset & 0xFFFFU;
     if (addr < 0x4000U) {
-        z80Ram_[addr & 0x1FFFU] = value;
+        const uint16_t ramAddr = static_cast<uint16_t>(addr & 0x1FFFU);
+        z80Ram_[ramAddr] = value;
+        if (bgmDriverMode_ == BgmDriverMode::Soleil && ramAddr == 0x1FFFU && value != 0U) {
+            handleSoleilSoundCommand(value);
+        }
         return;
     }
     if (addr >= 0x4000U && addr < 0x6000U) {
-        impl_->ym2612.write(addr & 0x03U, value);
+        const uint32_t port = addr & 0x03U;
+        if (port == 0U) {
+            ymReg0_ = value;
+        } else if (port == 2U) {
+            ymReg1_ = value;
+        }
+        impl_->ym2612.write(port, value);
         return;
     }
     if (addr >= 0x6000U && addr < 0x6100U) {
@@ -201,12 +303,41 @@ uint8_t AudioSubsystem::z80ReadByte(uint16_t addr) {
 }
 
 void AudioSubsystem::z80WriteByte(uint16_t addr, uint8_t value) {
+    const bool soleilMuteBgm =
+        (bgmDriverMode_ == BgmDriverMode::Soleil) && muteBgmChannels_ && (z80Ram_[0x15A6U] == 0U);
+
     if (addr < 0x4000U) {
-        z80Ram_[addr & 0x1FFFU] = value;
+        const uint16_t ramAddr = addr & 0x1FFFU;
+        // En Soleil, $1FF8 dispara muestras DAC (percusiones BGM si $15A6==0, efectos SFX si $15A6!=0)
+        if (soleilMuteBgm && ramAddr == 0x1FF8U && value != 0U) {
+            return;
+        }
+        z80Ram_[ramAddr] = value;
+        if (bgmDriverMode_ == BgmDriverMode::Soleil && ramAddr == 0x1FFFU && value != 0U) {
+            handleSoleilSoundCommand(value);
+        }
         return;
     }
     if (addr < 0x6000U) {
-        impl_->ym2612.write(addr & 0x03U, value);
+        const uint32_t port = addr & 0x03U;
+        if (port == 0U) {
+            ymReg0_ = value;
+        } else if (port == 2U) {
+            ymReg1_ = value;
+        } else if (soleilMuteBgm) {
+            if (port == 1U) {
+                if (ymReg0_ == 0x28U) {
+                    value &= 0x0FU; // Convertir Key-On de BGM en Key-Off
+                } else if ((ymReg0_ & 0xF0U) == 0x40U) {
+                    value = 0x7FU; // Silenciar volumen (TL) de BGM en banco 0
+                }
+            } else if (port == 3U) {
+                if ((ymReg1_ & 0xF0U) == 0x40U) {
+                    value = 0x7FU; // Silenciar volumen (TL) de BGM en banco 1
+                }
+            }
+        }
+        impl_->ym2612.write(port, value);
         return;
     }
     if (addr < 0x6100U) {
@@ -215,6 +346,9 @@ void AudioSubsystem::z80WriteByte(uint16_t addr, uint8_t value) {
     }
     if (addr >= 0x7F00U && addr < 0x8000U) {
         if ((addr & 0x01U) == 0x01U) {
+            if (soleilMuteBgm && (value & 0x90U) == 0x90U) {
+                value |= 0x0FU; // Silenciar volumen PSG de BGM (conserva PSG SFX)
+            }
             psg_.write(value);
         }
         return;
