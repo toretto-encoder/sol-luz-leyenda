@@ -3,12 +3,17 @@ package com.toretto.soleilrecomp
 import android.content.Context
 import android.content.Intent
 import android.media.AudioAttributes
-import android.media.MediaPlayer
+import android.media.AudioFormat
+import android.media.AudioTrack
+import android.media.MediaCodec
+import android.media.MediaExtractor
+import android.media.MediaFormat
 import android.net.Uri
 import android.provider.DocumentsContract
+import java.nio.ByteBuffer
+import java.nio.ByteOrder
 import java.util.Locale
 import java.util.concurrent.ConcurrentHashMap
-import java.util.concurrent.Executors
 import kotlin.math.abs
 
 class BsoPlayer(private val context: Context) {
@@ -19,10 +24,14 @@ class BsoPlayer(private val context: Context) {
         val loop: Boolean = true
     )
 
+    private data class LoopMetadata(
+        val sampleRate: Int,
+        val loopStartSample: Long,
+        val loopEndSample: Long
+    )
+
     private val prefs = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
-    private val executor = Executors.newSingleThreadExecutor { r ->
-        Thread(r, "SoleilBsoThread").apply { isDaemon = true }
-    }
+    private val playbackLock = Object()
 
     // Mapa lock-free de trackId -> Uri del archivo .ogg emparejado para el juego activo
     private val matchedUris = ConcurrentHashMap<Int, Uri>()
@@ -69,12 +78,8 @@ class BsoPlayer(private val context: Context) {
     @Volatile
     private var currentFadeGain: Float = 1.0f
 
-    // Estado interno solo tocado desde SoleilBsoThread
-    private var mediaPlayer: MediaPlayer? = null
-    private var playingTrackId: Int = 0
-    private var playingChangeSeq: Int = -1
-    private var playingUri: Uri? = null
-    private var lastAppliedVolume: Float = -1f
+    @Volatile
+    private var activeStream: OggLoopStream? = null
 
     fun isSlotSupported(slot: GameSlot): Boolean = slot == GameSlot.SOLEIL
 
@@ -96,7 +101,7 @@ class BsoPlayer(private val context: Context) {
             val uri = Uri.parse(folderUriString)
             rescanFolderSync(slot, uri)
         }
-        executor.execute { stopAndReleaseLocked() }
+        stopActiveStream()
     }
 
     fun setFolderUri(slot: GameSlot, treeUri: Uri): Int {
@@ -117,7 +122,7 @@ class BsoPlayer(private val context: Context) {
             if (count > 0 && !remasteredEnabled) {
                 setRemasteredEnabled(true)
             } else {
-                requestPlaybackRefresh()
+                refreshPlaybackState()
             }
             return count
         }
@@ -134,7 +139,7 @@ class BsoPlayer(private val context: Context) {
             remasteredEnabled = false
             matchedUris.clear()
             matchedTrackCount = 0
-            executor.execute { stopAndReleaseLocked() }
+            stopActiveStream()
         }
     }
 
@@ -142,9 +147,9 @@ class BsoPlayer(private val context: Context) {
         remasteredEnabled = enabled
         prefs.edit().putBoolean(prefKeyEnabled(activeSlot), enabled).apply()
         if (!enabled) {
-            executor.execute { stopAndReleaseLocked() }
+            stopActiveStream()
         } else {
-            requestPlaybackRefresh()
+            refreshPlaybackState()
         }
     }
 
@@ -152,29 +157,17 @@ class BsoPlayer(private val context: Context) {
         val clamped = percent.coerceIn(0, 100)
         volumePercent = clamped
         prefs.edit().putInt(prefKeyVolume(activeSlot), clamped).apply()
-        executor.execute { applyEffectiveVolumeLocked() }
+        updateStreamVolumeAndPause()
     }
 
     fun setGlobalMuted(muted: Boolean) {
         globalMuted = muted
-        executor.execute {
-            if (muted) {
-                pausePlayerLocked()
-            } else {
-                resumeOrRefreshLocked()
-            }
-        }
+        updateStreamVolumeAndPause()
     }
 
     fun setAppPaused(paused: Boolean) {
         appPaused = paused
-        executor.execute {
-            if (paused) {
-                pausePlayerLocked()
-            } else {
-                resumeOrRefreshLocked()
-            }
-        }
+        updateStreamVolumeAndPause()
     }
 
     fun stopPlayback() {
@@ -182,7 +175,7 @@ class BsoPlayer(private val context: Context) {
         currentChangeSeq = -1
         currentGamePaused = false
         currentFadeGain = 1.0f
-        executor.execute { stopAndReleaseLocked() }
+        stopActiveStream()
     }
 
     fun hasMatchedTrack(trackId: Int): Boolean =
@@ -219,8 +212,10 @@ class BsoPlayer(private val context: Context) {
             currentFadeGain = clampedGain
 
             if (remasteredEnabled && isSlotSupported(activeSlot)) {
-                executor.execute {
-                    syncPlaybackLocked(trackId, changeSeq, gamePaused, clampedGain)
+                if (trackChanged) {
+                    startOrStopStreamFor(trackId, changeSeq)
+                } else {
+                    updateStreamVolumeAndPause()
                 }
             }
         }
@@ -229,141 +224,500 @@ class BsoPlayer(private val context: Context) {
 
     fun release() {
         appPaused = true
-        executor.execute { stopAndReleaseLocked() }
-        executor.shutdown()
+        stopActiveStream()
     }
 
-    private fun requestPlaybackRefresh() {
-        val tid = currentTrackId
-        val seq = currentChangeSeq
-        val paused = currentGamePaused
-        val gain = currentFadeGain
-        executor.execute {
-            if (!remasteredEnabled || !isSlotSupported(activeSlot)) {
-                stopAndReleaseLocked()
-            } else {
-                syncPlaybackLocked(tid, seq, paused, gain)
+    private fun effectiveVolume(): Float {
+        if (globalMuted) return 0f
+        return (volumePercent / 100f) * currentFadeGain.coerceIn(0f, 1f)
+    }
+
+    private fun shouldBePaused(): Boolean =
+        appPaused || globalMuted || currentGamePaused || currentFadeGain <= 0.001f
+
+    private fun refreshPlaybackState() {
+        if (!remasteredEnabled || !isSlotSupported(activeSlot)) {
+            stopActiveStream()
+            return
+        }
+        startOrStopStreamFor(currentTrackId, currentChangeSeq)
+    }
+
+    private fun startOrStopStreamFor(trackId: Int, changeSeq: Int) {
+        synchronized(playbackLock) {
+            if (!remasteredEnabled || !isSlotSupported(activeSlot) || trackId <= 0) {
+                stopActiveStreamLocked()
+                return
+            }
+            val uri = matchedUris[trackId]
+            if (uri == null) {
+                stopActiveStreamLocked()
+                return
+            }
+            val existing = activeStream
+            if (existing != null &&
+                existing.trackId == trackId &&
+                existing.changeSeq == changeSeq &&
+                existing.uri == uri &&
+                existing.isAlive()
+            ) {
+                existing.setVolume(effectiveVolume())
+                existing.setPaused(shouldBePaused())
+                return
+            }
+
+            stopActiveStreamLocked()
+            val spec = SOLEIL_TRACK_BY_ID[trackId]
+            val defaultLoop = spec?.loop ?: true
+            val stream = OggLoopStream(
+                context = context,
+                trackId = trackId,
+                changeSeq = changeSeq,
+                uri = uri,
+                defaultLoop = defaultLoop,
+                initialVolume = effectiveVolume(),
+                initialPaused = shouldBePaused()
+            )
+            activeStream = stream
+            stream.start()
+        }
+    }
+
+    private fun updateStreamVolumeAndPause() {
+        val stream = activeStream ?: return
+        stream.setVolume(effectiveVolume())
+        stream.setPaused(shouldBePaused())
+    }
+
+    private fun stopActiveStream() {
+        synchronized(playbackLock) {
+            stopActiveStreamLocked()
+        }
+    }
+
+    private fun stopActiveStreamLocked() {
+        val prev = activeStream
+        activeStream = null
+        prev?.stopAsync()
+    }
+
+    // Reproductor nativo OGG en streaming (MediaExtractor + MediaCodec + AudioTrack)
+    // con soporte exacto al sample para etiquetas Vorbis LOOPSTART / LOOPLENGTH / LOOPEND.
+    private class OggLoopStream(
+        private val context: Context,
+        val trackId: Int,
+        val changeSeq: Int,
+        val uri: Uri,
+        private val defaultLoop: Boolean,
+        initialVolume: Float,
+        initialPaused: Boolean
+    ) {
+        private val stateLock = Object()
+        @Volatile
+        private var stopRequested = false
+        @Volatile
+        private var paused = initialPaused
+        @Volatile
+        private var targetVolume = initialVolume
+        @Volatile
+        private var running = false
+        private var thread: Thread? = null
+
+        fun isAlive(): Boolean = running && !stopRequested
+
+        fun start() {
+            running = true
+            val t = Thread({ runDecodeLoop() }, "SoleilBsoStream-$trackId").apply {
+                isDaemon = true
+            }
+            thread = t
+            t.start()
+        }
+
+        fun setPaused(isPaused: Boolean) {
+            synchronized(stateLock) {
+                paused = isPaused
+                stateLock.notifyAll()
             }
         }
-    }
 
-    private fun syncPlaybackLocked(trackId: Int, changeSeq: Int, gamePaused: Boolean, fadeGain: Float) {
-        if (!remasteredEnabled || !isSlotSupported(activeSlot)) {
-            stopAndReleaseLocked()
-            return
-        }
-        if (trackId <= 0) {
-            stopAndReleaseLocked()
-            return
-        }
-        val uri = matchedUris[trackId]
-        if (uri == null) {
-            stopAndReleaseLocked()
-            return
+        fun setVolume(vol: Float) {
+            targetVolume = vol.coerceIn(0f, 1f)
         }
 
-        val needsNewPlayer = (mediaPlayer == null) ||
-            (playingTrackId != trackId) ||
-            (playingChangeSeq != changeSeq) ||
-            (playingUri != uri)
+        fun stopAsync() {
+            synchronized(stateLock) {
+                stopRequested = true
+                stateLock.notifyAll()
+            }
+            thread?.interrupt()
+        }
 
-        if (needsNewPlayer) {
-            stopAndReleaseLocked()
-            val spec = SOLEIL_TRACK_BY_ID[trackId]
-            val loop = spec?.loop ?: true
+        private fun runDecodeLoop() {
+            var extractor: MediaExtractor? = null
+            var codec: MediaCodec? = null
+            var audioTrack: AudioTrack? = null
+
             try {
-                val mp = MediaPlayer()
-                mp.setAudioAttributes(
-                    AudioAttributes.Builder()
+                val loopMeta = readVorbisLoopMetadata(context, uri)
+
+                val ex = MediaExtractor()
+                ex.setDataSource(context, uri, null)
+                extractor = ex
+
+                var trackIdx = -1
+                var format: MediaFormat? = null
+                var mime: String? = null
+                for (i in 0 until ex.trackCount) {
+                    val f = ex.getTrackFormat(i)
+                    val m = f.getString(MediaFormat.KEY_MIME) ?: continue
+                    if (m.startsWith("audio/")) {
+                        trackIdx = i
+                        format = f
+                        mime = m
+                        break
+                    }
+                }
+                if (trackIdx < 0 || format == null || mime == null || stopRequested) {
+                    return
+                }
+                ex.selectTrack(trackIdx)
+
+                val dec = MediaCodec.createDecoderByType(mime)
+                dec.configure(format, null, null, 0)
+                dec.start()
+                codec = dec
+
+                var sampleRate = if (format.containsKey(MediaFormat.KEY_SAMPLE_RATE)) {
+                    format.getInteger(MediaFormat.KEY_SAMPLE_RATE)
+                } else {
+                    loopMeta?.sampleRate ?: 44100
+                }
+                var channelCount = if (format.containsKey(MediaFormat.KEY_CHANNEL_COUNT)) {
+                    format.getInteger(MediaFormat.KEY_CHANNEL_COUNT)
+                } else {
+                    2
+                }
+
+                val hasExplicitLoop = loopMeta != null && loopMeta.loopStartSample >= 0L &&
+                    loopMeta.loopEndSample > loopMeta.loopStartSample
+                val shouldLoop = hasExplicitLoop || defaultLoop
+                val loopStartSample = if (hasExplicitLoop) loopMeta!!.loopStartSample else 0L
+                val loopEndSample = if (hasExplicitLoop) loopMeta!!.loopEndSample else Long.MAX_VALUE
+
+                fun buildAudioTrack(sr: Int, ch: Int): AudioTrack {
+                    val chMask = if (ch <= 1) AudioFormat.CHANNEL_OUT_MONO else AudioFormat.CHANNEL_OUT_STEREO
+                    val minBuf = AudioTrack.getMinBufferSize(sr, chMask, AudioFormat.ENCODING_PCM_16BIT)
+                        .coerceAtLeast(4096)
+                    val bufBytes = maxOf(minBuf * 2, sr * ch * 2 / 5) // ~200 ms de colchon
+                    val attrs = AudioAttributes.Builder()
                         .setUsage(AudioAttributes.USAGE_GAME)
                         .setContentType(AudioAttributes.CONTENT_TYPE_MUSIC)
                         .build()
-                )
-                mp.setDataSource(context, uri)
-                mp.isLooping = loop
-                mp.prepare()
-                mediaPlayer = mp
-                playingTrackId = trackId
-                playingChangeSeq = changeSeq
-                playingUri = uri
-                lastAppliedVolume = -1f
-                applyEffectiveVolumeLocked(fadeGain)
-                if (!appPaused && !globalMuted && !gamePaused) {
-                    mp.start()
+                    val fmt = AudioFormat.Builder()
+                        .setSampleRate(sr)
+                        .setEncoding(AudioFormat.ENCODING_PCM_16BIT)
+                        .setChannelMask(chMask)
+                        .build()
+                    val t = AudioTrack.Builder()
+                        .setAudioAttributes(attrs)
+                        .setAudioFormat(fmt)
+                        .setBufferSizeInBytes(bufBytes)
+                        .setTransferMode(AudioTrack.MODE_STREAM)
+                        .build()
+                    t.setVolume(targetVolume)
+                    if (!paused) {
+                        t.play()
+                    }
+                    return t
+                }
+
+                audioTrack = buildAudioTrack(sampleRate, channelCount)
+                var lastAppliedVol = targetVolume
+                var trackIsPlaying = !paused
+
+                val bufInfo = MediaCodec.BufferInfo()
+                var inputEos = false
+                var currentSamplePos = 0L
+                var skipUntilSample = -1L
+                var pcmScratch = ByteArray(16384)
+
+                fun seekToLoopStart() {
+                    val targetUs = (loopStartSample * 1_000_000L) / sampleRate.coerceAtLeast(1)
+                    ex.seekTo(targetUs, MediaExtractor.SEEK_TO_PREVIOUS_SYNC)
+                    dec.flush()
+                    inputEos = false
+                    skipUntilSample = loopStartSample
+                    currentSamplePos = loopStartSample
+                }
+
+                while (!stopRequested) {
+                    // Gestion de pausa sin consumir CPU
+                    if (paused) {
+                        if (trackIsPlaying) {
+                            try {
+                                audioTrack?.pause()
+                            } catch (_: Throwable) {
+                            }
+                            trackIsPlaying = false
+                        }
+                        synchronized(stateLock) {
+                            while (paused && !stopRequested) {
+                                try {
+                                    stateLock.wait(30L)
+                                } catch (_: InterruptedException) {
+                                    if (stopRequested) break
+                                }
+                            }
+                        }
+                        if (stopRequested) break
+                        if (!trackIsPlaying) {
+                            try {
+                                audioTrack?.play()
+                            } catch (_: Throwable) {
+                            }
+                            trackIsPlaying = true
+                        }
+                    }
+
+                    val wantVol = targetVolume
+                    if (abs(wantVol - lastAppliedVol) >= 0.01f) {
+                        lastAppliedVol = wantVol
+                        try {
+                            audioTrack?.setVolume(wantVol)
+                        } catch (_: Throwable) {
+                        }
+                    }
+
+                    // Alimentar entrada al decodificador
+                    if (!inputEos) {
+                        val inIdx = dec.dequeueInputBuffer(5000L)
+                        if (inIdx >= 0) {
+                            val inBuf = dec.getInputBuffer(inIdx)
+                            if (inBuf != null) {
+                                val sampleSize = ex.readSampleData(inBuf, 0)
+                                if (sampleSize < 0) {
+                                    dec.queueInputBuffer(inIdx, 0, 0, 0L, MediaCodec.BUFFER_FLAG_END_OF_STREAM)
+                                    inputEos = true
+                                } else {
+                                    val pts = ex.sampleTime.coerceAtLeast(0L)
+                                    dec.queueInputBuffer(inIdx, 0, sampleSize, pts, 0)
+                                    ex.advance()
+                                }
+                            }
+                        }
+                    }
+
+                    // Drenar salida PCM
+                    val outIdx = dec.dequeueOutputBuffer(bufInfo, 10000L)
+                    if (outIdx >= 0) {
+                        val outBuf = dec.getOutputBuffer(outIdx)
+                        val bytesPerFrame = (channelCount * 2).coerceAtLeast(2)
+                        var didLoopSeek = false
+
+                        if (outBuf != null && bufInfo.size > 0) {
+                            outBuf.position(bufInfo.offset)
+                            outBuf.limit(bufInfo.offset + bufInfo.size)
+
+                            val totalFrames = bufInfo.size / bytesPerFrame
+                            var startFrame = 0
+                            var framesToWrite = totalFrames
+
+                            // Tras un salto de bucle, descartar las muestras anteriores al sample exacto LOOPSTART
+                            if (skipUntilSample >= 0L) {
+                                val bufStartSample = (bufInfo.presentationTimeUs * sampleRate + 500_000L) / 1_000_000L
+                                val bufEndSample = bufStartSample + totalFrames
+                                if (bufEndSample <= skipUntilSample) {
+                                    framesToWrite = 0
+                                } else {
+                                    if (bufStartSample < skipUntilSample) {
+                                        startFrame = (skipUntilSample - bufStartSample).toInt()
+                                            .coerceIn(0, totalFrames)
+                                        framesToWrite = totalFrames - startFrame
+                                    }
+                                    currentSamplePos = skipUntilSample
+                                    skipUntilSample = -1L
+                                }
+                            }
+
+                            // Cortar exactamente en LOOPSTART + LOOPLENGTH para bucle sin costuras
+                            if (framesToWrite > 0 && shouldLoop && loopEndSample < Long.MAX_VALUE) {
+                                val remainingUntilLoop = loopEndSample - currentSamplePos
+                                if (remainingUntilLoop <= 0L) {
+                                    framesToWrite = 0
+                                    didLoopSeek = true
+                                } else if (framesToWrite > remainingUntilLoop) {
+                                    framesToWrite = remainingUntilLoop.toInt()
+                                    didLoopSeek = true
+                                }
+                            }
+
+                            if (framesToWrite > 0 && !stopRequested) {
+                                val byteCount = framesToWrite * bytesPerFrame
+                                if (pcmScratch.size < byteCount) {
+                                    pcmScratch = ByteArray(byteCount)
+                                }
+                                outBuf.position(bufInfo.offset + startFrame * bytesPerFrame)
+                                outBuf.get(pcmScratch, 0, byteCount)
+                                var offset = 0
+                                while (offset < byteCount && !stopRequested && !paused) {
+                                    val written = audioTrack?.write(
+                                        pcmScratch,
+                                        offset,
+                                        byteCount - offset,
+                                        AudioTrack.WRITE_BLOCKING
+                                    ) ?: break
+                                    if (written <= 0) break
+                                    offset += written
+                                }
+                                currentSamplePos += framesToWrite
+                            }
+                        }
+
+                        val isEos = (bufInfo.flags and MediaCodec.BUFFER_FLAG_END_OF_STREAM) != 0
+                        dec.releaseOutputBuffer(outIdx, false)
+
+                        if (didLoopSeek) {
+                            seekToLoopStart()
+                        } else if (isEos) {
+                            if (shouldLoop) {
+                                seekToLoopStart()
+                            } else {
+                                // Pista sin bucle (ej. Game Over): esperar a que termine de sonar
+                                break
+                            }
+                        }
+                    } else if (outIdx == MediaCodec.INFO_OUTPUT_FORMAT_CHANGED) {
+                        val newFmt = dec.outputFormat
+                        val newSr = if (newFmt.containsKey(MediaFormat.KEY_SAMPLE_RATE)) {
+                            newFmt.getInteger(MediaFormat.KEY_SAMPLE_RATE)
+                        } else {
+                            sampleRate
+                        }
+                        val newCh = if (newFmt.containsKey(MediaFormat.KEY_CHANNEL_COUNT)) {
+                            newFmt.getInteger(MediaFormat.KEY_CHANNEL_COUNT)
+                        } else {
+                            channelCount
+                        }
+                        if (newSr != sampleRate || newCh != channelCount) {
+                            sampleRate = newSr
+                            channelCount = newCh
+                            try {
+                                audioTrack?.pause()
+                                audioTrack?.flush()
+                                audioTrack?.release()
+                            } catch (_: Throwable) {
+                            }
+                            audioTrack = buildAudioTrack(sampleRate, channelCount)
+                            lastAppliedVol = targetVolume
+                            trackIsPlaying = !paused
+                        }
+                    }
                 }
             } catch (_: Throwable) {
-                stopAndReleaseLocked()
-            }
-            return
-        }
-
-        applyEffectiveVolumeLocked(fadeGain)
-        val mp = mediaPlayer ?: return
-        if (appPaused || globalMuted || gamePaused) {
-            if (mp.isPlaying) {
+                // Si el archivo falla o se interrumpe al cambiar de sala, salir limpiamente
+            } finally {
+                running = false
                 try {
-                    mp.pause()
+                    audioTrack?.pause()
+                    audioTrack?.flush()
+                    audioTrack?.release()
+                } catch (_: Throwable) {
+                }
+                try {
+                    codec?.stop()
+                    codec?.release()
+                } catch (_: Throwable) {
+                }
+                try {
+                    extractor?.release()
                 } catch (_: Throwable) {
                 }
             }
-        } else {
-            if (!mp.isPlaying && fadeGain > 0.001f) {
-                try {
-                    mp.start()
-                } catch (_: Throwable) {
-                }
-            }
         }
-    }
 
-    private fun pausePlayerLocked() {
-        val mp = mediaPlayer ?: return
-        try {
-            if (mp.isPlaying) {
-                mp.pause()
-            }
-        } catch (_: Throwable) {
-        }
-    }
-
-    private fun resumeOrRefreshLocked() {
-        if (!remasteredEnabled || !isSlotSupported(activeSlot)) {
-            stopAndReleaseLocked()
-            return
-        }
-        syncPlaybackLocked(currentTrackId, currentChangeSeq, currentGamePaused, currentFadeGain)
-    }
-
-    private fun applyEffectiveVolumeLocked(fadeGain: Float = currentFadeGain) {
-        val mp = mediaPlayer ?: return
-        val effective = if (globalMuted) 0f else (volumePercent / 100f) * fadeGain.coerceIn(0f, 1f)
-        if (abs(effective - lastAppliedVolume) >= 0.01f) {
-            lastAppliedVolume = effective
+        private fun readVorbisLoopMetadata(context: Context, uri: Uri): LoopMetadata? {
+            val headerBytes = ByteArray(16384)
+            var totalRead = 0
             try {
-                mp.setVolume(effective, effective)
-            } catch (_: Throwable) {
-            }
-        }
-    }
-
-    private fun stopAndReleaseLocked() {
-        val mp = mediaPlayer
-        mediaPlayer = null
-        playingTrackId = 0
-        playingChangeSeq = -1
-        playingUri = null
-        lastAppliedVolume = -1f
-        if (mp != null) {
-            try {
-                if (mp.isPlaying) {
-                    mp.stop()
+                context.contentResolver.openInputStream(uri)?.use { ins ->
+                    while (totalRead < headerBytes.size) {
+                        val n = ins.read(headerBytes, totalRead, headerBytes.size - totalRead)
+                        if (n <= 0) break
+                        totalRead += n
+                    }
                 }
             } catch (_: Throwable) {
+                return null
             }
-            try {
-                mp.release()
-            } catch (_: Throwable) {
+            if (totalRead < 64) return null
+
+            // 1) Identificacion Vorbis: 0x01 "vorbis" -> sampleRate en offset +12 (uint32 LE)
+            var sampleRate = 44100
+            val idIdx = findPattern(headerBytes, totalRead, VORBIS_ID_MAGIC)
+            if (idIdx >= 0 && idIdx + 16 <= totalRead) {
+                sampleRate = readUInt32LE(headerBytes, idIdx + 12).toInt().coerceIn(8000, 192000)
             }
+
+            // 2) Comentarios Vorbis: 0x03 "vorbis" -> etiquetas LOOPSTART, LOOPLENGTH, LOOPEND
+            val comIdx = findPattern(headerBytes, totalRead, VORBIS_COMMENT_MAGIC)
+            if (comIdx < 0) return null
+
+            var p = comIdx + VORBIS_COMMENT_MAGIC.size
+            if (p + 4 > totalRead) return null
+            val vendorLen = readUInt32LE(headerBytes, p).toInt()
+            p += 4
+            if (vendorLen < 0 || p + vendorLen + 4 > totalRead) return null
+            p += vendorLen
+
+            val commentCount = readUInt32LE(headerBytes, p).toInt().coerceIn(0, 64)
+            p += 4
+
+            var loopStart = -1L
+            var loopLength = -1L
+            var loopEnd = -1L
+
+            for (i in 0 until commentCount) {
+                if (p + 4 > totalRead) break
+                val len = readUInt32LE(headerBytes, p).toInt()
+                p += 4
+                if (len < 0 || p + len > totalRead) break
+                val tag = String(headerBytes, p, len, Charsets.UTF_8)
+                p += len
+                val eq = tag.indexOf('=')
+                if (eq > 0) {
+                    val key = tag.substring(0, eq).trim().uppercase(Locale.US)
+                    val value = tag.substring(eq + 1).trim().toLongOrNull() ?: continue
+                    when (key) {
+                        "LOOPSTART" -> loopStart = value
+                        "LOOPLENGTH" -> loopLength = value
+                        "LOOPEND" -> loopEnd = value
+                    }
+                }
+            }
+
+            if (loopStart < 0L) return null
+            val resolvedEnd = when {
+                loopLength > 0L -> loopStart + loopLength
+                loopEnd > loopStart -> loopEnd
+                else -> Long.MAX_VALUE
+            }
+            return LoopMetadata(sampleRate, loopStart, resolvedEnd)
+        }
+
+        private fun findPattern(buf: ByteArray, length: Int, pat: ByteArray): Int {
+            val limit = length - pat.size
+            outer@ for (i in 0..limit) {
+                for (j in pat.indices) {
+                    if (buf[i + j] != pat[j]) continue@outer
+                }
+                return i
+            }
+            return -1
+        }
+
+        private fun readUInt32LE(buf: ByteArray, offset: Int): Long {
+            return ByteBuffer.wrap(buf, offset, 4).order(ByteOrder.LITTLE_ENDIAN).int.toLong() and 0xFFFF_FFFFL
         }
     }
 
@@ -458,8 +812,11 @@ class BsoPlayer(private val context: Context) {
     companion object {
         private const val PREFS_NAME = "soleil_prefs"
         private const val DEFAULT_VOLUME_PERCENT = 40
+        private val VORBIS_ID_MAGIC = byteArrayOf(0x01, 'v'.code.toByte(), 'o'.code.toByte(), 'r'.code.toByte(), 'b'.code.toByte(), 'i'.code.toByte(), 's'.code.toByte())
+        private val VORBIS_COMMENT_MAGIC = byteArrayOf(0x03, 'v'.code.toByte(), 'o'.code.toByte(), 'r'.code.toByte(), 'b'.code.toByte(), 'i'.code.toByte(), 's'.code.toByte())
 
         // Tabla exacta de las 26 pistas BGM del driver Z80 de Soleil (0x01..0x11 en banco 7, 0x21..0x29 en banco 6)
+        // Verificada matematicamente contra duraciones de bucle Z80, tabla de mapa mundial (0x0035C6) y codigo 68K.
         val SOLEIL_TRACKS: List<TrackSpec> = listOf(
             TrackSpec(0x01, "Town"),
             TrackSpec(0x02, "Soleil Plaza"),
@@ -468,7 +825,7 @@ class BsoPlayer(private val context: Context) {
             TrackSpec(0x05, "Root Temple"),
             TrackSpec(0x06, "Dahlia Valley"),
             TrackSpec(0x07, "Rafflesia Training Grounds"),
-            TrackSpec(0x08, "Opening"),
+            TrackSpec(0x08, "Overworld Map"),
             TrackSpec(0x09, "Battle Theme 1"),
             TrackSpec(0x0A, "Animal Town"),
             TrackSpec(0x0B, "Burn Daisy"),
@@ -484,8 +841,8 @@ class BsoPlayer(private val context: Context) {
             TrackSpec(0x24, "Data Select"),
             TrackSpec(0x25, "Game Over", loop = false),
             TrackSpec(0x26, "Desert Palace"),
-            TrackSpec(0x27, "Overworld Map"),
-            TrackSpec(0x28, "Ending", loop = false),
+            TrackSpec(0x27, "Opening"),
+            TrackSpec(0x28, "Ending"),
             TrackSpec(0x29, "Dark Night")
         )
 

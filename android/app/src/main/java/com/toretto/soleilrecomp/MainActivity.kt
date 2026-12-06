@@ -214,7 +214,7 @@ class MainActivity : Activity() {
         }
 
         titleView = TextView(this).apply {
-            text = "Soleil 8B"
+            text = "Soleil 8C"
             maxLines = 1
             ellipsize = TextUtils.TruncateAt.END
             setTextColor(Color.parseColor("#F8FAFC"))
@@ -1309,14 +1309,14 @@ class MainActivity : Activity() {
         val curBgmId = viewportView.withEngineLock { engine.getCurrentBgmId() }
         val curBgmText = bsoPlayer.getTrackDisplayName(curBgmId)
         val items = arrayOf(
-            "★ [8B] Probador de pistas BSO (26 pistas) [$curBgmText]",
+            "★ [8C] Probador de pistas BSO (26 pistas) [$curBgmText]",
             "Sin ralentizaciones (Turbo 68K): ${if (overclockOn) "ACTIVO" else "OFF (1x)"}",
             "Modo Dios (Vida infinita): ${if (godMode) "ACTIVO" else "OFF"}",
             "Desbloquear todo (8 Manzanas + 9999 Oro + Animales)",
             "Velocidad rápida: ${ff}x (toca para cambiar)",
             "Sala anterior (-1) [Actual: $roomHex]",
             "Sala siguiente (+1) [Actual: $roomHex]",
-            "★ [8B] Saltar a zona por cada pista BSO (22 zonas)...",
+            "★ [8C] Saltar a zona por cada pista BSO (22 zonas)...",
             "Elegir cualquier sala (0x00 .. 0x8C)..."
         )
 
@@ -2456,7 +2456,7 @@ class MainActivity : Activity() {
             SoleilWarpTarget(0x12, "BGM 0x05 — Root Temple (Templo Raíz)"),
             SoleilWarpTarget(0x14, "BGM 0x06 — Dahlia Valley (Valle Dalia)"),
             SoleilWarpTarget(0x04, "BGM 0x07 — Rafflesia Training Grounds (Rafresa)"),
-            SoleilWarpTarget(0x00, "BGM 0x08 — Opening (Intro / Título)"),
+            SoleilWarpTarget(0x00, "BGM 0x08 — Overworld Map (Mapa Mundial)"),
             SoleilWarpTarget(0x39, "BGM 0x09 — Battle Theme 1 (Jefe Pulpo)"),
             SoleilWarpTarget(0x1F, "BGM 0x0A — Animal Town (Pueblo Animal)"),
             SoleilWarpTarget(0x22, "BGM 0x0B — Burn Daisy (Margarita)"),

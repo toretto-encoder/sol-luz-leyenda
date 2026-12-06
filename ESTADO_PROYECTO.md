@@ -543,7 +543,14 @@
      - `warpSoleilRoom()` limpia `$FFAC02 = 0` antes de disparar la transición para que el juego siempre envíe la pista real de la sala destino al Z80.
      - Reemplazada la lista de accesos directos Debug de *Soleil* por **1 acceso directo por cada una de las 22 zonas con pista BGM** (`BGM 0xXX — Nombre (Sala)`), además del probador de las 26 pistas (`0x01..0x29`).
   3. **APK Fase 8B (`NativeEngine.kt`, `MainActivity.kt`, `build.gradle.kts`, `android-apk.yml`):**
-     - Título `Soleil 8B` y artefacto `sol-luz-leyenda-fase8b-debug.apk` (`versionCode = 74`, `versionName = "0.9.1-fase8b"`).
+     - Título `Soleil 8B` y artefacto `sol-luz-leyenda-fase8b-debug.apk` (`versionCode = 74`, `versionName = "0.9.1-fase8b"`, commit `36aa802`).
+- **Fase 8C (en curso — corrección `0x08 Overworld Map` ↔ `0x27 Opening` verificada por código/duración Z80 + reproductor `.ogg` nativo con bucles exactos al sample `LOOPSTART` / `LOOPLENGTH` / `LOOPEND`):**
+  1. **Corrección del intercambio `0x08` ↔ `0x27` (`BsoPlayer.kt`, `MainActivity.kt`):**
+     - Verificado en el código 68K y por duración exacta de bucle Z80 que `0x08` (`0x001580` / sala `0x00`, bucle `60,9 s`) es **`Overworld Map.ogg`** (`59,9 s`) y `0x27` (`0x036F06`, intro `80,7 s`) es **`Opening.ogg`**.
+  2. **Reproductor `.ogg` en streaming con bucles exactos al sample (`BsoPlayer.kt`):**
+     - Sustituido `MediaPlayer` por decodificador nativo `MediaExtractor` + `MediaCodec` + `AudioTrack` (0 dependencias externas) que lee automáticamente `LOOPSTART`, `LOOPLENGTH` y `LOOPEND` de la cabecera Vorbis (`\x03vorbis`) de cada `.ogg`, reproduce la intro una sola vez y salta sin cortes ni clics al sample exacto `LOOPSTART` al llegar a `LOOPSTART + LOOPLENGTH` (respetando también pistas sin bucle como `Game Over.ogg`).
+  3. **APK Fase 8C (`NativeEngine.kt`, `MainActivity.kt`, `build.gradle.kts`, `android-apk.yml`):**
+     - Título `Soleil 8C` y artefacto `sol-luz-leyenda-fase8c-debug.apk` (`versionCode = 75`, `versionName = "0.9.2-fase8c"`).
 
 ## 3. Resumen del estado actual y hoja de ruta
 - **Launcher y juegos:** Pantalla **«Sol, Luz y Leyenda»** con *Soleil*, *The Story of Thor* y *Light Crusader* funcionando a 60 Hz, ROM y guardado SRAM independientes por juego (`soleil_save.srm`, `thor_save.srm`, `lightcrusader_save.srm`).
