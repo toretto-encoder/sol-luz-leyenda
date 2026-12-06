@@ -816,11 +816,11 @@ class BsoPlayer(private val context: Context) {
         private val VORBIS_COMMENT_MAGIC = byteArrayOf(0x03, 'v'.code.toByte(), 'o'.code.toByte(), 'r'.code.toByte(), 'b'.code.toByte(), 'i'.code.toByte(), 's'.code.toByte())
 
         // Tabla exacta de las 26 pistas BGM del driver Z80 de Soleil (0x01..0x11 en banco 7, 0x21..0x29 en banco 6)
-        // Verificada matematicamente contra duraciones de bucle Z80, tabla de mapa mundial (0x0035C6) y codigo 68K.
+        // Verificada 1:1 por huella acustica chroma (Z80 vs .ogg) y tabla oficial de zonas de la ROM.
         val SOLEIL_TRACKS: List<TrackSpec> = listOf(
             TrackSpec(0x01, "Town"),
             TrackSpec(0x02, "Soleil Plaza"),
-            TrackSpec(0x03, "Water Lily"),
+            TrackSpec(0x03, "Battle Theme 2"),
             TrackSpec(0x04, "Anemone Beach"),
             TrackSpec(0x05, "Root Temple"),
             TrackSpec(0x06, "Dahlia Valley"),
@@ -828,16 +828,16 @@ class BsoPlayer(private val context: Context) {
             TrackSpec(0x08, "Overworld Map"),
             TrackSpec(0x09, "Battle Theme 1"),
             TrackSpec(0x0A, "Animal Town"),
-            TrackSpec(0x0B, "Burn Daisy"),
+            TrackSpec(0x0B, "Monster Area"),
             TrackSpec(0x0C, "Castle Freesia"),
             TrackSpec(0x0D, "Camellia Desert"),
             TrackSpec(0x0E, "Mother Monster"),
             TrackSpec(0x0F, "Place of Peace"),
             TrackSpec(0x10, "Tower of Babel"),
-            TrackSpec(0x11, "Fortuneteller"),
+            TrackSpec(0x11, "Burn Daisy"),
             TrackSpec(0x21, "Battle Theme 3"),
-            TrackSpec(0x22, "Battle Theme 2"),
-            TrackSpec(0x23, "Monster Area"),
+            TrackSpec(0x22, "Water Lily"),
+            TrackSpec(0x23, "Fortuneteller"),
             TrackSpec(0x24, "Data Select"),
             TrackSpec(0x25, "Game Over", loop = false),
             TrackSpec(0x26, "Desert Palace"),

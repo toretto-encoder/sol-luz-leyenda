@@ -214,7 +214,7 @@ class MainActivity : Activity() {
         }
 
         titleView = TextView(this).apply {
-            text = "Soleil 8C"
+            text = "Soleil 8D"
             maxLines = 1
             ellipsize = TextUtils.TruncateAt.END
             setTextColor(Color.parseColor("#F8FAFC"))
@@ -1309,14 +1309,14 @@ class MainActivity : Activity() {
         val curBgmId = viewportView.withEngineLock { engine.getCurrentBgmId() }
         val curBgmText = bsoPlayer.getTrackDisplayName(curBgmId)
         val items = arrayOf(
-            "★ [8C] Probador de pistas BSO (26 pistas) [$curBgmText]",
+            "★ [8D] Probador de pistas BSO (26 pistas) [$curBgmText]",
             "Sin ralentizaciones (Turbo 68K): ${if (overclockOn) "ACTIVO" else "OFF (1x)"}",
             "Modo Dios (Vida infinita): ${if (godMode) "ACTIVO" else "OFF"}",
             "Desbloquear todo (8 Manzanas + 9999 Oro + Animales)",
             "Velocidad rápida: ${ff}x (toca para cambiar)",
             "Sala anterior (-1) [Actual: $roomHex]",
             "Sala siguiente (+1) [Actual: $roomHex]",
-            "★ [8C] Saltar a zona por cada pista BSO (22 zonas)...",
+            "★ [8D] Saltar a zona por cada pista BSO (22 zonas)...",
             "Elegir cualquier sala (0x00 .. 0x8C)..."
         )
 
@@ -2450,8 +2450,8 @@ class MainActivity : Activity() {
 
         private val SOLEIL_CURATED_ROOMS = listOf(
             SoleilWarpTarget(0x01, "BGM 0x01 — Town (Pueblo Soleil)"),
-            SoleilWarpTarget(0x10, "BGM 0x02 — Soleil Plaza (Sala 0x10)"),
-            SoleilWarpTarget(0x1B, "BGM 0x03 — Water Lily (Nenúfar)"),
+            SoleilWarpTarget(0x10, "BGM 0x02 — Soleil Plaza (Plaza)"),
+            SoleilWarpTarget(0x1B, "BGM 0x03 — Battle Theme 2 (Sala 0x1B)"),
             SoleilWarpTarget(0x1A, "BGM 0x04 — Anemone Beach (Playa Anémona)"),
             SoleilWarpTarget(0x12, "BGM 0x05 — Root Temple (Templo Raíz)"),
             SoleilWarpTarget(0x14, "BGM 0x06 — Dahlia Valley (Valle Dalia)"),
@@ -2459,16 +2459,16 @@ class MainActivity : Activity() {
             SoleilWarpTarget(0x00, "BGM 0x08 — Overworld Map (Mapa Mundial)"),
             SoleilWarpTarget(0x39, "BGM 0x09 — Battle Theme 1 (Jefe Pulpo)"),
             SoleilWarpTarget(0x1F, "BGM 0x0A — Animal Town (Pueblo Animal)"),
-            SoleilWarpTarget(0x22, "BGM 0x0B — Burn Daisy (Margarita)"),
+            SoleilWarpTarget(0x22, "BGM 0x0B — Monster Area (Sala 0x22)"),
             SoleilWarpTarget(0x45, "BGM 0x0C — Castle Freesia (Castillo Fresa)"),
             SoleilWarpTarget(0x28, "BGM 0x0D — Camellia Desert (Desierto Camelia)"),
             SoleilWarpTarget(0x80, "BGM 0x0E — Mother Monster (Madre Monstruo)"),
             SoleilWarpTarget(0x07, "BGM 0x0F — Place of Peace (Iglesia / San Cielo)"),
             SoleilWarpTarget(0x47, "BGM 0x10 — Tower of Babel (Torre de Babel)"),
-            SoleilWarpTarget(0x41, "BGM 0x11 — Fortuneteller? (Sala Patoso 0x41)"),
+            SoleilWarpTarget(0x41, "BGM 0x11 — Burn Daisy (Sala 0x41)"),
             SoleilWarpTarget(0x58, "BGM 0x21 — Battle Theme 3 (Jefe Leviatán)"),
-            SoleilWarpTarget(0x1C, "BGM 0x22 — Battle Theme 2? (Playa viento 0x1C)"),
-            SoleilWarpTarget(0x1D, "BGM 0x23 — Monster Area (Zona Monstruos)"),
+            SoleilWarpTarget(0x1C, "BGM 0x22 — Water Lily (Sala 0x1C)"),
+            SoleilWarpTarget(0x1D, "BGM 0x23 — Fortuneteller (Sala 0x1D)"),
             SoleilWarpTarget(0x2F, "BGM 0x26 — Desert Palace (Palacio Camelia)"),
             SoleilWarpTarget(0x79, "BGM 0x29 — Dark Night (Noche Oscura)")
         )

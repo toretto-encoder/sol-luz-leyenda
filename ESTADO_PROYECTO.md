@@ -550,7 +550,14 @@
   2. **Reproductor `.ogg` en streaming con bucles exactos al sample (`BsoPlayer.kt`):**
      - Sustituido `MediaPlayer` por decodificador nativo `MediaExtractor` + `MediaCodec` + `AudioTrack` (0 dependencias externas) que lee automáticamente `LOOPSTART`, `LOOPLENGTH` y `LOOPEND` de la cabecera Vorbis (`\x03vorbis`) de cada `.ogg`, reproduce la intro una sola vez y salta sin cortes ni clics al sample exacto `LOOPSTART` al llegar a `LOOPSTART + LOOPLENGTH` (respetando también pistas sin bucle como `Game Over.ogg`).
   3. **APK Fase 8C (`NativeEngine.kt`, `MainActivity.kt`, `build.gradle.kts`, `android-apk.yml`):**
-     - Título `Soleil 8C` y artefacto `sol-luz-leyenda-fase8c-debug.apk` (`versionCode = 75`, `versionName = "0.9.2-fase8c"`).
+     - Título `Soleil 8C` y artefacto `sol-luz-leyenda-fase8c-debug.apk` (`versionCode = 75`, `versionName = "0.9.2-fase8c"`, commit `a05a02a`). Verificado en Android: bucles exactos `LOOPSTART`/`LOOPLENGTH` funcionando y `Opening`/`Overworld Map` corregidos.
+- **Fase 8D (en curso — emparejamiento 1:1 verificado por huella acústica chroma de las 26 pistas de *Soleil* + restauración instantánea de registros YM2612 al volver a Original MD):**
+  1. **Corrección 1:1 de 5 pistas cruzadas mediante análisis acústico chroma (`BsoPlayer.kt`, `MainActivity.kt`):**
+     - Corregidas `0x03` (`Battle Theme 2`), `0x0B` (`Monster Area`), `0x11` (`Burn Daisy`), `0x22` (`Water Lily`) y `0x23` (`Fortuneteller`) verificadas directamente comparando las notas FM de la ROM contra los 26 `.ogg` locales con `ffmpeg` + chroma. Actualizadas las 22 etiquetas de **Debug → Saltar a zona por cada pista BSO**.
+  2. **Restauración instantánea de música Mega Drive al cambiar de Remasterizada → Original (`audio.h`, `audio.cpp`):**
+     - Añadida caché sombra `ymShadowReg_[2][256]` con los valores reales escritos por el Z80 antes de silenciar BGM y `restoreSoleilBgmHardware()` para restaurar al instante los registros `TL` (`0x40..0x4F`) en los canales FM de música al volver a `Original (MD)` en mitad de cualquier sala (ej. San Cielo).
+  3. **APK Fase 8D (`NativeEngine.kt`, `MainActivity.kt`, `build.gradle.kts`, `android-apk.yml`):**
+     - Título `Soleil 8D` y artefacto `sol-luz-leyenda-fase8d-debug.apk` (`versionCode = 76`, `versionName = "0.9.3-fase8d"`).
 
 ## 3. Resumen del estado actual y hoja de ruta
 - **Launcher y juegos:** Pantalla **«Sol, Luz y Leyenda»** con *Soleil*, *The Story of Thor* y *Light Crusader* funcionando a 60 Hz, ROM y guardado SRAM independientes por juego (`soleil_save.srm`, `thor_save.srm`, `lightcrusader_save.srm`).

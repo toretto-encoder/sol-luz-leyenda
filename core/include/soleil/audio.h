@@ -76,6 +76,7 @@ private:
     void generateYmAndMixSample();
     void handleSoleilSoundCommand(uint8_t value);
     void silenceSoleilBgmHardware();
+    void restoreSoleilBgmHardware();
 
     struct Impl;
     std::unique_ptr<Impl> impl_;
@@ -110,6 +111,7 @@ private:
     bool bgmPaused_{false};
     uint8_t ymReg0_{0};
     uint8_t ymReg1_{0};
+    std::array<std::array<uint8_t, 256>, 2> ymShadowReg_{};
 
     std::vector<int16_t> pcmQueue_;
 };

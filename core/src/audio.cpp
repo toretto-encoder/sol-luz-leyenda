@@ -127,6 +127,8 @@ void AudioSubsystem::reset(bool isPal) {
     bgmPaused_ = false;
     ymReg0_ = 0;
     ymReg1_ = 0;
+    ymShadowReg_[0].fill(0);
+    ymShadowReg_[1].fill(0);
 
     resetZ80Cpu();
     impl_->ymIntf.resetTimers();
@@ -180,8 +182,12 @@ void AudioSubsystem::setBgmDriverMode(BgmDriverMode mode) {
 }
 
 void AudioSubsystem::setMuteBgmChannels(bool muted) {
-    if (muted && !muteBgmChannels_ && bgmDriverMode_ == BgmDriverMode::Soleil) {
-        silenceSoleilBgmHardware();
+    if (bgmDriverMode_ == BgmDriverMode::Soleil) {
+        if (muted && !muteBgmChannels_) {
+            silenceSoleilBgmHardware();
+        } else if (!muted && muteBgmChannels_) {
+            restoreSoleilBgmHardware();
+        }
     }
     muteBgmChannels_ = muted;
 }
@@ -256,6 +262,30 @@ void AudioSubsystem::silenceSoleilBgmHardware() {
     impl_->ym2612.write(2U, ymReg1_);
 }
 
+void AudioSubsystem::restoreSoleilBgmHardware() {
+    // Restaurar los niveles TL reales (0x40..0x4F) de los canales FM de BGM al volver a audio Original (MD),
+    // ya que el driver Z80 de Soleil solo reescribe TL cuando cambia de instrumento o de cancion.
+    for (uint8_t ch = 0; ch < 3; ++ch) {
+        for (uint8_t op = 0; op < 4; ++op) {
+            const uint8_t reg = static_cast<uint8_t>(0x40U + op * 4U + ch);
+            impl_->ym2612.write(0U, reg);
+            impl_->ym2612.write(1U, ymShadowReg_[0][reg]);
+        }
+    }
+    for (uint8_t ch = 0; ch < 3; ++ch) {
+        const uint16_t sfxActiveAddr = static_cast<uint16_t>(0x1543U + ch * 0x20U);
+        if (z80Ram_[sfxActiveAddr] == 0U) {
+            for (uint8_t op = 0; op < 4; ++op) {
+                const uint8_t reg = static_cast<uint8_t>(0x40U + op * 4U + ch);
+                impl_->ym2612.write(2U, reg);
+                impl_->ym2612.write(3U, ymShadowReg_[1][reg]);
+            }
+        }
+    }
+    impl_->ym2612.write(0U, ymReg0_);
+    impl_->ym2612.write(2U, ymReg1_);
+}
+
 void AudioSubsystem::writeZ80Space8(uint32_t offset, uint8_t value) {
     const uint32_t addr = offset & 0xFFFFU;
     if (addr < 0x4000U) {
@@ -324,16 +354,24 @@ void AudioSubsystem::z80WriteByte(uint16_t addr, uint8_t value) {
             ymReg0_ = value;
         } else if (port == 2U) {
             ymReg1_ = value;
-        } else if (soleilMuteBgm) {
+        } else {
+            // Guardar siempre el valor real escrito por el Z80 antes de aplicar silenciado BGM
             if (port == 1U) {
-                if (ymReg0_ == 0x28U) {
-                    value &= 0x0FU; // Convertir Key-On de BGM en Key-Off
-                } else if ((ymReg0_ & 0xF0U) == 0x40U) {
-                    value = 0x7FU; // Silenciar volumen (TL) de BGM en banco 0
-                }
+                ymShadowReg_[0][ymReg0_] = value;
             } else if (port == 3U) {
-                if ((ymReg1_ & 0xF0U) == 0x40U) {
-                    value = 0x7FU; // Silenciar volumen (TL) de BGM en banco 1
+                ymShadowReg_[1][ymReg1_] = value;
+            }
+            if (soleilMuteBgm) {
+                if (port == 1U) {
+                    if (ymReg0_ == 0x28U) {
+                        value &= 0x0FU; // Convertir Key-On de BGM en Key-Off
+                    } else if ((ymReg0_ & 0xF0U) == 0x40U) {
+                        value = 0x7FU; // Silenciar volumen (TL) de BGM en banco 0
+                    }
+                } else if (port == 3U) {
+                    if ((ymReg1_ & 0xF0U) == 0x40U) {
+                        value = 0x7FU; // Silenciar volumen (TL) de BGM en banco 1
+                    }
                 }
             }
         }
