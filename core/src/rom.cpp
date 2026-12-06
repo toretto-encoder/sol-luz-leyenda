@@ -967,16 +967,16 @@ void RomImage::applyLightCrusaderRuntimePatches() {
         patchWord16(0x00592AU, 0x0280U);
     }
 
-    // 1c) Ampliar los limites de recorte 4:3 del cuerpo Plane A del Jefe Dragon (P5-31, rutina 0x005D3A):
+    // 1c) Ampliar los limites de recorte 4:3 del cuerpo Plane A del Jefe Dragon (P5-31, rutina 0x005D38):
     //     evita que el cuerpo/alas desaparezcan prematuramente en los bordes de 16:9, 8:7 y 1:1.
-    if (read16(0x005D3AU) == 0x0640U && read16(0x005D3CU) == 0x0100U &&
-        read16(0x005D3EU) == 0x0C40U && read16(0x005D40U) == 0x0200U &&
-        read16(0x005D50U) == 0x0640U && read16(0x005D52U) == 0x0080U &&
-        read16(0x005D54U) == 0x0C40U && read16(0x005D56U) == 0x01E0U) {
-        patchWord16(0x005D3CU, 0x0180U);
-        patchWord16(0x005D40U, 0x0300U);
-        patchWord16(0x005D52U, 0x0100U);
-        patchWord16(0x005D56U, 0x0280U);
+    if (read16(0x005D38U) == 0x0640U && read16(0x005D3AU) == 0x0100U &&
+        read16(0x005D3CU) == 0x0C40U && read16(0x005D3EU) == 0x0200U &&
+        read16(0x005D4EU) == 0x0640U && read16(0x005D50U) == 0x0080U &&
+        read16(0x005D52U) == 0x0C40U && read16(0x005D54U) == 0x01E0U) {
+        patchWord16(0x005D3AU, 0x0180U);
+        patchWord16(0x005D3EU, 0x0300U);
+        patchWord16(0x005D50U, 0x0100U);
+        patchWord16(0x005D54U, 0x0280U);
     }
 
     // 2) Suavizado del desplazamiento horizontal isometrico (eliminacion de vibracion 2-4-2-4 px):
@@ -1094,8 +1094,60 @@ void RomImage::applyLightCrusaderRuntimePatches() {
     patchAsciiInPlace(0x027962U, "FLOOR",         "PISO");
     patchAsciiInPlace(0x027CB4U, "LANGUAGE",      "IDIOMA");
     patchAsciiInPlace(0x027CD6U, "LANGUAGE",      "IDIOMA");
-    // Opcion YES -> SI en los cuadros de eleccion de dialogos en espanol (0x1B2A53: "YES\0NO\0")
+    // Opcion YES -> SI en los cuadros de eleccion de dialogos (texto 0x1B2A53 + boton grafico 4bpp
+    // 4x2 tiles en 0x1AB436 [activo], 0x1AB536 [inactivo] y 0x1AB636 [pulsado], tabla iconos 0x04FCCA).
     patchAsciiInPlace(0x1B2A53U, "YES",           "SI");
+    if (data_.size() >= 0x1AB736U &&
+        read16(0x04FD5EU) == 0x8D1AU && read16(0x04FD60U) == 0xB436U &&
+        read16(0x04FD62U) == 0x8D1AU && read16(0x04FD64U) == 0xB536U) {
+        static constexpr const char* kSiGlyph[7] = {
+            ".#####...####",
+            "##...##...##.",
+            "###.......##.",
+            ".####.....##.",
+            "...###....##.",
+            "##...##...##.",
+            ".#####...####",
+        };
+        auto patchYesButton4x2 = [&](uint32_t baseAddr, uint8_t stoneNibble, uint8_t letterNibble, uint8_t shadowNibble) {
+            auto setPx = [&](int x, int y, uint8_t nib) {
+                const int col = x >> 3;
+                const int tileRow = y >> 3;
+                const int lx = x & 7;
+                const int ly = y & 7;
+                const uint32_t byteAddr = baseAddr + static_cast<uint32_t>((col * 2 + tileRow) * 32 + ly * 4 + (lx >> 1));
+                if ((lx & 1) == 0) {
+                    data_[byteAddr] = static_cast<uint8_t>((data_[byteAddr] & 0x0FU) | ((nib & 0x0FU) << 4));
+                } else {
+                    data_[byteAddr] = static_cast<uint8_t>((data_[byteAddr] & 0xF0U) | (nib & 0x0FU));
+                }
+            };
+            // Limpiar el area interior del boton (conservando bordes, biseles y remaches)
+            for (int y = 4; y <= 11; ++y) {
+                for (int x = 4; x <= 27; ++x) {
+                    setPx(x, y, stoneNibble);
+                }
+            }
+            // Sombra 1 px abajo + letras SI centradas en x=10..22, y=4..10
+            for (int r = 0; r < 7; ++r) {
+                for (int c = 0; c < 13; ++c) {
+                    if (kSiGlyph[r][c] == '#') {
+                        setPx(10 + c, 4 + r + 1, shadowNibble);
+                    }
+                }
+            }
+            for (int r = 0; r < 7; ++r) {
+                for (int c = 0; c < 13; ++c) {
+                    if (kSiGlyph[r][c] == '#') {
+                        setPx(10 + c, 4 + r, letterNibble);
+                    }
+                }
+            }
+        };
+        patchYesButton4x2(0x1AB436U, 0x0CU, 0x01U, 0x0DU); // Icono 0x25: SI seleccionado (brillante)
+        patchYesButton4x2(0x1AB536U, 0x0DU, 0x01U, 0x0EU); // Icono 0x26: SI sin seleccionar (atenuado)
+        patchYesButton4x2(0x1AB636U, 0x0EU, 0x0DU, 0x0FU); // Icono 0x27: SI pulsado (oscuro)
+    }
 
     // 5 etiquetas ligeramente mas largas en castellano (INICIO, INVENTARIO, GUARDAR, EQUIPO, MAPA)
     // alojadas en el hueco libre 0xFF verificado de 0x027D50..0x027DC0 (dentro de +-32 KB).

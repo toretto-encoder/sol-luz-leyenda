@@ -504,13 +504,19 @@ bool MemoryBus::warpLightCrusaderRoom(int roomId) {
 
     // Mecanismo oficial del selector Debug ROOM de Light Crusader (0x027A68 + 0x003B18 -> 0x003598):
     // $FFF016 = (planta << 8) | sala, $FFEB30/$FFEB32 = (isoX, isoY) de la puerta de entrada de la sala
-    // (leido por 0x007326 al generar a Sir David), $FFEFE0 = 0, $FFEA06 = 0x002A recarga limpia.
+    // (leido por 0x007326 al generar a Sir David).
+    // Fijar $FFEFE0 = 0xFFFF y $FFEFEA = 0 fuerza a 0x007014/0x0035B4 a recargar siempre el tileset
+    // de VRAM de la planta destino (incluida Ciudad P0, cuyo ID de tileset es 0), y limpiar $FFC766 /
+    // $FFE882 desactiva cualquier H-Int de jefe de la sala saliente.
     writeWramWord(0xF016U, static_cast<uint16_t>(baseRoomId));
     writeWramWord(0xEB30U, roomEntry.spawnX);
     writeWramWord(0xEB32U, roomEntry.spawnY);
-    writeWramWord(0xEFE0U, 0x0000U);
+    writeWramWord(0xEFE0U, 0xFFFFU);
     workRam_[0xEFE8U] = 0x00U;
+    workRam_[0xEFEAU] = 0x00U;
     workRam_[0xEC0FU] = 0x00U;
+    writeWramWord(0xC766U, 0x0000U);
+    writeWramWord(0xE882U, 0x0000U);
     writeWramWord(0xC400U, 0x0000U);
     writeWramWord(0xC404U, 0x0000U);
     writeWramWord(0xEA06U, 0x002AU);
