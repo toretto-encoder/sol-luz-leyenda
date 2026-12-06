@@ -967,6 +967,18 @@ void RomImage::applyLightCrusaderRuntimePatches() {
         patchWord16(0x00592AU, 0x0280U);
     }
 
+    // 1c) Ampliar los limites de recorte 4:3 del cuerpo Plane A del Jefe Dragon (P5-31, rutina 0x005D3A):
+    //     evita que el cuerpo/alas desaparezcan prematuramente en los bordes de 16:9, 8:7 y 1:1.
+    if (read16(0x005D3AU) == 0x0640U && read16(0x005D3CU) == 0x0100U &&
+        read16(0x005D3EU) == 0x0C40U && read16(0x005D40U) == 0x0200U &&
+        read16(0x005D50U) == 0x0640U && read16(0x005D52U) == 0x0080U &&
+        read16(0x005D54U) == 0x0C40U && read16(0x005D56U) == 0x01E0U) {
+        patchWord16(0x005D3CU, 0x0180U);
+        patchWord16(0x005D40U, 0x0300U);
+        patchWord16(0x005D52U, 0x0100U);
+        patchWord16(0x005D56U, 0x0280U);
+    }
+
     // 2) Suavizado del desplazamiento horizontal isometrico (eliminacion de vibracion 2-4-2-4 px):
     //    Todas las entidades almacenan (isoX, isoY, isoZ) en punto fijo 16.16 (+$0A.l, +$0E.l, +$12.l).
     //    La ROM original truncaba a enteros ANTES de restar (int(isoX) - int(isoY)), generando saltos
@@ -1082,6 +1094,8 @@ void RomImage::applyLightCrusaderRuntimePatches() {
     patchAsciiInPlace(0x027962U, "FLOOR",         "PISO");
     patchAsciiInPlace(0x027CB4U, "LANGUAGE",      "IDIOMA");
     patchAsciiInPlace(0x027CD6U, "LANGUAGE",      "IDIOMA");
+    // Opcion YES -> SI en los cuadros de eleccion de dialogos en espanol (0x1B2A53: "YES\0NO\0")
+    patchAsciiInPlace(0x1B2A53U, "YES",           "SI");
 
     // 5 etiquetas ligeramente mas largas en castellano (INICIO, INVENTARIO, GUARDAR, EQUIPO, MAPA)
     // alojadas en el hueco libre 0xFF verificado de 0x027D50..0x027DC0 (dentro de +-32 KB).

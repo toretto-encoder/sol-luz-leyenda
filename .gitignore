@@ -3,6 +3,16 @@
 # ==============================================================================
 rom_local/
 recomp_local/
+bso/
+*.ogg
+*.OGG
+*.mp3
+*.MP3
+*.wav
+*.WAV
+*.flac
+*.FLAC
+icono.png
 
 # Extensiones de ROM de Sega Mega Drive (minúsculas y mayúsculas)
 *.bin

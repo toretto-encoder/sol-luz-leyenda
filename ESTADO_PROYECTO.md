@@ -1,6 +1,6 @@
 # Estado del Proyecto — Sol, Luz y Leyenda (Trilogía RPG Mega Drive para Android)
 
-> Última actualización: ***Soleil* (Fase 5N, commit `ac0a208`) y *The Story of Thor* (Fase 6L, commit `830c468`) COMPLETADOS, VERIFICADOS AL 100 % EN ANDROID Y CERRADOS DEFINITIVAMENTE (NO TOCAR)**. **Fase 7X (*Light Crusader*, commit `5e43309`, APK `sol-luz-leyenda-fase7x-debug.apk`) EN TESTEO EN ANDROID**: jefes gigantes sobre Plane A corregidos (**Escorpión `P4-2C`**, **Masa `P5-2A`** y **Tanque `P5-38`**), acceso rápido **`★ FULLCHEAT`** en Debug (Dios + Doble Salto + Sin viento ni corrientes + Sin suelo de hielo + Desbloquear todo), marcas **`S`**/`H` en el mapa, mando de 6 botones (`X` Mapa, `Y` Inventario, `Z` Magia) y **sonda de diagnóstico fija** en la línea gris del menú durante toda la Fase 7 (se retirará en Fase 8). El usuario continúa el testeo por **B5 → B6** hasta el final antes de cerrar Fase 7 y pasar a Fase 8.
+> Última actualización: ***Soleil* (Fase 5N + pulido viento `1:1`/`8:7` en 7Y) y *The Story of Thor* (Fase 6L, commit `830c468`) VERIFICADOS AL 100 % EN ANDROID**. **Fase 7Y (*Light Crusader*, APK `sol-luz-leyenda-fase7y-debug.apk`) EN TESTEO EN ANDROID**: corregido el **Jefe Dragón (`P5-31`)** sobre Plane A H-Int (`EA=FEC0`, aparcado `0x0140` suprimido + límites ampliados `0x005D3A`), traducido **`YES` → `SI`** en los cuadros de elección de diálogos (`0x1B2A53`), corregida la franja superior/inferior del **viento de *Soleil* (`0x1C` / `0x57`) en `1:1` y `8:7`**, estrenado el **nuevo icono de la APK** (adaptativo + legacy) y protegida `bso/` en `.gitignore` lista para el siguiente paso (BSO alternativa de *Soleil*).
 
 ## 1. ROMs locales analizadas (NUNCA suben a GitHub — bloqueadas en `.gitignore`)
 - **`rom_local/Soleil (Spain).md`**: `2 MB` (`GM MK-01182-00`, oct 1994), binario directo, Región `'E'` (PAL → motor a 60 Hz), 3 botones (`'J'`), SRAM `8 KB` (`0x200001–0x203FFF`), checksum `0x9878`.
@@ -497,6 +497,20 @@
      - Ampliado `effHScrollA` de `mdY < 0` a `mdY < 32` cuando `hScrollA == bossParkedH` y `$FFC7B0 <= 4`, eliminando el recorte de 8 px arriba a la izquierda/derecha del HUD en `16:9` antes del primer H-Int (`0x0058CE`).
   2. **APK Fase 7X (`NativeEngine.kt`, `MainActivity.kt`, `build.gradle.kts`, `android-apk.yml`):**
      - Título `Light 7X` y artefacto `sol-luz-leyenda-fase7x-debug.apk` (`versionCode = 69`, `versionName = "0.8.23-fase7x"`, commit `5e43309`). **Verificado OK en Android** (Escorpión `P4-2C`, Masa `P5-2A` y Tanque `P5-38` listos; sonda fija mantenida durante toda la Fase 7).
+- **Fase 7Y (en curso — Dragón `P5-31`, `YES` → `SI` en diálogos de *Light Crusader*, viento `1:1`/`8:7` en *Soleil* y nuevo icono de la APK; *The Story of Thor* 100 % intacto):**
+  1. **Jefe Dragón (`P5-31`) en *Light Crusader* sin alas fantasma ni desapariciones (`vdp.cpp`, `rom.cpp`):**
+     - `prepareLightCrusaderFrameContext()` reconoce ahora también a `EA22 == 0xFEC0` como jefe H-Int (aparcado en `bossParkedH = 0x0140`), activando `planeABossHidden = true` cuando `$C7B0 == 0 && $C7B2 == bossParkedH` (rutina `0x005DA4` al quedar el dragón fuera de pantalla) para eliminar por completo el ala roja que asomaba sobre la pared derecha en `16:9`.
+     - Ampliados en memoria los límites de recorte `4:3` del dragón en `0x005D3A` (`0100/0200` → `0180/0300`) y `0x005D50` (`0080/01E0` → `0100/0280`) para que cuerpo y alas no desaparezcan prematuramente en los bordes de `16:9`, `8:7` y `1:1`.
+  2. **Traducción `YES` → `SI` en diálogos de *Light Crusader* (`rom.cpp`):**
+     - Parcheado en memoria `0x1B2A53` (`"YES"` → `"SI"`, bloque español compartido con `NO`), traduciendo los botones de elección de todos los diálogos (`P0-16`, confirmaciones, tiendas, etc.).
+  3. **Viento continuo en las franjas superior e inferior de *Soleil* (`0x1C` / `0x57`) en `1:1` y `8:7` (`vdp.cpp`):**
+     - En `Vdp::renderScanline()`, cuando `widenWindOverlayMode != 0` y `R11 = 0x03` (scroll horizontal por línea), `hScrollY` envuelve módulo `224` (`((mdY % 224) + 224) % 224`) en lugar de acotarse a `[0, 223]`, animando el viento de forma idéntica y uniforme en toda la pantalla de `1:1` y `8:7` (`4:3` y `16:9` intactos).
+  4. **Nuevo icono oficial de la APK (`mipmap-*`, `ic_launcher_background.xml`, `ic_launcher.xml`, `ic_launcher_round.xml`, `AndroidManifest.xml`):**
+     - Generados todos los tamaños Android (`mdpi`..`xxxhdpi`) adaptativos + legacy cuadrado/redondo a partir de `icono.png` sobre fondo degradado índigo-violeta radial.
+  5. **Protección anti-copyright de `bso/` (`.gitignore`), accesos directos Debug y APK Fase 7Y (`MainActivity.kt`, `NativeEngine.kt`, `build.gradle.kts`, `android-apk.yml`):**
+     - Añadidos `bso/`, `*.ogg`, `*.mp3`, `*.wav`, `*.flac` e `icono.png` a `.gitignore`.
+     - Accesos directos al principio de **Debug → Saltar a zona destacada** en ambos juegos (`★ [7Y] Jefe Dragón — P5-31`, `★ [7Y] Tienda diálogo SI/NO — P0-16`, `★ [7Y] Playa Anémona — Viento 1:1 / 8:7`, `★ [7Y] Playa tormenta — Viento 1:1 / 8:7`).
+     - Título `Light 7Y` y artefacto `sol-luz-leyenda-fase7y-debug.apk` (`versionCode = 70`, `versionName = "0.8.24-fase7y"`).
 
 ## 3. Resumen del estado actual y hoja de ruta
 - **Launcher y juegos:** Pantalla **«Sol, Luz y Leyenda»** con *Soleil*, *The Story of Thor* y *Light Crusader* funcionando a 60 Hz, ROM y guardado SRAM independientes por juego (`soleil_save.srm`, `thor_save.srm`, `lightcrusader_save.srm`).

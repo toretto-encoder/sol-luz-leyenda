@@ -1610,7 +1610,7 @@ class MainActivity : Activity() {
             "Sin suelo de hielo (Cheat): ${if (noIceOn) "ACTIVO" else "OFF"}",
             "Desbloquear todo (990 HP + 9999 Oro + Magias + Equipo)",
             "Velocidad rápida: ${ff}x (toca para cambiar)",
-            "★ Saltar a zona destacada (pruebas 7X)...",
+            "★ Saltar a zona destacada (pruebas 7Y)...",
             "Sala anterior (-1 / L2) [Actual: $roomTag]",
             "Sala siguiente (+1 / R2) [Actual: $roomTag]",
             "Elegir cualquier sala ($roomCount salas)..."
@@ -1713,6 +1713,8 @@ class MainActivity : Activity() {
 
     private fun openLightCrusaderCuratedWarpMenu() {
         val entries = arrayOf(
+            0x0531 to "★ [7Y] Jefe Dragón — P5-31 (Planta B5)",
+            0x0016 to "★ [7Y] Tienda diálogo SI/NO — P0-16 (Ciudad)",
             0x042C to "★ [7X] Jefe Escorpión — P4-2C (Planta B4)",
             0x052A to "★ [7X] Masa — P5-2A (Planta B5)",
             0x0538 to "★ [7X] Tanque — P5-38 (Planta B5)",
@@ -1722,7 +1724,7 @@ class MainActivity : Activity() {
         )
         val labels = Array(entries.size) { i -> entries[i].second }
         AlertDialog.Builder(this)
-            .setTitle("Zonas de prueba · Light Crusader 7X")
+            .setTitle("Zonas de prueba · Light Crusader 7Y")
             .setItems(labels) { _, idx ->
                 warpLightCrusaderRoomAndResume(entries[idx].first)
             }
@@ -2147,6 +2149,8 @@ class MainActivity : Activity() {
         private const val SLOT_MENU = 8
 
         private val SOLEIL_CURATED_ROOMS = listOf(
+            SoleilWarpTarget(0x1C, "★ [7Y] Playa Anémona — Viento 1:1 / 8:7"),
+            SoleilWarpTarget(0x57, "★ [7Y] Playa tormenta — Viento 1:1 / 8:7"),
             SoleilWarpTarget(0x10041, "★ Jefe Patoso / Marionetas — Presente (listo)"),
             SoleilWarpTarget(0x10074, "★ Jefe Patoso / Marionetas — Pasado (listo)"),
             SoleilWarpTarget(0x10042, "★ Jefe Maestro Marioneta — Presente (listo)"),

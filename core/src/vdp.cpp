@@ -2574,13 +2574,19 @@ void Vdp::prepareLightCrusaderFrameContext(const LightCrusaderMapContext& prevLc
 
             if (!lcCtx_.planeAActive && planeAIndependent) {
                 lcCtx_.planeABossVram = true;
-                const bool isHIntBoss = ((regs_[11] & 0x03U) == 0U) && (wramCamXA == 0xFF00);
+                const bool isHIntBoss = ((regs_[11] & 0x03U) == 0U) &&
+                                        (wramCamXA == 0xFF00 || wramCamXA == 0xFEC0);
                 lcCtx_.planeABossHInt = isHIntBoss;
                 const uint16_t e882 = readWramWord(0xE882U);
                 if (isHIntBoss) {
-                    lcCtx_.planeABossHidden = (e882 == 0U);
-                    lcCtx_.bossParkedH = 0x0100;
-                    lcCtx_.bossRealH = static_cast<int>(readWramWord(0xC7B2U) & 0x03FFU);
+                    const int parkedH = (wramCamXA == 0xFEC0) ? 0x0140 : 0x0100;
+                    const uint16_t c7b0 = readWramWord(0xC7B0U);
+                    const int realH = static_cast<int>(readWramWord(0xC7B2U) & 0x03FFU);
+                    // Cuando el jefe H-Int esta oculto/aparcado fuera de pantalla (0x005DA4 en Dragon
+                    // P5-31 o equivalente en Escorpion P4-2C), escribe $C7B0=0 y $C7B2=parkedH.
+                    lcCtx_.planeABossHidden = (e882 == 0U) || (c7b0 == 0U && realH == parkedH);
+                    lcCtx_.bossParkedH = parkedH;
+                    lcCtx_.bossRealH = realH;
                 } else {
                     const uint16_t e874 = readWramWord(0xE874U);
                     const uint8_t e878 = workRam_[0xE878U];
@@ -3248,9 +3254,15 @@ void Vdp::renderScanline(int mdY, uint8_t* rgbaOut, int outW, int outH) const {
                                     : static_cast<uint16_t>((regs_[3] & 0x3EU) << 10);
     const int windowWTiles = h40 ? 64 : 32;
 
-    // HScroll para esta scanline (R11 bits 1..0), acotado a [0, 223] en lineas extendidas
+    // HScroll para esta scanline (R11 bits 1..0). En Soleil Playa/Tormenta con viento (0x1C / 0x57),
+    // envolver mdY modulo 224 para que las franjas superior e inferior de 1:1 y 8:7 animen el viento
+    // igual que la zona central en lugar de quedar fijadas en la linea 0 / 223.
     const uint16_t hScrollBase = static_cast<uint16_t>((regs_[13] & 0x3FU) << 10);
-    const int hScrollY = std::clamp(mdY, 0, 223);
+    const bool wrapSoleilWindHScroll =
+        useSoleilExt && (mapCtx_.widenWindOverlayMode != 0U) && ((regs_[11] & 0x03U) == 0x03U);
+    const int hScrollY = wrapSoleilWindHScroll
+                             ? (((mdY % 224) + 224) % 224)
+                             : std::clamp(mdY, 0, 223);
     uint16_t hScrollOff = 0;
     switch (regs_[11] & 0x03U) {
         case 0x00: hScrollOff = 0; break;
@@ -3813,7 +3825,8 @@ void Vdp::renderScanline(int mdY, uint8_t* rgbaOut, int outW, int outH) const {
             }
             const int effHScrollA = (useLcExt && lcCtx_.planeABossVram && lcCtx_.planeABossHInt &&
                                      mdY < 32 && hScrollA == lcCtx_.bossParkedH &&
-                                     workRam_ != nullptr && readWramWord(0xC7B0U) <= 4U)
+                                     workRam_ != nullptr && readWramWord(0xC7B0U) > 0U &&
+                                     readWramWord(0xC7B0U) <= 4U)
                                         ? lcCtx_.bossRealH
                                         : hScrollA;
             if (useLcExt && !useWindow && lcCtx_.planeABossVram) {
