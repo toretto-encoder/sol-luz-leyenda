@@ -1306,17 +1306,22 @@ class MainActivity : Activity() {
         }
 
         val roomHex = if (curRoom >= 0) String.format("0x%02X", curRoom) else "--"
-        val curBgmId = viewportView.withEngineLock { engine.getCurrentBgmId() }
+        val (curBgmId, oneShotOn) = viewportView.withEngineLock {
+            engine.getCurrentBgmId() to engine.isDebugOneShot()
+        }
         val curBgmText = bsoPlayer.getTrackDisplayName(curBgmId)
+        val allCheatsOn = godMode && oneShotOn
         val items = arrayOf(
-            "★ [8E] Probador de pistas BSO (26 pistas) [$curBgmText]",
+            "★ FULLCHEAT (Dios + One Shot + Todo): ${if (allCheatsOn) "ACTIVO" else "ACTIVAR"}",
+            "★ [8G] Probador de pistas BSO (26 pistas) [$curBgmText]",
             "Sin ralentizaciones (Turbo 68K): ${if (overclockOn) "ACTIVO" else "OFF (1x)"}",
             "Modo Dios (Vida infinita): ${if (godMode) "ACTIVO" else "OFF"}",
+            "One Shot (1 golpe — enemigos/jefes): ${if (oneShotOn) "ACTIVO" else "OFF"}",
             "Desbloquear todo (8 Manzanas + 9999 Oro + Animales)",
             "Velocidad rápida: ${ff}x (toca para cambiar)",
             "Sala anterior (-1) [Actual: $roomHex]",
             "Sala siguiente (+1) [Actual: $roomHex]",
-            "★ [8E] Saltar a zona por cada pista BSO (22 zonas)...",
+            "★ [8G] Saltar a zona por cada pista BSO (22 zonas)...",
             "Elegir cualquier sala (0x00 .. 0x8C)..."
         )
 
@@ -1324,8 +1329,21 @@ class MainActivity : Activity() {
             .setTitle("Modo Depuración · Soleil ($roomHex)")
             .setItems(items) { _, which ->
                 when (which) {
-                    0 -> openSoleilBsoTesterMenu()
-                    1 -> {
+                    0 -> {
+                        viewportView.withEngineLock {
+                            engine.setDebugGodMode(true)
+                            engine.setDebugOneShot(true)
+                            engine.debugUnlockAll()
+                        }
+                        updateTitleWithRoom(curRoom)
+                        Toast.makeText(
+                            this,
+                            "FULLCHEAT ACTIVADO (Modo Dios + One Shot + Todo desbloqueado).",
+                            Toast.LENGTH_LONG
+                        ).show()
+                    }
+                    1 -> openSoleilBsoTesterMenu()
+                    2 -> {
                         val nextOc = !overclockOn
                         viewportView.withEngineLock { engine.setOverclock68k(nextOc) }
                         Toast.makeText(
@@ -1334,16 +1352,27 @@ class MainActivity : Activity() {
                             Toast.LENGTH_SHORT
                         ).show()
                     }
-                    2 -> {
+                    3 -> {
                         val next = !godMode
                         viewportView.withEngineLock { engine.setDebugGodMode(next) }
+                        updateTitleWithRoom(curRoom)
                         Toast.makeText(
                             this,
                             if (next) "Modo Dios ACTIVADO (vida infinita)." else "Modo Dios desactivado.",
                             Toast.LENGTH_SHORT
                         ).show()
                     }
-                    3 -> {
+                    4 -> {
+                        val nextOs = !oneShotOn
+                        viewportView.withEngineLock { engine.setDebugOneShot(nextOs) }
+                        updateTitleWithRoom(curRoom)
+                        Toast.makeText(
+                            this,
+                            if (nextOs) "One Shot ACTIVADO (enemigos y jefes mueren de 1 golpe)." else "One Shot desactivado.",
+                            Toast.LENGTH_SHORT
+                        ).show()
+                    }
+                    5 -> {
                         viewportView.withEngineLock { engine.debugUnlockAll() }
                         Toast.makeText(
                             this,
@@ -1351,7 +1380,7 @@ class MainActivity : Activity() {
                             Toast.LENGTH_SHORT
                         ).show()
                     }
-                    4 -> {
+                    6 -> {
                         val nextFf = when (ff) {
                             1 -> 2
                             2 -> 3
@@ -1360,16 +1389,16 @@ class MainActivity : Activity() {
                         viewportView.fastForwardMultiplier = nextFf
                         Toast.makeText(this, "Velocidad: ${nextFf}x", Toast.LENGTH_SHORT).show()
                     }
-                    5 -> {
+                    7 -> {
                         val target = if (curRoom > 0) curRoom - 1 else 0x8C
                         warpSoleilRoomAndResume(target)
                     }
-                    6 -> {
+                    8 -> {
                         val target = if (curRoom in 0 until 0x8C) curRoom + 1 else 0
                         warpSoleilRoomAndResume(target)
                     }
-                    7 -> openSoleilCuratedWarpMenu()
-                    8 -> openSoleilAllRoomsWarpMenu(curRoom)
+                    9 -> openSoleilCuratedWarpMenu()
+                    10 -> openSoleilAllRoomsWarpMenu(curRoom)
                 }
             }
             .setNegativeButton("Cerrar", null)
@@ -1458,18 +1487,27 @@ class MainActivity : Activity() {
 
     private fun openThorDebugMenu(overclockOn: Boolean, godMode: Boolean, ff: Int, curRoom: Int) {
         val zoneTag = formatThorZoneId(curRoom)
-        val zoneCount = viewportView.withEngineLock { engine.getDebugZoneIds().size }
-        val curBgmId = viewportView.withEngineLock { engine.getCurrentBgmId() }
+        var zoneCount = 0
+        var curBgmId = 0
+        var oneShotOn = false
+        viewportView.withEngineLock {
+            zoneCount = engine.getDebugZoneIds().size
+            curBgmId = engine.getCurrentBgmId()
+            oneShotOn = engine.isDebugOneShot()
+        }
         val curBgmText = bsoPlayer.getTrackDisplayName(curBgmId)
+        val allCheatsOn = godMode && oneShotOn
         val items = arrayOf(
-            "★ [8F] Probador de pistas BSO (30 .ogg + 4 MD) [$curBgmText]",
+            "★ FULLCHEAT (Dios + One Shot + Todo): ${if (allCheatsOn) "ACTIVO" else "ACTIVAR"}",
+            "★ [8G] Probador de pistas BSO (30 .ogg + 4 MD) [$curBgmText]",
             "Sin ralentizaciones (Turbo 68K): ${if (overclockOn) "ACTIVO" else "OFF (1x)"}",
             "Modo Dios (Vida y Espíritu infinitos): ${if (godMode) "ACTIVO" else "OFF"}",
+            "One Shot (1 golpe — enemigos/jefes): ${if (oneShotOn) "ACTIVO" else "OFF"}",
             "Desbloquear todo (4 Espíritus + Armas ∞ + Objetos)",
             "Velocidad rápida: ${ff}x (toca para cambiar)",
             "Zona anterior (-1 / L2) [Actual: $zoneTag]",
             "Zona siguiente (+1 / R2) [Actual: $zoneTag]",
-            "★ [8F] Saltar a zona por cada pista BSO (${THOR_CURATED_ZONES.size} zonas)...",
+            "★ [8G] Saltar a zona por cada pista BSO (${THOR_CURATED_ZONES.size} zonas)...",
             "Elegir cualquier zona ($zoneCount zonas)..."
         )
 
@@ -1477,8 +1515,21 @@ class MainActivity : Activity() {
             .setTitle("Modo Depuración · Thor ($zoneTag)")
             .setItems(items) { _, which ->
                 when (which) {
-                    0 -> openThorBsoTesterMenu()
-                    1 -> {
+                    0 -> {
+                        viewportView.withEngineLock {
+                            engine.setDebugGodMode(true)
+                            engine.setDebugOneShot(true)
+                            engine.debugUnlockAll()
+                        }
+                        updateTitleWithRoom(curRoom)
+                        Toast.makeText(
+                            this,
+                            "FULLCHEAT ACTIVADO (Modo Dios + One Shot + 4 Espíritus + Armas ∞ + Objetos).",
+                            Toast.LENGTH_LONG
+                        ).show()
+                    }
+                    1 -> openThorBsoTesterMenu()
+                    2 -> {
                         val nextOc = !overclockOn
                         viewportView.withEngineLock { engine.setOverclock68k(nextOc) }
                         Toast.makeText(
@@ -1487,16 +1538,27 @@ class MainActivity : Activity() {
                             Toast.LENGTH_SHORT
                         ).show()
                     }
-                    2 -> {
+                    3 -> {
                         val next = !godMode
                         viewportView.withEngineLock { engine.setDebugGodMode(next) }
+                        updateTitleWithRoom(curRoom)
                         Toast.makeText(
                             this,
                             if (next) "Modo Dios ACTIVADO (HP y SP infinitos)." else "Modo Dios desactivado.",
                             Toast.LENGTH_SHORT
                         ).show()
                     }
-                    3 -> {
+                    4 -> {
+                        val nextOs = !oneShotOn
+                        viewportView.withEngineLock { engine.setDebugOneShot(nextOs) }
+                        updateTitleWithRoom(curRoom)
+                        Toast.makeText(
+                            this,
+                            if (nextOs) "One Shot ACTIVADO (enemigos y jefes mueren de 1 golpe)." else "One Shot desactivado.",
+                            Toast.LENGTH_SHORT
+                        ).show()
+                    }
+                    5 -> {
                         viewportView.withEngineLock { engine.debugUnlockAll() }
                         Toast.makeText(
                             this,
@@ -1504,7 +1566,7 @@ class MainActivity : Activity() {
                             Toast.LENGTH_SHORT
                         ).show()
                     }
-                    4 -> {
+                    6 -> {
                         val nextFf = when (ff) {
                             1 -> 2
                             2 -> 3
@@ -1513,10 +1575,10 @@ class MainActivity : Activity() {
                         viewportView.fastForwardMultiplier = nextFf
                         Toast.makeText(this, "Velocidad: ${nextFf}x", Toast.LENGTH_SHORT).show()
                     }
-                    5 -> stepThorDebugZone(-1, closeMenu = true)
-                    6 -> stepThorDebugZone(1, closeMenu = true)
-                    7 -> openThorCuratedWarpMenu()
-                    8 -> openThorAllZonesWarpMenu(curRoom)
+                    7 -> stepThorDebugZone(-1, closeMenu = true)
+                    8 -> stepThorDebugZone(1, closeMenu = true)
+                    9 -> openThorCuratedWarpMenu()
+                    10 -> openThorAllZonesWarpMenu(curRoom)
                 }
             }
             .setNegativeButton("Cerrar", null)
@@ -1632,23 +1694,26 @@ class MainActivity : Activity() {
         var doubleJumpOn = false
         var noWindOn = false
         var noIceOn = false
+        var oneShotOn = false
         viewportView.withEngineLock {
             roomCount = engine.getDebugZoneIds().size
             doubleJumpOn = engine.isDebugDoubleJump()
             noWindOn = engine.isDebugNoWind()
             noIceOn = engine.isDebugNoIce()
+            oneShotOn = engine.isDebugOneShot()
         }
-        val allCheatsOn = godMode && doubleJumpOn && noWindOn && noIceOn
+        val allCheatsOn = godMode && oneShotOn && doubleJumpOn && noWindOn && noIceOn
         val items = arrayOf(
-            "★ FULLCHEAT (Dios + 2xSalto + -Viento + -Hielo + Todo): ${if (allCheatsOn) "ACTIVO" else "ACTIVAR"}",
+            "★ FULLCHEAT (Dios + 1-Hit + 2xSalto + -Viento + -Hielo + Todo): ${if (allCheatsOn) "ACTIVO" else "ACTIVAR"}",
             "Sin ralentizaciones (Turbo 68K): ${if (overclockOn) "ACTIVO" else "OFF (1x)"}",
             "Modo Dios (Invulnerable + Vida/Magia): ${if (godMode) "ACTIVO" else "OFF"}",
+            "One Shot (1 golpe — enemigos/jefes): ${if (oneShotOn) "ACTIVO" else "OFF"}",
             "Doble Salto (Cheat): ${if (doubleJumpOn) "ACTIVO" else "OFF"}",
             "Sin viento ni corrientes (Cheat): ${if (noWindOn) "ACTIVO" else "OFF"}",
             "Sin suelo de hielo (Cheat): ${if (noIceOn) "ACTIVO" else "OFF"}",
             "Desbloquear todo (990 HP + 9999 Oro + Magias + Equipo)",
             "Velocidad rápida: ${ff}x (toca para cambiar)",
-            "★ Saltar a zona destacada (pruebas 7Z2)...",
+            "★ Saltar a zona destacada (pruebas 8G)...",
             "Sala anterior (-1 / L2) [Actual: $roomTag]",
             "Sala siguiente (+1 / R2) [Actual: $roomTag]",
             "Elegir cualquier sala ($roomCount salas)..."
@@ -1661,6 +1726,7 @@ class MainActivity : Activity() {
                     0 -> {
                         viewportView.withEngineLock {
                             engine.setDebugGodMode(true)
+                            engine.setDebugOneShot(true)
                             engine.setDebugDoubleJump(true)
                             engine.setDebugNoWind(true)
                             engine.setDebugNoIce(true)
@@ -1669,7 +1735,7 @@ class MainActivity : Activity() {
                         updateTitleWithRoom(curRoom)
                         Toast.makeText(
                             this,
-                            "FULLCHEAT ACTIVADO (Dios + 2xSalto + Sin viento/corrientes + Sin hielo + Todo desbloqueado).",
+                            "FULLCHEAT ACTIVADO (Dios + One Shot + 2xSalto + -Viento + -Hielo + Todo).",
                             Toast.LENGTH_LONG
                         ).show()
                     }
@@ -1688,11 +1754,21 @@ class MainActivity : Activity() {
                         updateTitleWithRoom(curRoom)
                         Toast.makeText(
                             this,
-                            if (next) "Modo Dios ACTIVADO (Vida y Magia infinitas)." else "Modo Dios desactivado.",
+                            if (next) "Modo Dios ACTIVADO (Invulnerable + Vida/Magia)." else "Modo Dios desactivado.",
                             Toast.LENGTH_SHORT
                         ).show()
                     }
                     3 -> {
+                        val nextOs = !oneShotOn
+                        viewportView.withEngineLock { engine.setDebugOneShot(nextOs) }
+                        updateTitleWithRoom(curRoom)
+                        Toast.makeText(
+                            this,
+                            if (nextOs) "One Shot ACTIVADO (enemigos y jefes mueren de 1 golpe)." else "One Shot desactivado.",
+                            Toast.LENGTH_SHORT
+                        ).show()
+                    }
+                    4 -> {
                         val nextDj = !doubleJumpOn
                         viewportView.withEngineLock { engine.setDebugDoubleJump(nextDj) }
                         updateTitleWithRoom(curRoom)
@@ -1702,7 +1778,7 @@ class MainActivity : Activity() {
                             Toast.LENGTH_SHORT
                         ).show()
                     }
-                    4 -> {
+                    5 -> {
                         val nextWind = !noWindOn
                         viewportView.withEngineLock { engine.setDebugNoWind(nextWind) }
                         updateTitleWithRoom(curRoom)
@@ -1712,7 +1788,7 @@ class MainActivity : Activity() {
                             Toast.LENGTH_SHORT
                         ).show()
                     }
-                    5 -> {
+                    6 -> {
                         val nextIce = !noIceOn
                         viewportView.withEngineLock { engine.setDebugNoIce(nextIce) }
                         updateTitleWithRoom(curRoom)
@@ -1722,7 +1798,7 @@ class MainActivity : Activity() {
                             Toast.LENGTH_SHORT
                         ).show()
                     }
-                    6 -> {
+                    7 -> {
                         viewportView.withEngineLock { engine.debugUnlockAll() }
                         Toast.makeText(
                             this,
@@ -1730,7 +1806,7 @@ class MainActivity : Activity() {
                             Toast.LENGTH_SHORT
                         ).show()
                     }
-                    7 -> {
+                    8 -> {
                         val nextFf = when (ff) {
                             1 -> 2
                             2 -> 3
@@ -1739,10 +1815,10 @@ class MainActivity : Activity() {
                         viewportView.fastForwardMultiplier = nextFf
                         Toast.makeText(this, "Velocidad: ${nextFf}x", Toast.LENGTH_SHORT).show()
                     }
-                    8 -> openLightCrusaderCuratedWarpMenu()
-                    9 -> stepLightCrusaderDebugRoom(-1, closeMenu = true)
-                    10 -> stepLightCrusaderDebugRoom(1, closeMenu = true)
-                    11 -> openLightCrusaderAllRoomsWarpMenu(curRoom)
+                    9 -> openLightCrusaderCuratedWarpMenu()
+                    10 -> stepLightCrusaderDebugRoom(-1, closeMenu = true)
+                    11 -> stepLightCrusaderDebugRoom(1, closeMenu = true)
+                    12 -> openLightCrusaderAllRoomsWarpMenu(curRoom)
                 }
             }
             .setNegativeButton("Cerrar", null)
@@ -2333,27 +2409,30 @@ class MainActivity : Activity() {
 
     private fun updateTitleWithRoom(roomId: Int) {
         titleView.text = if (DEBUG_TOOLS_ENABLED) {
+            val godTag = if (engine.isDebugGodMode()) " · DIOS" else ""
+            val osTag = if (engine.isDebugOneShot()) " · 1-HIT" else ""
             when (activeSlot) {
                 GameSlot.STORY_OF_THOR -> {
-                    if (roomId >= 0) {
+                    val base = if (roomId >= 0) {
                         "${activeSlot.shortTitle} · Zona ${formatThorZoneId(roomId)}"
                     } else {
                         "${activeSlot.shortTitle} · Zona --"
                     }
+                    "$base$godTag$osTag"
                 }
                 GameSlot.LIGHT_CRUSADER -> {
-                    val godTag = if (engine.isDebugGodMode()) " · DIOS" else ""
                     val djTag = if (engine.isDebugDoubleJump()) " · 2xSALTO" else ""
                     val windTag = if (engine.isDebugNoWind()) " · -VIENTO" else ""
                     val iceTag = if (engine.isDebugNoIce()) " · -HIELO" else ""
-                    "${activeSlot.shortTitle} · ${formatLightCrusaderRoomId(roomId)}$godTag$djTag$windTag$iceTag"
+                    "${activeSlot.shortTitle} · ${formatLightCrusaderRoomId(roomId)}$godTag$osTag$djTag$windTag$iceTag"
                 }
                 else -> {
-                    if (roomId >= 0) {
+                    val base = if (roomId >= 0) {
                         String.format("%s · Sala 0x%02X (%d)", activeSlot.shortTitle, roomId, roomId)
                     } else {
                         "${activeSlot.shortTitle} · Sala --"
                     }
+                    "$base$godTag$osTag"
                 }
             }
         } else {

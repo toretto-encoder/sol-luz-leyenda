@@ -1,6 +1,6 @@
 # Estado del Proyecto — Sol, Luz y Leyenda (Trilogía RPG Mega Drive para Android)
 
-> Última actualización: **Fase 8F (en curso — BSO alternativa local `.ogg` en modo híbrido para *The Story of Thor* + nuevo icono Android)**: 30/30 pistas remasterizadas con bucles exactos `LOOPSTART`/`LOOPLENGTH` extraídas de la tabla oficial Sound Test de la ROM (`0x03EEFA`), 4 fanfarrias cortas conservadas en audio original Mega Drive (`Triumph`, `Item get!`, `Magic jewel`, `Requiem`), volumen por defecto 40 %, 100 % de SFX originales (FM, PSG y voces/golpes DAC) preservados, accesos directos Debug de *Thor* sustituidos por los 18 accesos de zona BSO + probador de las 34 pistas, y nuevo icono de la APK regenerado en todas las densidades Android. ***Soleil*** (Fase 8E) y ***Light Crusader*** (Fase 7Z2) 100 % intactos (`sol-luz-leyenda-fase8f-debug.apk`).
+> Última actualización: **Fase 8G (en curso — volumen BSO 35 % para *Thor*, continuidad `Original (MD)` ↔ `Remasterizada (.ogg)`, y `One Shot` + `★ FULLCHEAT` en los 3 juegos)**: volumen por defecto de la BSO de *The Story of Thor* fijado al **35 %** (*Soleil* mantiene 40 %), continuidad/sincronía al alternar entre `Original (MD)` y `Remasterizada (.ogg)` sin reiniciar la pista desde el principio en todos los juegos, nuevo modo **One Shot** (enemigos y jefes mueren de 1 golpe vía registro universal `$A130DE` y trampolines limpios en las 3 ROMs) y botón **`★ FULLCHEAT`** unificado al principio del menú Debug de *Soleil*, *The Story of Thor* y *Light Crusader* (`sol-luz-leyenda-fase8g-debug.apk`). Pendiente para siguiente fase: pequeños detalles gráficos de *Thor* en `1:1` y `8:7` cuando el usuario termine su repaso completo.
 
 ## 1. ROMs locales analizadas (NUNCA suben a GitHub — bloqueadas en `.gitignore`)
 - **`rom_local/Soleil (Spain).md`**: `2 MB` (`GM MK-01182-00`, oct 1994), binario directo, Región `'E'` (PAL → motor a 60 Hz), 3 botones (`'J'`), SRAM `8 KB` (`0x200001–0x203FFF`), checksum `0x9878`.
@@ -565,7 +565,7 @@
      - Cambiado el salto de `BGM 0x21` de `0x58` (que en partidas con Leviatán derrotado redirige automáticamente a `0x8C` con `Root Temple`) a **`0x7F` (Jefe Final)** para que siempre suene `Battle Theme 3`.
   3. **APK Fase 8E (`NativeEngine.kt`, `MainActivity.kt`, `build.gradle.kts`, `android-apk.yml`):**
      - Título `Soleil 8E` y artefacto `sol-luz-leyenda-fase8e-debug.apk` (`versionCode = 77`, `versionName = "0.9.4-fase8e"`, commit `b7091ae`). **Verificado OK al 100 % en Android — BSO híbrida de *Soleil* (26/26 pistas + bucles exactos + SFX originales + cambio instantáneo Original/Remasterizada) COMPLETADA Y CERRADA.**
-- **Fase 8F (en curso — BSO alternativa local `.ogg` en modo híbrido para *The Story of Thor* + nuevo icono Android; *Soleil* y *Light Crusader* 100 % intactos):**
+- **Fase 8F (commit `586281e`, verificada al 100 % en Android — BSO híbrida de *The Story of Thor* COMPLETADA Y APROBADA + nuevo icono Android; *Soleil* y *Light Crusader* 100 % intactos):**
   1. **Análisis del driver de sonido Ancient 68K (`0x060000`) y silenciado híbrido selectivo en C++ (`rom.cpp`, `memory_bus.h/cpp`, `audio.h/cpp`, `engine.cpp`):**
      - Instalados dos trampolines en memoria (`0x06042A → 0x2FFCE0` en `$A130EC` para interceptar cada comando de sonido y `0x060090 → 0x2FFD00` en `$A130EE` para disparar pistas desde el probador Debug en cualquier pantalla).
      - Gestiona nativamente `0x0100..0x0121` (BGM), `0x0000` (parar), `0x05xx`/`0x0008` (guardar/restaurar BGM al sonar fanfarrias cortas como `Item get!` y `Magic jewel`) y el fundido en vivo desde `$FF008E` (`0..126`).
@@ -577,7 +577,26 @@
   3. **Nuevo icono Android, protección `bso_sot/` y APK Fase 8F (`mipmap-*`, `ic_launcher_background.xml`, `.gitignore`, `build.gradle.kts`, `android-apk.yml`):**
      - Regenerados los 15 PNG de icono (`mdpi`..`xxxhdpi`, adaptativo + legacy cuadrado y redondo) a partir del nuevo `icono.png` (espada con gemas Sol/Rubí/Zafiro sobre medallón de piedra).
      - Añadidos `bso_sot/` y `bso_lc/` a `.gitignore` y verificación anti-`bso_sot/` en CI.
-     - Título `Thor 8F` y artefacto `sol-luz-leyenda-fase8f-debug.apk` (`versionCode = 78`, `versionName = "0.9.5-fase8f"`).
+     - Título `Thor 8F` y artefacto `sol-luz-leyenda-fase8f-debug.apk` (`versionCode = 78`, `versionName = "0.9.5-fase8f"`). **Verificado OK en Android — BSO híbrida de *The Story of Thor* APROBADA.**
+  4. **Pendientes anotados para próximas fases (sin compilar aún):**
+     - Fijar el volumen por defecto de la BSO de *The Story of Thor* al **35 %** (manteniendo *Soleil* al 40 %).
+     - Mantener continuidad en todas las BSO remasterizadas al cambiar entre `Original (MD)` ↔ `Remasterizada (.ogg)` (que el `.ogg` siga por donde iba en lugar de reiniciar desde el principio al pasar de Original a Remasterizada).
+     - Corregir detalles gráficos en `1:1` y `8:7` en *The Story of Thor* pendientes de reporte tras el repaso completo del usuario a `1:1`.
+
+- **Fase 8G (en curso — volumen BSO 35 % en *Thor*, continuidad `Original (MD)` ↔ `Remasterizada (.ogg)` y `One Shot` + `★ FULLCHEAT` para los 3 juegos):**
+  1. **Volumen BSO por defecto al 35 % en *The Story of Thor* (`BsoPlayer.kt`):**
+     - `defaultVolumeFor(slot)` fija **35 %** para *The Story of Thor* (con clave dedicada `bso_volume_v3_2`) manteniendo **40 %** para *Soleil*.
+  2. **Continuidad al alternar `Original (MD)` ↔ `Remasterizada (.ogg)` en todos los juegos (`BsoPlayer.kt`):**
+     - Reloj interno de pista sincronizado con `trackId`/`changeSeq` y pausas/fundidos: al pasar de `Original (MD)` a `Remasterizada (.ogg)` a mitad de cualquier tema, `OggLoopStream` salta directamente al sample equivalente (`initialElapsedMs`, envolviendo dentro del bucle `LOOPSTART`..`LOOPEND` si corresponde) en lugar de reiniciar la canción desde `0:00`.
+  3. **Modo `One Shot` (1 golpe) para los 3 juegos (`memory_bus.h/cpp`, `engine.h/cpp`, `rom.cpp`, `jni_bridge.cpp`, `NativeEngine.kt`):**
+     - Registro virtual universal `$00A130DE` (`0 = normal`, `1 = One Shot`) compartido por los 3 juegos:
+       - ***Soleil***: trampolín `0x01C506 → 0x1F7C00` en la resta universal de HP de entidades (`$FFC800`, respetando entidades invencibles `$FFFF`).
+       - ***The Story of Thor***: trampolines `0x00C07A → 0x2FFD40`, `0x00C178 → 0x2FFD80` y `0x0115BA → 0x2FFDC0` en los escritores de daño `$0086(a0)`, elevando los bits de daño a `$0FFF` (`4095`) solo en enemigos/jefes (excluyendo a Ali `$FF19E8`, al Espíritu `$FF1AA4` y golpes de daño 0, preservando bits elementales `12..15`).
+       - ***Light Crusader***: desacoplado el trampolín `0x1FFD40` de Modo Dios para leer `$00A130DE` de forma independiente.
+  4. **`★ FULLCHEAT` unificado y etiquetas en cabecera en los 3 juegos (`MainActivity.kt`):**
+     - Añadidos **`★ FULLCHEAT`** y **`One Shot (1 golpe — enemigos/jefes)`** al menú Debug de *Soleil*, *The Story of Thor* y *Light Crusader*, mostrando `· DIOS` y `· 1-HIT` en vivo en la cabecera.
+  5. **APK Fase 8G (`NativeEngine.kt`, `build.gradle.kts`, `android-apk.yml`):**
+     - Títulos `Soleil 8G`, `Thor 8G`, `Light 8G` y artefacto `sol-luz-leyenda-fase8g-debug.apk` (`versionCode = 79`, `versionName = "0.9.6-fase8g"`).
 
 ## 3. Resumen del estado actual y hoja de ruta
 - **Launcher y juegos:** Pantalla **«Sol, Luz y Leyenda»** con *Soleil*, *The Story of Thor* y *Light Crusader* funcionando a 60 Hz, ROM y guardado SRAM independientes por juego (`soleil_save.srm`, `thor_save.srm`, `lightcrusader_save.srm`).

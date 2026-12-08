@@ -43,6 +43,9 @@ bool Engine::loadRom(const uint8_t* data, size_t size, std::string& errorOut) {
     frameCounter_ = 0;
     debugGodMode_ = false;
     debugDoubleJump_ = false;
+    debugNoWind_ = false;
+    debugNoIce_ = false;
+    debugOneShot_ = false;
     return true;
 }
 
@@ -56,6 +59,7 @@ void Engine::resetGame() {
     bus_.setLightCrusaderDoubleJump(debugDoubleJump_);
     bus_.setLightCrusaderNoWind(debugNoWind_);
     bus_.setLightCrusaderNoIce(debugNoIce_);
+    bus_.setDebugOneShot(debugOneShot_);
     vdp_.reset();
     vdp_.setPalMode(false);
     const BgmDriverMode bgmMode = rom_.header().isSoleil
@@ -168,6 +172,15 @@ void Engine::setDebugNoIce(bool enabled) {
 
 bool Engine::isDebugNoIce() const {
     return debugNoIce_;
+}
+
+void Engine::setDebugOneShot(bool enabled) {
+    debugOneShot_ = enabled;
+    bus_.setDebugOneShot(enabled);
+}
+
+bool Engine::isDebugOneShot() const {
+    return debugOneShot_;
 }
 
 void Engine::debugUnlockAll() {

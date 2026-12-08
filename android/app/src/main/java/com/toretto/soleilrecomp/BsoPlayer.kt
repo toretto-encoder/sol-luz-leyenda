@@ -9,6 +9,7 @@ import android.media.MediaCodec
 import android.media.MediaExtractor
 import android.media.MediaFormat
 import android.net.Uri
+import android.os.SystemClock
 import android.provider.DocumentsContract
 import java.nio.ByteBuffer
 import java.nio.ByteOrder
@@ -82,6 +83,10 @@ class BsoPlayer(private val context: Context) {
     @Volatile
     private var activeStream: OggLoopStream? = null
 
+    // Reloj de continuidad de pista para sincronizar cambios Original (MD) <-> Remasterizada (.ogg)
+    private var trackAccumulatedMs: Long = 0L
+    private var trackClockStartMs: Long = -1L
+
     fun isSlotSupported(slot: GameSlot): Boolean =
         slot == GameSlot.SOLEIL || slot == GameSlot.STORY_OF_THOR
 
@@ -93,12 +98,15 @@ class BsoPlayer(private val context: Context) {
             else -> 0
         }
         remasteredEnabled = prefs.getBoolean(prefKeyEnabled(slot), false)
-        volumePercent = prefs.getInt(prefKeyVolume(slot), DEFAULT_VOLUME_PERCENT).coerceIn(0, 100)
+        volumePercent = prefs.getInt(prefKeyVolume(slot), defaultVolumeFor(slot)).coerceIn(0, 100)
         folderUriString = prefs.getString(prefKeyFolder(slot), null)
         currentTrackId = 0
         currentChangeSeq = -1
         currentGamePaused = false
         currentFadeGain = 1.0f
+        synchronized(playbackLock) {
+            resetTrackClockLocked(0)
+        }
 
         matchedUris.clear()
         matchedTrackCount = 0
@@ -173,6 +181,9 @@ class BsoPlayer(private val context: Context) {
 
     fun setAppPaused(paused: Boolean) {
         appPaused = paused
+        synchronized(playbackLock) {
+            updateTrackClockStateLocked()
+        }
         updateStreamVolumeAndPause()
     }
 
@@ -181,7 +192,10 @@ class BsoPlayer(private val context: Context) {
         currentChangeSeq = -1
         currentGamePaused = false
         currentFadeGain = 1.0f
-        stopActiveStream()
+        synchronized(playbackLock) {
+            resetTrackClockLocked(0)
+            stopActiveStreamLocked()
+        }
     }
 
     fun hasMatchedTrack(trackId: Int): Boolean =
@@ -224,6 +238,14 @@ class BsoPlayer(private val context: Context) {
             currentGamePaused = gamePaused
             currentFadeGain = clampedGain
 
+            synchronized(playbackLock) {
+                if (trackChanged) {
+                    resetTrackClockLocked(trackId)
+                } else {
+                    updateTrackClockStateLocked()
+                }
+            }
+
             if (remasteredEnabled && isSlotSupported(activeSlot)) {
                 if (trackChanged) {
                     startOrStopStreamFor(trackId, changeSeq)
@@ -256,6 +278,31 @@ class BsoPlayer(private val context: Context) {
         startOrStopStreamFor(currentTrackId, currentChangeSeq)
     }
 
+    private fun resetTrackClockLocked(trackId: Int) {
+        trackAccumulatedMs = 0L
+        val shouldRun = trackId > 0 && !appPaused && !currentGamePaused && currentFadeGain > 0.001f
+        trackClockStartMs = if (shouldRun) SystemClock.elapsedRealtime() else -1L
+    }
+
+    private fun updateTrackClockStateLocked() {
+        val shouldRun = currentTrackId > 0 && !appPaused && !currentGamePaused && currentFadeGain > 0.001f
+        val now = SystemClock.elapsedRealtime()
+        if (shouldRun && trackClockStartMs < 0L) {
+            trackClockStartMs = now
+        } else if (!shouldRun && trackClockStartMs >= 0L) {
+            trackAccumulatedMs += (now - trackClockStartMs).coerceAtLeast(0L)
+            trackClockStartMs = -1L
+        }
+    }
+
+    private fun getCurrentTrackElapsedMsLocked(): Long {
+        var total = trackAccumulatedMs
+        if (trackClockStartMs >= 0L) {
+            total += (SystemClock.elapsedRealtime() - trackClockStartMs).coerceAtLeast(0L)
+        }
+        return total.coerceAtLeast(0L)
+    }
+
     private fun startOrStopStreamFor(trackId: Int, changeSeq: Int) {
         synchronized(playbackLock) {
             if (!remasteredEnabled || !isSlotSupported(activeSlot) || trackId <= 0) {
@@ -282,12 +329,14 @@ class BsoPlayer(private val context: Context) {
             stopActiveStreamLocked()
             val spec = trackSpecFor(activeSlot, trackId)
             val defaultLoop = spec?.loop ?: true
+            val resumeMs = getCurrentTrackElapsedMsLocked()
             val stream = OggLoopStream(
                 context = context,
                 trackId = trackId,
                 changeSeq = changeSeq,
                 uri = uri,
                 defaultLoop = defaultLoop,
+                initialElapsedMs = resumeMs,
                 initialVolume = effectiveVolume(),
                 initialPaused = shouldBePaused()
             )
@@ -322,6 +371,7 @@ class BsoPlayer(private val context: Context) {
         val changeSeq: Int,
         val uri: Uri,
         private val defaultLoop: Boolean,
+        private val initialElapsedMs: Long,
         initialVolume: Float,
         initialPaused: Boolean
     ) {
@@ -417,6 +467,38 @@ class BsoPlayer(private val context: Context) {
                 val shouldLoop = hasExplicitLoop || defaultLoop
                 val loopStartSample = if (hasExplicitLoop) loopMeta!!.loopStartSample else 0L
                 val loopEndSample = if (hasExplicitLoop) loopMeta!!.loopEndSample else Long.MAX_VALUE
+                val durationUs = if (format.containsKey(MediaFormat.KEY_DURATION)) {
+                    format.getLong(MediaFormat.KEY_DURATION)
+                } else {
+                    -1L
+                }
+
+                // Continuidad al alternar Original (MD) -> Remasterizada (.ogg) a mitad de cancion
+                val startSample: Long = if (initialElapsedMs >= 150L) {
+                    val rawSample = (initialElapsedMs * sampleRate.toLong()) / 1000L
+                    if (hasExplicitLoop) {
+                        val loopLen = (loopEndSample - loopStartSample).coerceAtLeast(1L)
+                        if (rawSample >= loopEndSample) {
+                            loopStartSample + ((rawSample - loopStartSample) % loopLen)
+                        } else {
+                            rawSample
+                        }
+                    } else if (shouldLoop) {
+                        if (durationUs > 0L) {
+                            val totalSamples = (durationUs * sampleRate.toLong()) / 1_000_000L
+                            if (totalSamples > 0L) rawSample % totalSamples else 0L
+                        } else {
+                            0L
+                        }
+                    } else {
+                        if (durationUs > 0L && initialElapsedMs * 1000L >= durationUs) {
+                            return
+                        }
+                        rawSample
+                    }
+                } else {
+                    0L
+                }
 
                 fun buildAudioTrack(sr: Int, ch: Int): AudioTrack {
                     val chMask = if (ch <= 1) AudioFormat.CHANNEL_OUT_MONO else AudioFormat.CHANNEL_OUT_STEREO
@@ -455,13 +537,22 @@ class BsoPlayer(private val context: Context) {
                 var skipUntilSample = -1L
                 var pcmScratch = ByteArray(16384)
 
-                fun seekToLoopStart() {
-                    val targetUs = (loopStartSample * 1_000_000L) / sampleRate.coerceAtLeast(1)
+                fun seekToSample(targetSample: Long) {
+                    val clamped = targetSample.coerceAtLeast(0L)
+                    val targetUs = (clamped * 1_000_000L) / sampleRate.coerceAtLeast(1)
                     ex.seekTo(targetUs, MediaExtractor.SEEK_TO_PREVIOUS_SYNC)
                     dec.flush()
                     inputEos = false
-                    skipUntilSample = loopStartSample
-                    currentSamplePos = loopStartSample
+                    skipUntilSample = clamped
+                    currentSamplePos = clamped
+                }
+
+                fun seekToLoopStart() {
+                    seekToSample(loopStartSample)
+                }
+
+                if (startSample > 0L) {
+                    seekToSample(startSample)
                 }
 
                 while (!stopRequested) {
@@ -825,13 +916,20 @@ class BsoPlayer(private val context: Context) {
         return s
     }
 
+    private fun defaultVolumeFor(slot: GameSlot): Int = when (slot) {
+        GameSlot.STORY_OF_THOR -> DEFAULT_THOR_VOLUME_PERCENT
+        else -> DEFAULT_VOLUME_PERCENT
+    }
+
     private fun prefKeyEnabled(slot: GameSlot): String = "bso_enabled_${slot.gameId}"
-    private fun prefKeyVolume(slot: GameSlot): String = "bso_volume_v2_${slot.gameId}"
+    private fun prefKeyVolume(slot: GameSlot): String =
+        if (slot == GameSlot.STORY_OF_THOR) "bso_volume_v3_${slot.gameId}" else "bso_volume_v2_${slot.gameId}"
     private fun prefKeyFolder(slot: GameSlot): String = "bso_folder_${slot.gameId}"
 
     companion object {
         private const val PREFS_NAME = "soleil_prefs"
         private const val DEFAULT_VOLUME_PERCENT = 40
+        private const val DEFAULT_THOR_VOLUME_PERCENT = 35
         private val VORBIS_ID_MAGIC = byteArrayOf(0x01, 'v'.code.toByte(), 'o'.code.toByte(), 'r'.code.toByte(), 'b'.code.toByte(), 'i'.code.toByte(), 's'.code.toByte())
         private val VORBIS_COMMENT_MAGIC = byteArrayOf(0x03, 'v'.code.toByte(), 'o'.code.toByte(), 'r'.code.toByte(), 'b'.code.toByte(), 'i'.code.toByte(), 's'.code.toByte())
 

@@ -44,6 +44,8 @@ public:
     bool isDebugNoWind() const;
     void setDebugNoIce(bool enabled);
     bool isDebugNoIce() const;
+    void setDebugOneShot(bool enabled);
+    bool isDebugOneShot() const;
     void debugUnlockAll();
     bool debugWarpRoom(int roomId);
     int getDebugCurrentRoom() const;
@@ -98,6 +100,7 @@ private:
     bool debugDoubleJump_{false};
     bool debugNoWind_{false};
     bool debugNoIce_{false};
+    bool debugOneShot_{false};
     std::vector<uint8_t> framebuffer_;
 
     RomImage rom_;

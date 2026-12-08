@@ -466,6 +466,42 @@ void RomImage::applySoleilRuntimePatches(bool expandSprites, int hudOffsetY) {
             patchWord16(entry.immAddr, static_cast<uint16_t>(entry.origY - shiftY));
         }
     }
+
+    // 3) Trampolin One Shot para Soleil (0x01C506 -> 0x1F7C00):
+    //    Lee el registro virtual universal $00A130DE (0 = normal, 1 = enemigos/jefes mueren de 1 golpe).
+    //    Intercepta la resta universal de HP de entidades en $FFC800 (respetando entidades invencibles $FFFF).
+    if (data_.size() >= 0x1F8000U &&
+        read16(0x01C506U) == 0x4268U && read16(0x01C508U) == 0x0024U &&
+        read16(0x01C50AU) == 0x9168U && read16(0x01C50CU) == 0x0002U) {
+        bool stubFree = true;
+        for (uint32_t a = 0x1F7C00U; a < 0x1F7C28U; ++a) {
+            if (data_[a] != 0xFFU && data_[a] != 0x00U) {
+                stubFree = false;
+                break;
+            }
+        }
+        if (stubFree) {
+            static constexpr uint16_t kSoleilOneShotStub[] = {
+                // 0x1F7C00:
+                0x4268U, 0x0024U,                   // clr.w  $0024(a0)
+                0x4A79U, 0x00A1U, 0x30DEU,          // tst.w  ($00A130DE).l
+                0x670CU,                            // beq.s  +12 (0x1F7C18)
+                0x0C68U, 0xFFFFU, 0x0002U,          // cmpi.w #$FFFF, $0002(a0)
+                0x6704U,                            // beq.s  +4  (0x1F7C18)
+                0x3028U, 0x0002U,                   // move.w $0002(a0), d0 (1-hit kill)
+                // normal (0x1F7C18):
+                0x9168U, 0x0002U,                   // sub.w  d0, $0002(a0)
+                0x4EF9U, 0x0001U, 0xC50EU           // jmp    ($0001C50E).l
+            };
+            for (size_t i = 0; i < sizeof(kSoleilOneShotStub) / sizeof(kSoleilOneShotStub[0]); ++i) {
+                patchWord16(0x1F7C00U + static_cast<uint32_t>(i * 2U), kSoleilOneShotStub[i]);
+            }
+            patchWord16(0x01C506U, 0x4EF9U);
+            patchWord16(0x01C508U, 0x001FU);
+            patchWord16(0x01C50AU, 0x7C00U);
+            patchWord16(0x01C50CU, 0x4E71U);
+        }
+    }
 }
 
 void RomImage::scanThorData() {
@@ -584,7 +620,7 @@ void RomImage::applyThorRuntimePatches(bool expandSprites) {
     //    - 0x2FFD00 (hook en 0x060090): disparo de pistas BGM Debug desde cualquier pantalla via $A130EE
     if (!thorHooksInstalled_) {
         bool tailFree = true;
-        for (uint32_t a = 0x2FFC00U; a < 0x2FFD40U; ++a) {
+        for (uint32_t a = 0x2FFC00U; a < 0x2FFE00U; ++a) {
             if (data_[a] != 0xFFU && data_[a] != 0x00U) {
                 tailFree = false;
                 break;
@@ -726,6 +762,96 @@ void RomImage::applyThorRuntimePatches(bool expandSprites) {
                 patchWord16(0x060090U, 0x4EF9U);
                 patchWord16(0x060092U, 0x002FU);
                 patchWord16(0x060094U, 0xFD00U);
+            }
+
+            // Hooks One Shot para The Story of Thor (0x00C07A -> 0x2FFD40, 0x00C178 -> 0x2FFD80, 0x0115BA -> 0x2FFDC0):
+            // Lee $00A130DE; si activo y el objetivo a0 no es Ali ($FF19E8) ni Espiritu ($FF1AA4) y el golpe tiene
+            // dano > 0 (bits 0..11 != 0), eleva el dano a $0FFF (4095) preservando los bits de elemento/flag (12..15).
+            if (read16(0x00C07AU) == 0x4846U &&
+                read16(0x00C07CU) == 0x3146U &&
+                read16(0x00C07EU) == 0x0086U) {
+                static constexpr uint16_t kThorOneShot1[] = {
+                    // 0x2FFD40:
+                    0x4846U,                            // swap    d6
+                    0x4A79U, 0x00A1U, 0x30DEU,          // tst.w   ($00A130DE).l
+                    0x671EU,                            // beq.s   +30 (0x2FFD68)
+                    0xB1FCU, 0x00FFU, 0x19E8U,          // cmpa.l  #$00FF19E8, a0 (Ali)
+                    0x6716U,                            // beq.s   +22 (0x2FFD68)
+                    0xB1FCU, 0x00FFU, 0x1AA4U,          // cmpa.l  #$00FF1AA4, a0 (Espiritu)
+                    0x670EU,                            // beq.s   +14 (0x2FFD68)
+                    0x3F06U,                            // move.w  d6, -(a7)
+                    0x0257U, 0x0FFFU,                   // andi.w  #$0FFF, (a7)
+                    0x544FU,                            // addq.w  #2, a7 (no altera CCR)
+                    0x6704U,                            // beq.s   +4  (0x2FFD68)
+                    0x0046U, 0x0FFFU,                   // ori.w   #$0FFF, d6
+                    // done (0x2FFD68):
+                    0x3146U, 0x0086U,                   // move.w  d6, $0086(a0)
+                    0x4EF9U, 0x0000U, 0xC080U           // jmp     ($0000C080).l
+                };
+                for (size_t i = 0; i < sizeof(kThorOneShot1) / sizeof(kThorOneShot1[0]); ++i) {
+                    patchWord16(0x2FFD40U + static_cast<uint32_t>(i * 2U), kThorOneShot1[i]);
+                }
+                patchWord16(0x00C07AU, 0x4EF9U);
+                patchWord16(0x00C07CU, 0x002FU);
+                patchWord16(0x00C07EU, 0xFD40U);
+            }
+
+            if (read16(0x00C178U) == 0x4846U &&
+                read16(0x00C17AU) == 0x3146U &&
+                read16(0x00C17CU) == 0x0086U) {
+                static constexpr uint16_t kThorOneShot2[] = {
+                    // 0x2FFD80:
+                    0x4846U,                            // swap    d6
+                    0x4A79U, 0x00A1U, 0x30DEU,          // tst.w   ($00A130DE).l
+                    0x671EU,                            // beq.s   +30 (0x2FFDA8)
+                    0xB1FCU, 0x00FFU, 0x19E8U,          // cmpa.l  #$00FF19E8, a0
+                    0x6716U,                            // beq.s   +22 (0x2FFDA8)
+                    0xB1FCU, 0x00FFU, 0x1AA4U,          // cmpa.l  #$00FF1AA4, a0
+                    0x670EU,                            // beq.s   +14 (0x2FFDA8)
+                    0x3F06U,                            // move.w  d6, -(a7)
+                    0x0257U, 0x0FFFU,                   // andi.w  #$0FFF, (a7)
+                    0x544FU,                            // addq.w  #2, a7
+                    0x6704U,                            // beq.s   +4  (0x2FFDA8)
+                    0x0046U, 0x0FFFU,                   // ori.w   #$0FFF, d6
+                    // done (0x2FFDA8):
+                    0x3146U, 0x0086U,                   // move.w  d6, $0086(a0)
+                    0x4EF9U, 0x0000U, 0xC17EU           // jmp     ($0000C17E).l
+                };
+                for (size_t i = 0; i < sizeof(kThorOneShot2) / sizeof(kThorOneShot2[0]); ++i) {
+                    patchWord16(0x2FFD80U + static_cast<uint32_t>(i * 2U), kThorOneShot2[i]);
+                }
+                patchWord16(0x00C178U, 0x4EF9U);
+                patchWord16(0x00C17AU, 0x002FU);
+                patchWord16(0x00C17CU, 0xFD80U);
+            }
+
+            if (read16(0x0115BAU) == 0x3019U &&
+                read16(0x0115BCU) == 0x3140U &&
+                read16(0x0115BEU) == 0x0086U) {
+                static constexpr uint16_t kThorOneShot3[] = {
+                    // 0x2FFDC0:
+                    0x3019U,                            // move.w  (a1)+, d0
+                    0x4A79U, 0x00A1U, 0x30DEU,          // tst.w   ($00A130DE).l
+                    0x671EU,                            // beq.s   +30 (0x2FFDE8)
+                    0xB1FCU, 0x00FFU, 0x19E8U,          // cmpa.l  #$00FF19E8, a0
+                    0x6716U,                            // beq.s   +22 (0x2FFDE8)
+                    0xB1FCU, 0x00FFU, 0x1AA4U,          // cmpa.l  #$00FF1AA4, a0
+                    0x670EU,                            // beq.s   +14 (0x2FFDE8)
+                    0x3F00U,                            // move.w  d0, -(a7)
+                    0x0257U, 0x0FFFU,                   // andi.w  #$0FFF, (a7)
+                    0x544FU,                            // addq.w  #2, a7
+                    0x6704U,                            // beq.s   +4  (0x2FFDE8)
+                    0x0040U, 0x0FFFU,                   // ori.w   #$0FFF, d0
+                    // done (0x2FFDE8):
+                    0x3140U, 0x0086U,                   // move.w  d0, $0086(a0)
+                    0x4EF9U, 0x0001U, 0x15C0U           // jmp     ($000115C0).l
+                };
+                for (size_t i = 0; i < sizeof(kThorOneShot3) / sizeof(kThorOneShot3[0]); ++i) {
+                    patchWord16(0x2FFDC0U + static_cast<uint32_t>(i * 2U), kThorOneShot3[i]);
+                }
+                patchWord16(0x0115BAU, 0x4EF9U);
+                patchWord16(0x0115BCU, 0x002FU);
+                patchWord16(0x0115BEU, 0xFDC0U);
             }
             thorHooksInstalled_ = true;
         }
@@ -1346,8 +1472,8 @@ void RomImage::applyLightCrusaderRuntimePatches() {
             patchWord16(0x0122C6U, 0xFD00U);
 
             static constexpr uint16_t kGodOneHitStub[] = {
-                // 0x1FFD40:
-                0x4A79U, 0x00A1U, 0x30ECU, // tst.w ($00A130EC).l
+                // 0x1FFD40 (controlado independientemente por One Shot en $00A130DE):
+                0x4A79U, 0x00A1U, 0x30DEU, // tst.w ($00A130DE).l
                 0x6710U,                   // beq.s +16 (0x1FFD58)
                 0xBAF8U, 0xAA0AU,          // cmpa.w ($AA0A).w, a5
                 0x670AU,                   // beq.s +10 (0x1FFD58)

@@ -21,7 +21,7 @@ enum class GameSlot(
     SOLEIL(
         gameId = 1,
         title = "Soleil",
-        shortTitle = "Soleil 8E",
+        shortTitle = "Soleil 8G",
         subtitle = "Nextech · 1994 · 4:3 / 16:9 / 8:7 / 1:1 · BSO .ogg",
         romFileName = "soleil_local_rom.bin",
         sramFileName = "soleil_save.srm",
@@ -30,7 +30,7 @@ enum class GameSlot(
     STORY_OF_THOR(
         gameId = 2,
         title = "The Story of Thor",
-        shortTitle = "Thor 8F",
+        shortTitle = "Thor 8G",
         subtitle = "Ancient · 1994 · 6 botones · 4:3 / 16:9 / 8:7 / 1:1 · BSO .ogg",
         romFileName = "thor_local_rom.bin",
         sramFileName = "thor_save.srm",
@@ -39,7 +39,7 @@ enum class GameSlot(
     LIGHT_CRUSADER(
         gameId = 3,
         title = "Light Crusader",
-        shortTitle = "Light 7Z2",
+        shortTitle = "Light 8G",
         subtitle = "Treasure · 1995 · 6 botones · 4:3 / 16:9 / 8:7 / 1:1",
         romFileName = "lightcrusader_local_rom.bin",
         sramFileName = "lightcrusader_save.srm",
@@ -133,6 +133,15 @@ class NativeEngine {
 
     fun isDebugNoIce(): Boolean =
         if (nativeHandle != 0L) nativeIsDebugNoIce(nativeHandle) else false
+
+    fun setDebugOneShot(enabled: Boolean) {
+        if (nativeHandle != 0L) {
+            nativeSetDebugOneShot(nativeHandle, enabled)
+        }
+    }
+
+    fun isDebugOneShot(): Boolean =
+        if (nativeHandle != 0L) nativeIsDebugOneShot(nativeHandle) else false
 
     fun debugUnlockAll() {
         if (nativeHandle != 0L) {
@@ -260,6 +269,8 @@ class NativeEngine {
     private external fun nativeIsDebugNoWind(handle: Long): Boolean
     private external fun nativeSetDebugNoIce(handle: Long, enabled: Boolean)
     private external fun nativeIsDebugNoIce(handle: Long): Boolean
+    private external fun nativeSetDebugOneShot(handle: Long, enabled: Boolean)
+    private external fun nativeIsDebugOneShot(handle: Long): Boolean
     private external fun nativeDebugUnlockAll(handle: Long)
     private external fun nativeDebugWarpRoom(handle: Long, roomId: Int): Boolean
     private external fun nativeGetDebugCurrentRoom(handle: Long): Int
