@@ -21,7 +21,8 @@ class BsoPlayer(private val context: Context) {
     data class TrackSpec(
         val id: Int,
         val canonicalName: String,
-        val loop: Boolean = true
+        val loop: Boolean = true,
+        val aliases: List<String> = emptyList()
     )
 
     private data class LoopMetadata(
@@ -81,11 +82,16 @@ class BsoPlayer(private val context: Context) {
     @Volatile
     private var activeStream: OggLoopStream? = null
 
-    fun isSlotSupported(slot: GameSlot): Boolean = slot == GameSlot.SOLEIL
+    fun isSlotSupported(slot: GameSlot): Boolean =
+        slot == GameSlot.SOLEIL || slot == GameSlot.STORY_OF_THOR
 
     fun loadForSlot(slot: GameSlot) {
         activeSlot = slot
-        totalTrackCount = if (slot == GameSlot.SOLEIL) SOLEIL_TRACKS.size else 0
+        totalTrackCount = when (slot) {
+            GameSlot.SOLEIL -> SOLEIL_TRACKS.size
+            GameSlot.STORY_OF_THOR -> THOR_TRACKS.size
+            else -> 0
+        }
         remasteredEnabled = prefs.getBoolean(prefKeyEnabled(slot), false)
         volumePercent = prefs.getInt(prefKeyVolume(slot), DEFAULT_VOLUME_PERCENT).coerceIn(0, 100)
         folderUriString = prefs.getString(prefKeyFolder(slot), null)
@@ -186,12 +192,19 @@ class BsoPlayer(private val context: Context) {
 
     fun getTrackDisplayName(trackId: Int): String {
         if (trackId <= 0) return "Silencio"
-        val spec = SOLEIL_TRACK_BY_ID[trackId]
+        val spec = trackSpecFor(activeSlot, trackId)
+        val hexFmt = if (activeSlot == GameSlot.STORY_OF_THOR) "0x%04X" else "0x%02X"
         return if (spec != null) {
-            String.format(Locale.US, "0x%02X — %s", trackId, spec.canonicalName)
+            String.format(Locale.US, "$hexFmt — %s", trackId, spec.canonicalName)
         } else {
-            String.format(Locale.US, "0x%02X — Pista desconocida", trackId)
+            String.format(Locale.US, "$hexFmt — Pista desconocida", trackId)
         }
+    }
+
+    private fun trackSpecFor(slot: GameSlot, trackId: Int): TrackSpec? = when (slot) {
+        GameSlot.SOLEIL -> SOLEIL_TRACK_BY_ID[trackId]
+        GameSlot.STORY_OF_THOR -> THOR_ALL_TRACK_BY_ID[trackId]
+        else -> null
     }
 
     // Llamado desde el hilo de emulacion (rapido y sin bloqueos) tras cada frame
@@ -267,7 +280,7 @@ class BsoPlayer(private val context: Context) {
             }
 
             stopActiveStreamLocked()
-            val spec = SOLEIL_TRACK_BY_ID[trackId]
+            val spec = trackSpecFor(activeSlot, trackId)
             val defaultLoop = spec?.loop ?: true
             val stream = OggLoopStream(
                 context = context,
@@ -724,8 +737,10 @@ class BsoPlayer(private val context: Context) {
     private fun rescanFolderSync(slot: GameSlot, treeUri: Uri): Int {
         matchedUris.clear()
         matchedTrackCount = 0
-        if (slot != GameSlot.SOLEIL) {
-            return 0
+        val specs = when (slot) {
+            GameSlot.SOLEIL -> SOLEIL_TRACKS
+            GameSlot.STORY_OF_THOR -> THOR_TRACKS
+            else -> return 0
         }
 
         val foundFiles = mutableMapOf<String, Uri>()
@@ -737,9 +752,14 @@ class BsoPlayer(private val context: Context) {
         }
 
         var count = 0
-        for (spec in SOLEIL_TRACKS) {
-            val key = normalizeTrackName(spec.canonicalName)
-            val uri = foundFiles[key]
+        for (spec in specs) {
+            var uri = foundFiles[normalizeTrackName(spec.canonicalName)]
+            if (uri == null) {
+                for (alias in spec.aliases) {
+                    uri = foundFiles[normalizeTrackName(alias)]
+                    if (uri != null) break
+                }
+            }
             if (uri != null) {
                 matchedUris[spec.id] = uri
                 count++
@@ -847,5 +867,52 @@ class BsoPlayer(private val context: Context) {
         )
 
         val SOLEIL_TRACK_BY_ID: Map<Int, TrackSpec> = SOLEIL_TRACKS.associateBy { it.id }
+
+        // Tabla exacta de las 30 pistas BGM remasterizadas de The Story of Thor (driver Ancient 68K 0x060000)
+        // Extraida directamente de la tabla oficial Sound Test de la ROM (0x03EEFA..0x03F1B0).
+        val THOR_TRACKS: List<TrackSpec> = listOf(
+            TrackSpec(0x0115, "Intro", aliases = listOf("Introduction")),
+            TrackSpec(0x0113, "Awakening"),
+            TrackSpec(0x011C, "To Begin"),
+            TrackSpec(0x0100, "Battle"),
+            TrackSpec(0x0106, "Peaceful"),
+            TrackSpec(0x0104, "The Story of Thor"),
+            TrackSpec(0x010F, "Holiness"),
+            TrackSpec(0x010C, "Aqua"),
+            TrackSpec(0x010E, "Burning Cave"),
+            TrackSpec(0x0110, "Fortress"),
+            TrackSpec(0x010B, "Vessel"),
+            TrackSpec(0x0101, "Indication"),
+            TrackSpec(0x0111, "Stone Place"),
+            TrackSpec(0x0109, "Boundless Cliff"),
+            TrackSpec(0x0118, "Raging Wind"),
+            TrackSpec(0x0105, "Abyss"),
+            TrackSpec(0x0112, "Mysterious Green"),
+            TrackSpec(0x0116, "Chaos"),
+            TrackSpec(0x0119, "Evil Territory"),
+            TrackSpec(0x0107, "Water Cave"),
+            TrackSpec(0x0102, "The Huge Creature"),
+            TrackSpec(0x0117, "Voice from Darkside"),
+            TrackSpec(0x011D, "Last Battle"),
+            TrackSpec(0x010A, "Encounter"),
+            TrackSpec(0x011F, "Concentration"),
+            TrackSpec(0x011E, "Fireball", aliases = listOf("Fire Ball")),
+            TrackSpec(0x0120, "Deep Hole"),
+            TrackSpec(0x011A, "Confession"),
+            TrackSpec(0x011B, "Ending"),
+            TrackSpec(0x0121, "Master Mind")
+        )
+
+        // Las 4 fanfarrias cortas que se mantienen siempre en audio original Mega Drive
+        val THOR_ORIGINAL_ONLY_TRACKS: List<TrackSpec> = listOf(
+            TrackSpec(0x0103, "Triumph", loop = false),
+            TrackSpec(0x0108, "Item get!", loop = false),
+            TrackSpec(0x010D, "Magic jewel", loop = false),
+            TrackSpec(0x0114, "Requiem", loop = false)
+        )
+
+        // Las 34 pistas completas en orden oficial del Sound Test de The Story of Thor
+        val THOR_ALL_TRACKS: List<TrackSpec> = THOR_TRACKS + THOR_ORIGINAL_ONLY_TRACKS
+        val THOR_ALL_TRACK_BY_ID: Map<Int, TrackSpec> = THOR_ALL_TRACKS.associateBy { it.id }
     }
 }

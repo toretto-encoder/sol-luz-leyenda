@@ -577,12 +577,14 @@ void RomImage::applyThorRuntimePatches(bool expandSprites) {
         patchWord16(0x000354U, 0x6000U);
     }
 
-    // 2) Instalar trampolines en espacio libre al final de la ROM (0x2FFC00..0x2FFCE0, fuera de SRAM):
+    // 2) Instalar trampolines en espacio libre al final de la ROM (0x2FFC00..0x2FFD40, fuera de SRAM):
     //    - 0x2FFC00 (hook en 0x008D22): salto seguro de zonas Debug via $A130E0..$A130E7 -> $00CBB8
     //    - 0x2FFC60 (hook en 0x00D250): recorte suave de camara para 16:9, 8:7 y 1:1 via $A130E8..$A130EB
+    //    - 0x2FFCE0 (hook en 0x06042A): interceptar comandos del driver de sonido Ancient via $A130EC
+    //    - 0x2FFD00 (hook en 0x060090): disparo de pistas BGM Debug desde cualquier pantalla via $A130EE
     if (!thorHooksInstalled_) {
         bool tailFree = true;
-        for (uint32_t a = 0x2FFC00U; a < 0x2FFCE0U; ++a) {
+        for (uint32_t a = 0x2FFC00U; a < 0x2FFD40U; ++a) {
             if (data_[a] != 0xFFU && data_[a] != 0x00U) {
                 tailFree = false;
                 break;
@@ -681,6 +683,49 @@ void RomImage::applyThorRuntimePatches(bool expandSprites) {
                 patchWord16(0x00D252U, 0x002FU);
                 patchWord16(0x00D254U, 0xFC60U);
                 patchWord16(0x00D256U, 0x4E71U);
+            }
+
+            // Hook de comandos de sonido Ancient (0x06042A -> 0x2FFCE0): notifica d0 en $A130EC
+            if (read16(0x06042AU) == 0x40E7U &&
+                read16(0x06042CU) == 0x007CU &&
+                read16(0x06042EU) == 0x0700U) {
+                static constexpr uint16_t kSoundCmdStub[] = {
+                    0x33C0U, 0x00A1U, 0x30ECU, // move.w d0, ($00A130EC).l
+                    0x40E7U,                   // move   sr, -(a7)
+                    0x007CU, 0x0700U,          // ori    #$0700, sr
+                    0x4EF9U, 0x0006U, 0x0430U  // jmp    ($00060430).l
+                };
+                for (size_t i = 0; i < sizeof(kSoundCmdStub) / sizeof(kSoundCmdStub[0]); ++i) {
+                    patchWord16(0x2FFCE0U + static_cast<uint32_t>(i * 2U), kSoundCmdStub[i]);
+                }
+                patchWord16(0x06042AU, 0x4EF9U);
+                patchWord16(0x06042CU, 0x002FU);
+                patchWord16(0x06042EU, 0xFCE0U);
+            }
+
+            // Hook de tick de sonido VBlank (0x060090 -> 0x2FFD00): ejecuta BGM Debug pendiente de $A130EE
+            if (read16(0x060090U) == 0x40E7U &&
+                read16(0x060092U) == 0x007CU &&
+                read16(0x060094U) == 0x0700U) {
+                static constexpr uint16_t kSoundTickStub[] = {
+                    0x4A79U, 0x00A1U, 0x30EEU, // tst.w   ($00A130EE).l
+                    0x671AU,                   // beq.s   +26 (0x2FFD22)
+                    0x48E7U, 0x8000U,          // movem.l d0, -(a7)
+                    0x3039U, 0x00A1U, 0x30EEU, // move.w  ($00A130EE).l, d0
+                    0x4279U, 0x00A1U, 0x30EEU, // clr.w   ($00A130EE).l
+                    0x4EB9U, 0x0006U, 0x0004U, // jsr     ($00060004).l
+                    0x4CDFU, 0x0001U,          // movem.l (a7)+, d0
+                    // done (0x2FFD22):
+                    0x40E7U,                   // move    sr, -(a7)
+                    0x007CU, 0x0700U,          // ori     #$0700, sr
+                    0x4EF9U, 0x0006U, 0x0096U  // jmp     ($00060096).l
+                };
+                for (size_t i = 0; i < sizeof(kSoundTickStub) / sizeof(kSoundTickStub[0]); ++i) {
+                    patchWord16(0x2FFD00U + static_cast<uint32_t>(i * 2U), kSoundTickStub[i]);
+                }
+                patchWord16(0x060090U, 0x4EF9U);
+                patchWord16(0x060092U, 0x002FU);
+                patchWord16(0x060094U, 0xFD00U);
             }
             thorHooksInstalled_ = true;
         }

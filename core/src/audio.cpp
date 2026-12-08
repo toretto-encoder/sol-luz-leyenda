@@ -123,6 +123,7 @@ void AudioSubsystem::reset(bool isPal) {
 
     muteBgmChannels_ = false;
     currentBgmId_ = 0;
+    savedThorBgmId_ = 0;
     bgmChangeSeq_ = 0;
     bgmPaused_ = false;
     ymReg0_ = 0;
@@ -159,6 +160,14 @@ void AudioSubsystem::setZ80Reset(bool inReset) {
 }
 
 void AudioSubsystem::writePsg(uint8_t value) {
+    if (bgmDriverMode_ == BgmDriverMode::StoryOfThor && muteBgmChannels_ && (value & 0x90U) == 0x90U) {
+        const uint8_t ch = static_cast<uint8_t>((value >> 5) & 0x03U);
+        const bool thorSfxPsgActive =
+            (bus_ != nullptr) && ((bus_->workRam()[0x0529U] & 0x40U) != 0U);
+        if (ch == 0U || ch == 1U || !thorSfxPsgActive) {
+            value |= 0x0FU; // Silenciar volumen PSG de BGM en Thor (conserva SFX PSG)
+        }
+    }
     psg_.write(value);
 }
 
@@ -177,6 +186,7 @@ void AudioSubsystem::setBgmDriverMode(BgmDriverMode mode) {
     bgmDriverMode_ = mode;
     muteBgmChannels_ = false;
     currentBgmId_ = 0;
+    savedThorBgmId_ = 0;
     bgmChangeSeq_ = 0;
     bgmPaused_ = false;
 }
@@ -187,6 +197,12 @@ void AudioSubsystem::setMuteBgmChannels(bool muted) {
             silenceSoleilBgmHardware();
         } else if (!muted && muteBgmChannels_) {
             restoreSoleilBgmHardware();
+        }
+    } else if (bgmDriverMode_ == BgmDriverMode::StoryOfThor) {
+        if (muted && !muteBgmChannels_) {
+            silenceThorBgmHardware();
+        } else if (!muted && muteBgmChannels_) {
+            restoreThorBgmHardware();
         }
     }
     muteBgmChannels_ = muted;
@@ -206,6 +222,13 @@ BgmState AudioSubsystem::getBgmState() const {
         if (z80Ram_[0x15A3U] != 0U) {
             const int step = static_cast<int>(z80Ram_[0x15A9U]);
             st.fadeGain = std::clamp(1.0f - (static_cast<float>(step) / 12.0f), 0.0f, 1.0f);
+        }
+    } else if (bgmDriverMode_ == BgmDriverMode::StoryOfThor && currentBgmId_ > 0 && bus_ != nullptr) {
+        // En el driver 68K de Ancient (0x060000):
+        // $FF008E ($FF0022 + $6C) almacena la atenuacion activa de fundido (0 = 100 %, 0x7E = silencio)
+        const int att = static_cast<int>(bus_->workRam()[0x008EU]);
+        if (att > 0) {
+            st.fadeGain = std::clamp(1.0f - (static_cast<float>(att) / 126.0f), 0.0f, 1.0f);
         }
     }
     return st;
@@ -230,6 +253,40 @@ void AudioSubsystem::handleSoleilSoundCommand(uint8_t value) {
         ++bgmChangeSeq_;
     } else if (value == 0xFFU) {
         bgmPaused_ = !bgmPaused_;
+    }
+}
+
+void AudioSubsystem::handleThorSoundCommand(uint16_t cmd) {
+    if (bgmDriverMode_ != BgmDriverMode::StoryOfThor) {
+        return;
+    }
+    const uint16_t hi = cmd & 0xFF00U;
+    const uint16_t lo = cmd & 0x00FFU;
+    if (cmd == 0x0000U) {
+        currentBgmId_ = 0;
+        savedThorBgmId_ = 0;
+        bgmPaused_ = false;
+        ++bgmChangeSeq_;
+    } else if (cmd == 0x0008U) {
+        // Restaurar la BGM anterior tras finalizar una fanfarria corta (0x0508 Item Get / 0x050D Magic Jewel)
+        if (savedThorBgmId_ > 0) {
+            currentBgmId_ = savedThorBgmId_;
+            savedThorBgmId_ = 0;
+            bgmPaused_ = false;
+            ++bgmChangeSeq_;
+        }
+    } else if (hi == 0x0100U && lo <= 0x21U) {
+        currentBgmId_ = static_cast<int>(cmd);
+        bgmPaused_ = false;
+        ++bgmChangeSeq_;
+    } else if (hi == 0x0500U && lo <= 0x21U) {
+        // Guardar la BGM actual y disparar la fanfarria corta (ej. 0x0508 -> 0x0108, 0x050D -> 0x010D)
+        if (currentBgmId_ > 0) {
+            savedThorBgmId_ = currentBgmId_;
+        }
+        currentBgmId_ = static_cast<int>(0x0100U | lo);
+        bgmPaused_ = false;
+        ++bgmChangeSeq_;
     }
 }
 
@@ -286,6 +343,64 @@ void AudioSubsystem::restoreSoleilBgmHardware() {
     impl_->ym2612.write(2U, ymReg1_);
 }
 
+void AudioSubsystem::silenceThorBgmHardware() {
+    const bool thorSfxFmActive = (bus_ != nullptr) && ((bus_->workRam()[0x01B7U] & 0x40U) != 0U);
+    const bool thorSfxPsgActive = (bus_ != nullptr) && ((bus_->workRam()[0x0529U] & 0x40U) != 0U);
+
+    // Silenciar canales FM de BGM (FM0, FM1, FM3, FM4 y FM2 si no tiene SFX activo)
+    for (uint8_t ch = 0; ch < 3; ++ch) {
+        if (ch == 2U && thorSfxFmActive) {
+            continue;
+        }
+        impl_->ym2612.write(0U, 0x28U);
+        impl_->ym2612.write(1U, ch);
+        for (uint8_t op = 0; op < 4; ++op) {
+            impl_->ym2612.write(0U, static_cast<uint8_t>(0x40U + op * 4U + ch));
+            impl_->ym2612.write(1U, 0x7FU);
+        }
+    }
+    for (uint8_t ch = 0; ch < 2; ++ch) {
+        impl_->ym2612.write(0U, 0x28U);
+        impl_->ym2612.write(1U, static_cast<uint8_t>(0x04U + ch));
+        for (uint8_t op = 0; op < 4; ++op) {
+            impl_->ym2612.write(2U, static_cast<uint8_t>(0x40U + op * 4U + ch));
+            impl_->ym2612.write(3U, 0x7FU);
+        }
+    }
+    // Silenciar canales PSG de BGM (ch 0 y 1 siempre; ch 2 y ruido solo si no hay SFX PSG activo)
+    psg_.write(0x9FU);
+    psg_.write(0xBFU);
+    if (!thorSfxPsgActive) {
+        psg_.write(0xDFU);
+        psg_.write(0xFFU);
+    }
+    impl_->ym2612.write(0U, ymReg0_);
+    impl_->ym2612.write(2U, ymReg1_);
+}
+
+void AudioSubsystem::restoreThorBgmHardware() {
+    const bool thorSfxFmActive = (bus_ != nullptr) && ((bus_->workRam()[0x01B7U] & 0x40U) != 0U);
+    for (uint8_t ch = 0; ch < 3; ++ch) {
+        if (ch == 2U && thorSfxFmActive) {
+            continue;
+        }
+        for (uint8_t op = 0; op < 4; ++op) {
+            const uint8_t reg = static_cast<uint8_t>(0x40U + op * 4U + ch);
+            impl_->ym2612.write(0U, reg);
+            impl_->ym2612.write(1U, ymShadowReg_[0][reg]);
+        }
+    }
+    for (uint8_t ch = 0; ch < 2; ++ch) {
+        for (uint8_t op = 0; op < 4; ++op) {
+            const uint8_t reg = static_cast<uint8_t>(0x40U + op * 4U + ch);
+            impl_->ym2612.write(2U, reg);
+            impl_->ym2612.write(3U, ymShadowReg_[1][reg]);
+        }
+    }
+    impl_->ym2612.write(0U, ymReg0_);
+    impl_->ym2612.write(2U, ymReg1_);
+}
+
 void AudioSubsystem::writeZ80Space8(uint32_t offset, uint8_t value) {
     const uint32_t addr = offset & 0xFFFFU;
     if (addr < 0x4000U) {
@@ -335,6 +450,8 @@ uint8_t AudioSubsystem::z80ReadByte(uint16_t addr) {
 void AudioSubsystem::z80WriteByte(uint16_t addr, uint8_t value) {
     const bool soleilMuteBgm =
         (bgmDriverMode_ == BgmDriverMode::Soleil) && muteBgmChannels_ && (z80Ram_[0x15A6U] == 0U);
+    const bool thorMuteBgm =
+        (bgmDriverMode_ == BgmDriverMode::StoryOfThor) && muteBgmChannels_;
 
     if (addr < 0x4000U) {
         const uint16_t ramAddr = addr & 0x1FFFU;
@@ -371,6 +488,33 @@ void AudioSubsystem::z80WriteByte(uint16_t addr, uint8_t value) {
                 } else if (port == 3U) {
                     if ((ymReg1_ & 0xF0U) == 0x40U) {
                         value = 0x7FU; // Silenciar volumen (TL) de BGM en banco 1
+                    }
+                }
+            } else if (thorMuteBgm) {
+                const bool thorSfxFmActive =
+                    (bus_ != nullptr) && ((bus_->workRam()[0x01B7U] & 0x40U) != 0U);
+                const bool thorSfxDacActive =
+                    (bus_ != nullptr) && (bus_->workRam()[0x05C7U] != 0U);
+                if (port == 1U) {
+                    if (ymReg0_ == 0x28U) {
+                        const uint8_t ch = value & 0x07U;
+                        if (ch == 0U || ch == 1U || ch == 4U || ch == 5U || (ch == 2U && !thorSfxFmActive)) {
+                            value &= 0x0FU; // Convertir Key-On de BGM en Key-Off (conserva FM2 SFX)
+                        }
+                    } else if ((ymReg0_ & 0xF0U) == 0x40U) {
+                        const uint8_t ch = ymReg0_ & 0x03U;
+                        if (ch == 0U || ch == 1U || (ch == 2U && !thorSfxFmActive)) {
+                            value = 0x7FU; // Silenciar TL de BGM en banco 0 (conserva FM2 SFX)
+                        }
+                    } else if (ymReg0_ == 0x2AU && !thorSfxDacActive) {
+                        value = 0x80U; // Silenciar percusiones DAC de BGM (conserva voces y golpes DAC SFX)
+                    }
+                } else if (port == 3U) {
+                    if ((ymReg1_ & 0xF0U) == 0x40U) {
+                        const uint8_t ch = ymReg1_ & 0x03U;
+                        if (ch == 0U || ch == 1U) {
+                            value = 0x7FU; // Silenciar TL de BGM en banco 1 (FM3/FM4)
+                        }
                     }
                 }
             }

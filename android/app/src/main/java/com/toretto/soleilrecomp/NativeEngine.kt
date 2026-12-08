@@ -30,8 +30,8 @@ enum class GameSlot(
     STORY_OF_THOR(
         gameId = 2,
         title = "The Story of Thor",
-        shortTitle = "Thor 6L",
-        subtitle = "Ancient · 1994 · 6 botones · 4:3 / 16:9 / 8:7 / 1:1",
+        shortTitle = "Thor 8F",
+        subtitle = "Ancient · 1994 · 6 botones · 4:3 / 16:9 / 8:7 / 1:1 · BSO .ogg",
         romFileName = "thor_local_rom.bin",
         sramFileName = "thor_save.srm",
         accentHex = "#38BDF8"

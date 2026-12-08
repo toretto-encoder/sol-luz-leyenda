@@ -1459,14 +1459,17 @@ class MainActivity : Activity() {
     private fun openThorDebugMenu(overclockOn: Boolean, godMode: Boolean, ff: Int, curRoom: Int) {
         val zoneTag = formatThorZoneId(curRoom)
         val zoneCount = viewportView.withEngineLock { engine.getDebugZoneIds().size }
+        val curBgmId = viewportView.withEngineLock { engine.getCurrentBgmId() }
+        val curBgmText = bsoPlayer.getTrackDisplayName(curBgmId)
         val items = arrayOf(
+            "★ [8F] Probador de pistas BSO (30 .ogg + 4 MD) [$curBgmText]",
             "Sin ralentizaciones (Turbo 68K): ${if (overclockOn) "ACTIVO" else "OFF (1x)"}",
             "Modo Dios (Vida y Espíritu infinitos): ${if (godMode) "ACTIVO" else "OFF"}",
             "Desbloquear todo (4 Espíritus + Armas ∞ + Objetos)",
             "Velocidad rápida: ${ff}x (toca para cambiar)",
             "Zona anterior (-1 / L2) [Actual: $zoneTag]",
             "Zona siguiente (+1 / R2) [Actual: $zoneTag]",
-            "Saltar a zona destacada de Thor...",
+            "★ [8F] Saltar a zona por cada pista BSO (${THOR_CURATED_ZONES.size} zonas)...",
             "Elegir cualquier zona ($zoneCount zonas)..."
         )
 
@@ -1474,7 +1477,8 @@ class MainActivity : Activity() {
             .setTitle("Modo Depuración · Thor ($zoneTag)")
             .setItems(items) { _, which ->
                 when (which) {
-                    0 -> {
+                    0 -> openThorBsoTesterMenu()
+                    1 -> {
                         val nextOc = !overclockOn
                         viewportView.withEngineLock { engine.setOverclock68k(nextOc) }
                         Toast.makeText(
@@ -1483,7 +1487,7 @@ class MainActivity : Activity() {
                             Toast.LENGTH_SHORT
                         ).show()
                     }
-                    1 -> {
+                    2 -> {
                         val next = !godMode
                         viewportView.withEngineLock { engine.setDebugGodMode(next) }
                         Toast.makeText(
@@ -1492,7 +1496,7 @@ class MainActivity : Activity() {
                             Toast.LENGTH_SHORT
                         ).show()
                     }
-                    2 -> {
+                    3 -> {
                         viewportView.withEngineLock { engine.debugUnlockAll() }
                         Toast.makeText(
                             this,
@@ -1500,7 +1504,7 @@ class MainActivity : Activity() {
                             Toast.LENGTH_SHORT
                         ).show()
                     }
-                    3 -> {
+                    4 -> {
                         val nextFf = when (ff) {
                             1 -> 2
                             2 -> 3
@@ -1509,10 +1513,10 @@ class MainActivity : Activity() {
                         viewportView.fastForwardMultiplier = nextFf
                         Toast.makeText(this, "Velocidad: ${nextFf}x", Toast.LENGTH_SHORT).show()
                     }
-                    4 -> stepThorDebugZone(-1, closeMenu = true)
-                    5 -> stepThorDebugZone(1, closeMenu = true)
-                    6 -> openThorCuratedWarpMenu()
-                    7 -> openThorAllZonesWarpMenu(curRoom)
+                    5 -> stepThorDebugZone(-1, closeMenu = true)
+                    6 -> stepThorDebugZone(1, closeMenu = true)
+                    7 -> openThorCuratedWarpMenu()
+                    8 -> openThorAllZonesWarpMenu(curRoom)
                 }
             }
             .setNegativeButton("Cerrar", null)
@@ -1525,7 +1529,7 @@ class MainActivity : Activity() {
         }.toTypedArray()
 
         AlertDialog.Builder(this)
-            .setTitle("Saltar a zona destacada de Thor")
+            .setTitle("Zonas por cada pista BSO · Thor (${THOR_CURATED_ZONES.size})")
             .setItems(labels) { _, idx ->
                 warpThorZoneAndResume(THOR_CURATED_ZONES[idx].roomId)
             }
@@ -2128,6 +2132,36 @@ class MainActivity : Activity() {
             .show()
     }
 
+    private fun openThorBsoTesterMenu() {
+        val curId = viewportView.withEngineLock { engine.getCurrentBgmId() }
+        val tracks = BsoPlayer.THOR_ALL_TRACKS
+        val labels = tracks.map { spec ->
+            val hasOgg = bsoPlayer.hasMatchedTrack(spec.id)
+            val tag = if (hasOgg) "♪ .ogg" else "MD"
+            val mark = if (spec.id == curId) " ◀" else ""
+            String.format("0x%04X — %s [%s]%s", spec.id, spec.canonicalName, tag, mark)
+        }.toTypedArray()
+
+        AlertDialog.Builder(this)
+            .setTitle("Probador BSO Thor (30 .ogg + 4 MD)")
+            .setItems(labels) { _, idx ->
+                val spec = tracks[idx]
+                viewportView.withEngineLock {
+                    engine.debugTriggerBgm(spec.id)
+                }
+                Toast.makeText(
+                    this,
+                    String.format("Reproduciendo 0x%04X — %s", spec.id, spec.canonicalName),
+                    Toast.LENGTH_SHORT
+                ).show()
+            }
+            .setNeutralButton("Cambiar MD / .ogg") { _, _ ->
+                openBsoDialog()
+            }
+            .setNegativeButton("Atrás") { _, _ -> openDebugMenu() }
+            .show()
+    }
+
     private fun openRomPickerForSlot(slot: GameSlot) {
         pendingRomPickerSlot = slot
         val intent = Intent(Intent.ACTION_OPEN_DOCUMENT).apply {
@@ -2474,39 +2508,24 @@ class MainActivity : Activity() {
         )
 
         private val THOR_CURATED_ZONES = listOf(
-            SoleilWarpTarget(0x10A00, "Jefe Golem II — Rock Monster II (0A-00)"),
-            SoleilWarpTarget(0x10A0C, "0A-0C Parte Superior (camino al Golem)"),
-            SoleilWarpTarget(0x0A0B, "0A-0B Sala previa a 0A-0C superior"),
-            SoleilWarpTarget(0x0C06, "Puente Fortaleza (0C-06)"),
-            SoleilWarpTarget(0x001B, "Playa inicial (BEACH)"),
-            SoleilWarpTarget(0x0001, "Pueblo inicial (VILLAGE)"),
-            SoleilWarpTarget(0x0002, "Capital y Castillo (CAPITAL)"),
-            SoleilWarpTarget(0x0003, "Puerto (HARBOR)"),
-            SoleilWarpTarget(0x0006, "Río (RIVER)"),
-            SoleilWarpTarget(0x0008, "Ruinas (RUINS)"),
-            SoleilWarpTarget(0x0009, "Cascadas / Santuario Agua (FALLS)"),
-            SoleilWarpTarget(0x000A, "Pantano (MARSHY1)"),
-            SoleilWarpTarget(0x000E, "Bosque (WOODS1)"),
-            SoleilWarpTarget(0x0011, "Montaña (MOUNT.1)"),
-            SoleilWarpTarget(0x0017, "Cráter / Volcán (CRATER)"),
-            SoleilWarpTarget(0x0018, "Acantilado (CLIFF)"),
-            SoleilWarpTarget(0x0019, "Ermitaño (HERMIT)"),
-            SoleilWarpTarget(0x001A, "Puente (B.BRIDGE)"),
-            SoleilWarpTarget(0x0100, "Mazmorra 01 — Santuario Dytto"),
-            SoleilWarpTarget(0x0105, "Jefe 01-05 BOSS"),
-            SoleilWarpTarget(0x0200, "Mazmorra 02 — Santuario Efreet"),
-            SoleilWarpTarget(0x0205, "Jefe 02-05 BOSS"),
-            SoleilWarpTarget(0x050A, "Jefe 05-10 BOSS"),
-            SoleilWarpTarget(0x0704, "Jefe 07-04 BOSS"),
-            SoleilWarpTarget(0x0804, "Jefe 08-04 BOSS"),
-            SoleilWarpTarget(0x0A0F, "Jefe 10-15 BOSS"),
-            SoleilWarpTarget(0x0B0F, "Jefe 11-15 BOSS"),
-            SoleilWarpTarget(0x0C14, "Jefe Final 12-20 BOSS"),
-            SoleilWarpTarget(0x0C15, "Jefe Final 12-21 BOSS"),
-            SoleilWarpTarget(0x0E01, "Sala del Rey (14-01 KING)"),
-            SoleilWarpTarget(0x0F00, "Casa del Jefe (CHIEF)"),
-            SoleilWarpTarget(0x1000, "Mazmorra Secreta (ALTET.DUNGEON)"),
-            SoleilWarpTarget(0x1200, "Isla Secreta (UCHI.ISLAND)")
+            SoleilWarpTarget(0x000C, "BGM 0x0101 — Indication (Muelle / Costa)"),
+            SoleilWarpTarget(0x0704, "BGM 0x0102 — The Huge Creature (Jefe Serpiente)"),
+            SoleilWarpTarget(0x0005, "BGM 0x0104 — The Story of Thor (Pradera)"),
+            SoleilWarpTarget(0x0800, "BGM 0x0105 — Abyss (Mazmorra 08)"),
+            SoleilWarpTarget(0x0001, "BGM 0x0106 — Peaceful (Pueblo inicial)"),
+            SoleilWarpTarget(0x0900, "BGM 0x0107 — Water Cave (Cueva de Agua)"),
+            SoleilWarpTarget(0x0011, "BGM 0x0109 — Boundless Cliff (Montaña)"),
+            SoleilWarpTarget(0x0400, "BGM 0x010B — Vessel (Barco)"),
+            SoleilWarpTarget(0x0100, "BGM 0x010C — Aqua (Santuario Dytto)"),
+            SoleilWarpTarget(0x0200, "BGM 0x010E — Burning Cave (Santuario Efreet)"),
+            SoleilWarpTarget(0x0002, "BGM 0x010F — Holiness (Capital / Castillo)"),
+            SoleilWarpTarget(0x0300, "BGM 0x0110 — Fortress (Fortaleza 03)"),
+            SoleilWarpTarget(0x0500, "BGM 0x0111 — Stone Place (Templo Piedra 05)"),
+            SoleilWarpTarget(0x0A00, "BGM 0x0112 — Mysterious Green (Templo Verde 0A)"),
+            SoleilWarpTarget(0x0700, "BGM 0x0118 — Raging Wind (Santuario Viento 07)"),
+            SoleilWarpTarget(0x0C00, "BGM 0x0119 — Evil Territory (Fortaleza Final 0C)"),
+            SoleilWarpTarget(0x1400, "BGM 0x011F — Concentration (Circuito Secreto 14)"),
+            SoleilWarpTarget(0x1000, "BGM 0x0120 — Deep Hole (Mazmorra Secreta 10)")
         )
     }
 }

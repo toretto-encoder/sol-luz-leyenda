@@ -4,6 +4,8 @@
 rom_local/
 recomp_local/
 bso/
+bso_sot/
+bso_lc/
 *.ogg
 *.OGG
 *.mp3

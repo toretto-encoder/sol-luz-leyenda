@@ -14,7 +14,8 @@ class MemoryBus;
 
 enum class BgmDriverMode : int {
     None = 0,
-    Soleil = 1
+    Soleil = 1,
+    StoryOfThor = 2
 };
 
 struct BgmState {
@@ -65,6 +66,7 @@ public:
     bool isMuteBgmChannels() const { return muteBgmChannels_; }
     BgmState getBgmState() const;
     void triggerSoleilBgmCommand(uint8_t cmd);
+    void handleThorSoundCommand(uint16_t cmd);
 
     // Metodos internos usados por los callbacks de memoria del Z80
     uint8_t z80ReadByte(uint16_t addr);
@@ -77,6 +79,8 @@ private:
     void handleSoleilSoundCommand(uint8_t value);
     void silenceSoleilBgmHardware();
     void restoreSoleilBgmHardware();
+    void silenceThorBgmHardware();
+    void restoreThorBgmHardware();
 
     struct Impl;
     std::unique_ptr<Impl> impl_;
@@ -107,6 +111,7 @@ private:
     BgmDriverMode bgmDriverMode_{BgmDriverMode::None};
     bool muteBgmChannels_{false};
     int currentBgmId_{0};
+    int savedThorBgmId_{0};
     uint32_t bgmChangeSeq_{0};
     bool bgmPaused_{false};
     uint8_t ymReg0_{0};

@@ -60,6 +60,7 @@ public:
     void applyThorDebugUnlockAll();
     bool warpThorRoom(int roomId);
     int getThorCurrentRoomId() const;
+    void triggerThorBgmCommand(uint16_t cmd);
 
     void setLightCrusaderGodMode(bool enabled);
     void setLightCrusaderDoubleJump(bool enabled);
@@ -113,6 +114,8 @@ private:
     uint16_t thorWarpRoomId_{0};
     uint16_t thorWarpSpawnX_{160};
     uint16_t thorWarpSpawnY_{144};
+    uint16_t thorPendingBgmCmd_{0};
+    uint8_t thorSoundCmdHi_{0};
     std::array<uint8_t, 1024> thorExtSat_{};
     bool lightCrusaderGodMode_{false};
     bool lightCrusaderDoubleJump_{false};

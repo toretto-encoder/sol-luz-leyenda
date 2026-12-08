@@ -80,6 +80,8 @@ void MemoryBus::reset(bool clearSram) {
     pad1ThCounter_ = 0;
     pad1IdleLines_ = 0;
     thorWarpPending_ = false;
+    thorPendingBgmCmd_ = 0U;
+    thorSoundCmdHi_ = 0U;
     thorExtSat_.fill(0);
     lightCrusaderGodMode_ = false;
     lightCrusaderDoubleJump_ = false;
@@ -323,11 +325,19 @@ bool MemoryBus::warpThorRoom(int roomId) {
     if (!rom_->findThorZone(roomId, entry)) {
         return false;
     }
+    // Forzar recarga de BGM de la sala destino tras teletransporte Debug
+    writeWramWord(0x16F2U, 0xFFFFU);
     thorWarpRoomId_ = entry.roomId;
     thorWarpSpawnX_ = entry.spawnX;
     thorWarpSpawnY_ = entry.spawnY;
     thorWarpPending_ = true;
     return true;
+}
+
+void MemoryBus::triggerThorBgmCommand(uint16_t cmd) {
+    if (romGameId_ == GameId::StoryOfThor) {
+        thorPendingBgmCmd_ = cmd;
+    }
 }
 
 int MemoryBus::getThorCurrentRoomId() const {
@@ -774,8 +784,8 @@ uint8_t MemoryBus::read8(uint32_t address) const {
         return 0x00U;
     }
 
-    // 0xA130E0 - 0xA130EB: Registros virtuales de soporte para The Story of Thor (salto de zona y camara)
-    if (romGameId_ == GameId::StoryOfThor && addr >= 0xA130E0U && addr <= 0xA130EBU) {
+    // 0xA130E0 - 0xA130EF: Registros virtuales de soporte para The Story of Thor (salto de zona, camara y BGM)
+    if (romGameId_ == GameId::StoryOfThor && addr >= 0xA130E0U && addr <= 0xA130EFU) {
         uint16_t word = 0U;
         switch (addr & 0x0EU) {
             case 0x00U: word = thorWarpPending_ ? 0x0001U : 0x0000U; break;
@@ -784,6 +794,7 @@ uint8_t MemoryBus::read8(uint32_t address) const {
             case 0x06U: word = thorWarpSpawnY_; break;
             case 0x08U: word = thorCamPadX_; break;
             case 0x0AU: word = thorCamPadY_; break;
+            case 0x0EU: word = thorPendingBgmCmd_; break;
             default: break;
         }
         return ((addr & 1U) == 0U) ? static_cast<uint8_t>(word >> 8)
@@ -997,9 +1008,23 @@ void MemoryBus::write8(uint32_t address, uint8_t value) {
         return;
     }
 
-    // Acuse de salto de zona en The Story of Thor (0xA130E0..0xA130E1)
-    if (romGameId_ == GameId::StoryOfThor && (addr == 0xA130E0U || addr == 0xA130E1U)) {
-        thorWarpPending_ = false;
+    // Registros virtuales escribibles de The Story of Thor:
+    //   0xA130E0..0xA130E1: acuse de salto de zona
+    //   0xA130EC..0xA130ED: notificacion de comando de sonido (hook 0x06042A -> 0x2FFCE0)
+    //   0xA130EE..0xA130EF: acuse de comando BGM Debug (hook 0x060090 -> 0x2FFD00)
+    if (romGameId_ == GameId::StoryOfThor && addr >= 0xA130E0U && addr <= 0xA130EFU) {
+        if (addr == 0xA130E0U || addr == 0xA130E1U) {
+            thorWarpPending_ = false;
+        } else if (addr == 0xA130ECU) {
+            thorSoundCmdHi_ = value;
+        } else if (addr == 0xA130EDU) {
+            if (audio_ != nullptr) {
+                const uint16_t cmd = static_cast<uint16_t>((static_cast<uint16_t>(thorSoundCmdHi_) << 8) | value);
+                audio_->handleThorSoundCommand(cmd);
+            }
+        } else if (addr == 0xA130EEU || addr == 0xA130EFU) {
+            thorPendingBgmCmd_ = 0U;
+        }
         return;
     }
 

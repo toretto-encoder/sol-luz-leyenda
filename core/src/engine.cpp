@@ -31,7 +31,12 @@ bool Engine::loadRom(const uint8_t* data, size_t size, std::string& errorOut) {
     bus_.reset(true);
     vdp_.reset();
     vdp_.setPalMode(false);
-    audio_.setBgmDriverMode(rom_.header().isSoleil ? BgmDriverMode::Soleil : BgmDriverMode::None);
+    const BgmDriverMode bgmMode = rom_.header().isSoleil
+                                      ? BgmDriverMode::Soleil
+                                      : (rom_.header().gameId == GameId::StoryOfThor
+                                             ? BgmDriverMode::StoryOfThor
+                                             : BgmDriverMode::None);
+    audio_.setBgmDriverMode(bgmMode);
     audio_.reset(false);
     cpu_.reset();
     z80CycleAccum_ = 0.0;
@@ -53,7 +58,12 @@ void Engine::resetGame() {
     bus_.setLightCrusaderNoIce(debugNoIce_);
     vdp_.reset();
     vdp_.setPalMode(false);
-    audio_.setBgmDriverMode(rom_.header().isSoleil ? BgmDriverMode::Soleil : BgmDriverMode::None);
+    const BgmDriverMode bgmMode = rom_.header().isSoleil
+                                      ? BgmDriverMode::Soleil
+                                      : (rom_.header().gameId == GameId::StoryOfThor
+                                             ? BgmDriverMode::StoryOfThor
+                                             : BgmDriverMode::None);
+    audio_.setBgmDriverMode(bgmMode);
     audio_.reset(false);
     cpu_.reset();
     z80CycleAccum_ = 0.0;
@@ -286,8 +296,13 @@ float Engine::getBgmFadeGain() const {
 }
 
 void Engine::debugTriggerBgm(int trackId) {
-    if (rom_.isLoaded() && rom_.header().isSoleil && trackId >= 1 && trackId <= 0xFF) {
+    if (!rom_.isLoaded()) {
+        return;
+    }
+    if (rom_.header().isSoleil && trackId >= 1 && trackId <= 0xFF) {
         audio_.triggerSoleilBgmCommand(static_cast<uint8_t>(trackId));
+    } else if (rom_.header().gameId == GameId::StoryOfThor && trackId >= 0x0100 && trackId <= 0x0121) {
+        bus_.triggerThorBgmCommand(static_cast<uint16_t>(trackId));
     }
 }
 
