@@ -1,6 +1,6 @@
 # Estado del Proyecto — Sol, Luz y Leyenda (Trilogía RPG Mega Drive para Android)
 
-> Última actualización: **Fase 8H (en curso — BSO híbrida `.ogg` para *Light Crusader* con 28 pistas `.ogg` + 4 pistas en Mega Drive original al 40 % + título de la canción en vivo en la barra de menú de los 3 juegos)**: soporte completo de BSO híbrida para *Light Crusader* (driver SMPS-68K `0x0673CE`, 28 pistas `.ogg` emparejadas 1:1 por huella acústica chroma y tabla de salas, volumen por defecto 40 %, bucles `LOOPSTART`/`LOOPLENGTH`, continuidad `Original ↔ Remasterizada`, 100 % de SFX originales y fallback automático a Mega Drive en las 4 pistas sin `.ogg`), título de la canción actual (`· ♪ ...`) visible arriba en la barra de menú de *Soleil*, *The Story of Thor* y *Light Crusader*, y probador + zonas BSO en el menú Debug (`sol-luz-leyenda-fase8h-debug.apk`). Pendiente: pequeños detalles gráficos de *Thor* en `1:1` y `8:7` cuando el usuario termine su repaso completo, más el diseño del sistema de logros / perfiles / exportar-importar según decida el usuario.
+> Última actualización: **Fase 8I (en curso — banner dedicado con ID y título de canción en la barra de menú + cabecera compacta `· FULLCHEAT` + corrección del Doble Salto en *Light Crusader*)**: añadida línea dorada dedicada `♪ 0xXX — Nombre [.ogg / MD]` a ancho completo en el menú superior de los 3 juegos (siempre visible incluso en `1:1` y `8:7`), compactada la cabecera de trucos a `· FULLCHEAT`, y corregido el trampolín de Doble Salto en *Light Crusader* (`0x1FFF40`: solo permite el 2.º salto en la cima o cayendo `velZ <= 0`, bloqueado en agua `bit 9` y con impulso controlado `0x00024000` para evitar saltar sobre los muros perimetrales y provocar cambios de pantalla fuera del área jugable; `sol-luz-leyenda-fase8i-debug.apk`). Pendiente: detalles gráficos de *Thor* en `1:1` y `8:7` y futuras fases de logros/perfil/copias.
 
 ## 1. ROMs locales analizadas (NUNCA suben a GitHub — bloqueadas en `.gitignore`)
 - **`rom_local/Soleil (Spain).md`**: `2 MB` (`GM MK-01182-00`, oct 1994), binario directo, Región `'E'` (PAL → motor a 60 Hz), 3 botones (`'J'`), SRAM `8 KB` (`0x200001–0x203FFF`), checksum `0x9878`.
@@ -611,6 +611,22 @@
      - Muestra `· ♪ <Título de la canción>` en la cabecera superior de los 3 juegos (*Soleil*, *The Story of Thor* y *Light Crusader*) actualizándose en vivo en cada cambio de pista.
   4. **Protección CI anti-`bso_lc/` y APK Fase 8H (`build.gradle.kts`, `android-apk.yml`):**
      - Títulos `Soleil 8H`, `Thor 8H`, `Light 8H` y artefacto `sol-luz-leyenda-fase8h-debug.apk` (`versionCode = 80`, `versionName = "0.9.7-fase8h"`).
+- **Fase 8I (en curso — banner de canción siempre visible + cabecera `· FULLCHEAT` + corrección del Doble Salto en *Light Crusader*; *Soleil* y *The Story of Thor* 100 % intactos):**
+  1. **Banner dedicado de canción a ancho completo y cabecera `· FULLCHEAT` (`MainActivity.kt`):**
+     - Añadido `bgmBannerText` (dorado `#FACC15`, ancho completo) justo debajo de la fila de botones mostrando **`♪ 0xXX — <Nombre> [.ogg]`** o **`[MD]`** en los 3 juegos, visible siempre sin recortarse en `1:1`, `8:7` y `16:9`.
+     - Compactada la cabecera de trucos en `titleView` a **`· FULLCHEAT`** cuando hay 2 o más trucos activos.
+  2. **Corrección del Doble Salto en *Light Crusader* (`core/src/rom.cpp`):**
+     - Reubicado el trampolín de `0x00DB92` a `0x1FFF40` (espacio libre): ahora exige `velZ <= 0` (`tst.w $0030(a5); bgt`) para no apilar dos impulsos ascendentes, bloquea el 2.º salto nadando (`btst #9, $0006(a5)`) y aplica un impulso controlado (`$00024000`, 2.25) en lugar de saltar a `0x00DBD4` (`$00030000` / `$00058000`), evitando que Sir David salte por encima de los muros perimetrales 3D y dispare cambios de pantalla fuera del área jugable.
+  3. **APK Fase 8I (`NativeEngine.kt`, `build.gradle.kts`, `android-apk.yml`):**
+     - Títulos `Soleil 8I`, `Thor 8I`, `Light 8I` y artefacto `sol-luz-leyenda-fase8i-debug.apk` (`versionCode = 81`, `versionName = "0.9.8-fase8i"`).
+  4. **Decisiones guardadas para futuras fases de Fase 8 (acordadas con el usuario):**
+     - **Sistema de logros offline — Opción C (Híbrida, estilo PS5/Switch):**
+       - Basado en los retos/sets de RetroAchievements de *Soleil*, *The Story of Thor* y *Light Crusader*, traducidos al castellano y con *triggers* en C++ calibrados directamente sobre las direcciones RAM/SRAM reales de nuestras 3 ROMs europeas/españolas (pausándose automáticamente si hay trucos/Modo Dios activos).
+       - **Visual:** medalla personalizada apagada mientras el logro está bloqueado; al desbloquearlo salta notificación flotante (~3 s) sin pausar y guarda automáticamente una **captura en miniatura del fotograma exacto** en local (0 material con copyright en GitHub); en la vitrina se muestra la medalla (bronce/plata/oro/platino) + la captura real del momento con fecha y hora.
+     - **Perfil con `@usuario` de Telegram + compartir logros:**
+       - Perfil local con el `@usuario` de Telegram del jugador y botón «Compartir logros» que genera una tarjeta visual PNG con su `@usuario`, progreso de los 3 juegos y medallas para compartir directamente por Telegram (sin servidores).
+     - **Exportar / Importar progreso entre consolas (`.sllbackup`):**
+       - Archivo único exportable/importable entre RG Rotate, Retroid Pocket Classic y Retroid Pocket DUO (por Telegram Mensajes Guardados, Drive, SD o USB) con las 3 partidas SRAM, futuros Save States, perfil `@usuario`, logros desbloqueados (con fusión inteligente para no perder logros) y sus miniaturas.
 
 ## 3. Resumen del estado actual y hoja de ruta
 - **Launcher y juegos:** Pantalla **«Sol, Luz y Leyenda»** con *Soleil*, *The Story of Thor* y *Light Crusader* funcionando a 60 Hz, ROM y guardado SRAM independientes por juego (`soleil_save.srm`, `thor_save.srm`, `lightcrusader_save.srm`).

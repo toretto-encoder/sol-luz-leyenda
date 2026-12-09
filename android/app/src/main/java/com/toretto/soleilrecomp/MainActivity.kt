@@ -44,6 +44,7 @@ class MainActivity : Activity() {
     private lateinit var touchControlsView: TouchControlsView
 
     private lateinit var titleView: TextView
+    private lateinit var bgmBannerText: TextView
     private lateinit var statusText: TextView
     private lateinit var headerActionsRow: LinearLayout
     private lateinit var gamesButton: Button
@@ -294,16 +295,27 @@ class MainActivity : Activity() {
         headerActionsRow.addView(toggleControlsButton, headerActionBtnParams())
         headerActionsRow.addView(resetButton, headerActionBtnParams())
 
+        bgmBannerText = TextView(this).apply {
+            maxLines = 1
+            ellipsize = TextUtils.TruncateAt.END
+            setTextColor(Color.parseColor("#FACC15"))
+            setTextSize(TypedValue.COMPLEX_UNIT_SP, 11.5f)
+            setTypeface(typeface, Typeface.BOLD)
+            setPadding(0, dp(3), 0, 0)
+            visibility = View.GONE
+        }
+
         statusText = TextView(this).apply {
             maxLines = 1
             ellipsize = TextUtils.TruncateAt.END
             setTextColor(Color.parseColor("#94A3B8"))
             setTextSize(TypedValue.COMPLEX_UNIT_SP, 10.5f)
-            setPadding(0, dp(3), 0, 0)
+            setPadding(0, dp(2), 0, 0)
         }
 
         headerLayout.addView(headerTopRow)
         headerLayout.addView(headerActionsRow)
+        headerLayout.addView(bgmBannerText)
         headerLayout.addView(statusText)
 
         val gameContainer = FrameLayout(this)
@@ -2468,11 +2480,18 @@ class MainActivity : Activity() {
 
     private fun updateTitleWithRoom(roomId: Int) {
         val bgmId = if (lastReportedBgmId > 0) lastReportedBgmId else 0
-        val bgmName = bsoPlayer.getShortTrackName(bgmId)
-        val bgmTag = if (!bgmName.isNullOrBlank()) " · ♪ $bgmName" else ""
+        if (bgmId > 0 && bsoPlayer.isSlotSupported(activeSlot)) {
+            val trackLabel = bsoPlayer.getTrackDisplayName(bgmId)
+            val srcTag = if (bsoPlayer.remasteredEnabled && bsoPlayer.hasMatchedTrack(bgmId)) "[.ogg]" else "[MD]"
+            bgmBannerText.text = "♪ $trackLabel $srcTag"
+            bgmBannerText.visibility = View.VISIBLE
+        } else {
+            bgmBannerText.visibility = View.GONE
+        }
+
         titleView.text = if (DEBUG_TOOLS_ENABLED) {
-            val godTag = if (engine.isDebugGodMode()) " · DIOS" else ""
-            val osTag = if (engine.isDebugOneShot()) " · 1-HIT" else ""
+            val god = engine.isDebugGodMode()
+            val oneShot = engine.isDebugOneShot()
             when (activeSlot) {
                 GameSlot.STORY_OF_THOR -> {
                     val base = if (roomId >= 0) {
@@ -2480,13 +2499,29 @@ class MainActivity : Activity() {
                     } else {
                         "${activeSlot.shortTitle} · Zona --"
                     }
-                    "$base$godTag$osTag$bgmTag"
+                    val cheatTag = when {
+                        god && oneShot -> " · FULLCHEAT"
+                        god -> " · DIOS"
+                        oneShot -> " · 1-HIT"
+                        else -> ""
+                    }
+                    "$base$cheatTag"
                 }
                 GameSlot.LIGHT_CRUSADER -> {
-                    val djTag = if (engine.isDebugDoubleJump()) " · 2xSALTO" else ""
-                    val windTag = if (engine.isDebugNoWind()) " · -VIENTO" else ""
-                    val iceTag = if (engine.isDebugNoIce()) " · -HIELO" else ""
-                    "${activeSlot.shortTitle} · ${formatLightCrusaderRoomId(roomId)}$godTag$osTag$djTag$windTag$iceTag$bgmTag"
+                    val dj = engine.isDebugDoubleJump()
+                    val wind = engine.isDebugNoWind()
+                    val ice = engine.isDebugNoIce()
+                    val activeCount = listOf(god, oneShot, dj, wind, ice).count { it }
+                    val cheatTag = when {
+                        activeCount >= 2 -> " · FULLCHEAT"
+                        god -> " · DIOS"
+                        oneShot -> " · 1-HIT"
+                        dj -> " · 2xSALTO"
+                        wind -> " · -VIENTO"
+                        ice -> " · -HIELO"
+                        else -> ""
+                    }
+                    "${activeSlot.shortTitle} · ${formatLightCrusaderRoomId(roomId)}$cheatTag"
                 }
                 else -> {
                     val base = if (roomId >= 0) {
@@ -2494,11 +2529,17 @@ class MainActivity : Activity() {
                     } else {
                         "${activeSlot.shortTitle} · Sala --"
                     }
-                    "$base$godTag$osTag$bgmTag"
+                    val cheatTag = when {
+                        god && oneShot -> " · FULLCHEAT"
+                        god -> " · DIOS"
+                        oneShot -> " · 1-HIT"
+                        else -> ""
+                    }
+                    "$base$cheatTag"
                 }
             }
         } else {
-            "${activeSlot.shortTitle}$bgmTag"
+            activeSlot.shortTitle
         }
     }
 
