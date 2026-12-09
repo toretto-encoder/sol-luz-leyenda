@@ -1,6 +1,6 @@
 # Estado del Proyecto — Sol, Luz y Leyenda (Trilogía RPG Mega Drive para Android)
 
-> Última actualización: **Fase 8G (en curso — volumen BSO 35 % para *Thor*, continuidad `Original (MD)` ↔ `Remasterizada (.ogg)`, y `One Shot` + `★ FULLCHEAT` en los 3 juegos)**: volumen por defecto de la BSO de *The Story of Thor* fijado al **35 %** (*Soleil* mantiene 40 %), continuidad/sincronía al alternar entre `Original (MD)` y `Remasterizada (.ogg)` sin reiniciar la pista desde el principio en todos los juegos, nuevo modo **One Shot** (enemigos y jefes mueren de 1 golpe vía registro universal `$A130DE` y trampolines limpios en las 3 ROMs) y botón **`★ FULLCHEAT`** unificado al principio del menú Debug de *Soleil*, *The Story of Thor* y *Light Crusader* (`sol-luz-leyenda-fase8g-debug.apk`). Pendiente para siguiente fase: pequeños detalles gráficos de *Thor* en `1:1` y `8:7` cuando el usuario termine su repaso completo.
+> Última actualización: **Fase 8H (en curso — BSO híbrida `.ogg` para *Light Crusader* con 28 pistas `.ogg` + 4 pistas en Mega Drive original al 40 % + título de la canción en vivo en la barra de menú de los 3 juegos)**: soporte completo de BSO híbrida para *Light Crusader* (driver SMPS-68K `0x0673CE`, 28 pistas `.ogg` emparejadas 1:1 por huella acústica chroma y tabla de salas, volumen por defecto 40 %, bucles `LOOPSTART`/`LOOPLENGTH`, continuidad `Original ↔ Remasterizada`, 100 % de SFX originales y fallback automático a Mega Drive en las 4 pistas sin `.ogg`), título de la canción actual (`· ♪ ...`) visible arriba en la barra de menú de *Soleil*, *The Story of Thor* y *Light Crusader*, y probador + zonas BSO en el menú Debug (`sol-luz-leyenda-fase8h-debug.apk`). Pendiente: pequeños detalles gráficos de *Thor* en `1:1` y `8:7` cuando el usuario termine su repaso completo, más el diseño del sistema de logros / perfiles / exportar-importar según decida el usuario.
 
 ## 1. ROMs locales analizadas (NUNCA suben a GitHub — bloqueadas en `.gitignore`)
 - **`rom_local/Soleil (Spain).md`**: `2 MB` (`GM MK-01182-00`, oct 1994), binario directo, Región `'E'` (PAL → motor a 60 Hz), 3 botones (`'J'`), SRAM `8 KB` (`0x200001–0x203FFF`), checksum `0x9878`.
@@ -597,6 +597,20 @@
      - Añadidos **`★ FULLCHEAT`** y **`One Shot (1 golpe — enemigos/jefes)`** al menú Debug de *Soleil*, *The Story of Thor* y *Light Crusader*, mostrando `· DIOS` y `· 1-HIT` en vivo en la cabecera.
   5. **APK Fase 8G (`NativeEngine.kt`, `build.gradle.kts`, `android-apk.yml`):**
      - Títulos `Soleil 8G`, `Thor 8G`, `Light 8G` y artefacto `sol-luz-leyenda-fase8g-debug.apk` (`versionCode = 79`, `versionName = "0.9.6-fase8g"`).
+  6. **Pendientes anotados para próxima fase (sin compilar aún):**
+     - Mostrar el **título de la canción que está sonando** arriba en la barra de menú para identificar fácilmente cualquier tema.
+     - Corregir detalles gráficos de *The Story of Thor* en `1:1` y `8:7` que el usuario detallará tras su repaso completo.
+- **Fase 8H (en curso — BSO híbrida `.ogg` para *Light Crusader* al 40 % + título de la canción actual en la barra de menú de los 3 juegos; *Soleil* y *The Story of Thor* 100 % intactos):**
+  1. **Driver SMPS-68K de *Light Crusader* (`0x0673CE`) y silenciado híbrido selectivo en C++ (`audio.h/cpp`, `memory_bus.h/cpp`, `engine.cpp`):**
+     - Intercepta en `MemoryBus::write8` los comandos activos de `$FFFFF809` (`0x81..0xA0` = 32 BGM, `0x04` = parar) y el fin de fundido en `$FFFFF804` (`0x28 → 0x00`), más el estado de pausa en `$FFFFF807 == 0xFF` — sin necesidad de parches en ROM.
+     - Usa la bandera nativa del driver `$FFFFF80E` (`0x00` = BGM, `0x80` = SFX, `0x40` = Special SFX) para silenciar únicamente FM (`0x28` Key-On y `0x40..0x4F` TL), PSG (`0x90`) y percusiones DAC de BGM (`$A01FFD == 0x01`), conservando el **100 % de los SFX FM/PSG/DAC (`$A01FFD == 0x80`)** y restaurando al instante todos los registros `TL` desde `ymShadowReg_` al volver a `Original (MD)`.
+  2. **Emparejamiento 1:1 de las 28 pistas `.ogg` + 4 pistas en Mega Drive original (`BsoPlayer.kt`, `MainActivity.kt`, `NativeEngine.kt`):**
+     - Verificado 1:1 por huella acústica chroma y por la tabla de salas `0x007152`: las **28 pistas `.ogg`** de `bso_lc/` (con soporte `LOOPSTART`/`LOOPLENGTH`, volumen por defecto **40 %**, continuidad `Original ↔ Remasterizada` y alias `The Merchant` / `The Merchan`) + **4 pistas sin `.ogg`** (`0x9F` Interiores Green Row, `0x8F`, `0x9E`, `0x8E`) que reproducen automáticamente el audio original de Mega Drive.
+     - Añadido **`★ [8H] Probador de pistas BSO (28 .ogg + 4 MD)`** y los **23 accesos directos de zona BSO** al principio de **Debug → Saltar a zona destacada** en *Light Crusader*.
+  3. **Título de la canción actual en vivo arriba en la barra de menú (`BsoPlayer.kt`, `MainActivity.kt`):**
+     - Muestra `· ♪ <Título de la canción>` en la cabecera superior de los 3 juegos (*Soleil*, *The Story of Thor* y *Light Crusader*) actualizándose en vivo en cada cambio de pista.
+  4. **Protección CI anti-`bso_lc/` y APK Fase 8H (`build.gradle.kts`, `android-apk.yml`):**
+     - Títulos `Soleil 8H`, `Thor 8H`, `Light 8H` y artefacto `sol-luz-leyenda-fase8h-debug.apk` (`versionCode = 80`, `versionName = "0.9.7-fase8h"`).
 
 ## 3. Resumen del estado actual y hoja de ruta
 - **Launcher y juegos:** Pantalla **«Sol, Luz y Leyenda»** con *Soleil*, *The Story of Thor* y *Light Crusader* funcionando a 60 Hz, ROM y guardado SRAM independientes por juego (`soleil_save.srm`, `thor_save.srm`, `lightcrusader_save.srm`).

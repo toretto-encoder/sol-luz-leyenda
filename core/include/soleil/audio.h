@@ -15,7 +15,8 @@ class MemoryBus;
 enum class BgmDriverMode : int {
     None = 0,
     Soleil = 1,
-    StoryOfThor = 2
+    StoryOfThor = 2,
+    LightCrusader = 3
 };
 
 struct BgmState {
@@ -67,6 +68,7 @@ public:
     BgmState getBgmState() const;
     void triggerSoleilBgmCommand(uint8_t cmd);
     void handleThorSoundCommand(uint16_t cmd);
+    void handleLightCrusaderSoundCommand(uint8_t cmd);
 
     // Metodos internos usados por los callbacks de memoria del Z80
     uint8_t z80ReadByte(uint16_t addr);
@@ -81,6 +83,8 @@ private:
     void restoreSoleilBgmHardware();
     void silenceThorBgmHardware();
     void restoreThorBgmHardware();
+    void silenceLightCrusaderBgmHardware();
+    void restoreLightCrusaderBgmHardware();
 
     struct Impl;
     std::unique_ptr<Impl> impl_;

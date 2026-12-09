@@ -160,12 +160,21 @@ void AudioSubsystem::setZ80Reset(bool inReset) {
 }
 
 void AudioSubsystem::writePsg(uint8_t value) {
-    if (bgmDriverMode_ == BgmDriverMode::StoryOfThor && muteBgmChannels_ && (value & 0x90U) == 0x90U) {
-        const uint8_t ch = static_cast<uint8_t>((value >> 5) & 0x03U);
-        const bool thorSfxPsgActive =
-            (bus_ != nullptr) && ((bus_->workRam()[0x0529U] & 0x40U) != 0U);
-        if (ch == 0U || ch == 1U || !thorSfxPsgActive) {
-            value |= 0x0FU; // Silenciar volumen PSG de BGM en Thor (conserva SFX PSG)
+    if (muteBgmChannels_ && (value & 0x90U) == 0x90U) {
+        if (bgmDriverMode_ == BgmDriverMode::StoryOfThor) {
+            const uint8_t ch = static_cast<uint8_t>((value >> 5) & 0x03U);
+            const bool thorSfxPsgActive =
+                (bus_ != nullptr) && ((bus_->workRam()[0x0529U] & 0x40U) != 0U);
+            if (ch == 0U || ch == 1U || !thorSfxPsgActive) {
+                value |= 0x0FU; // Silenciar volumen PSG de BGM en Thor (conserva SFX PSG)
+            }
+        } else if (bgmDriverMode_ == BgmDriverMode::LightCrusader) {
+            // En el driver SMPS-68K de Light Crusader ($0673CE), $FFFFF80E == 0x00 indica
+            // que se esta actualizando BGM (0x80 = SFX, 0x40 = Special SFX).
+            const bool lcIsBgm = (bus_ != nullptr) && (bus_->workRam()[0xF80EU] == 0x00U);
+            if (lcIsBgm) {
+                value |= 0x0FU; // Silenciar volumen PSG de BGM (conserva 100% de SFX PSG)
+            }
         }
     }
     psg_.write(value);
@@ -204,6 +213,12 @@ void AudioSubsystem::setMuteBgmChannels(bool muted) {
         } else if (!muted && muteBgmChannels_) {
             restoreThorBgmHardware();
         }
+    } else if (bgmDriverMode_ == BgmDriverMode::LightCrusader) {
+        if (muted && !muteBgmChannels_) {
+            silenceLightCrusaderBgmHardware();
+        } else if (!muted && muteBgmChannels_) {
+            restoreLightCrusaderBgmHardware();
+        }
     }
     muteBgmChannels_ = muted;
 }
@@ -229,6 +244,14 @@ BgmState AudioSubsystem::getBgmState() const {
         const int att = static_cast<int>(bus_->workRam()[0x008EU]);
         if (att > 0) {
             st.fadeGain = std::clamp(1.0f - (static_cast<float>(att) / 126.0f), 0.0f, 1.0f);
+        }
+    } else if (bgmDriverMode_ == BgmDriverMode::LightCrusader && currentBgmId_ > 0 && bus_ != nullptr) {
+        // En el driver SMPS-68K de Light Crusader (0x0673CE):
+        // $FFFFF807 == 0xFF indica pausa; $FFFFF804 cuenta regresiva de fundido (0x28 -> 0x00).
+        st.paused = (bus_->workRam()[0xF807U] == 0xFFU);
+        const int fadeStep = static_cast<int>(bus_->workRam()[0xF804U]);
+        if (fadeStep > 0) {
+            st.fadeGain = std::clamp(static_cast<float>(fadeStep) / 40.0f, 0.0f, 1.0f);
         }
     }
     return st;
@@ -287,6 +310,23 @@ void AudioSubsystem::handleThorSoundCommand(uint16_t cmd) {
         currentBgmId_ = static_cast<int>(0x0100U | lo);
         bgmPaused_ = false;
         ++bgmChangeSeq_;
+    }
+}
+
+void AudioSubsystem::handleLightCrusaderSoundCommand(uint8_t cmd) {
+    if (bgmDriverMode_ != BgmDriverMode::LightCrusader) {
+        return;
+    }
+    if (cmd >= 0x81U && cmd <= 0xA0U) {
+        currentBgmId_ = static_cast<int>(cmd);
+        bgmPaused_ = false;
+        ++bgmChangeSeq_;
+    } else if (cmd == 0x04U) {
+        if (currentBgmId_ != 0) {
+            currentBgmId_ = 0;
+            bgmPaused_ = false;
+            ++bgmChangeSeq_;
+        }
     }
 }
 
@@ -401,10 +441,69 @@ void AudioSubsystem::restoreThorBgmHardware() {
     impl_->ym2612.write(2U, ymReg1_);
 }
 
+void AudioSubsystem::silenceLightCrusaderBgmHardware() {
+    // En el driver SMPS-68K de Light Crusader, los 6 canales FM de BGM residen en
+    // $FFFFF870 + ch * $30 (ch = 0..5) y el bit 2 indica si un SFX esta usando ese canal.
+    for (uint8_t ch = 0; ch < 6; ++ch) {
+        const bool sfxOverride =
+            (bus_ != nullptr) && ((bus_->workRam()[0xF870U + ch * 0x30U] & 0x04U) != 0U);
+        if (sfxOverride) {
+            continue;
+        }
+        const uint8_t bank = (ch < 3U) ? 0U : 1U;
+        const uint8_t subCh = (ch < 3U) ? ch : static_cast<uint8_t>(ch - 3U);
+        const uint8_t keyCh = (ch < 3U) ? ch : static_cast<uint8_t>(0x04U + subCh);
+        impl_->ym2612.write(0U, 0x28U);
+        impl_->ym2612.write(1U, keyCh);
+        for (uint8_t op = 0; op < 4; ++op) {
+            const uint8_t reg = static_cast<uint8_t>(0x40U + op * 4U + subCh);
+            impl_->ym2612.write(bank * 2U, reg);
+            impl_->ym2612.write(bank * 2U + 1U, 0x7FU);
+        }
+    }
+    // Canales PSG de BGM en $FFFFF990 + ch * $30 (ch = 0..2)
+    for (uint8_t ch = 0; ch < 3; ++ch) {
+        const bool sfxOverride =
+            (bus_ != nullptr) && ((bus_->workRam()[0xF990U + ch * 0x30U] & 0x04U) != 0U);
+        if (!sfxOverride) {
+            psg_.write(static_cast<uint8_t>(0x9FU | (ch << 5)));
+        }
+    }
+    impl_->ym2612.write(0U, ymReg0_);
+    impl_->ym2612.write(2U, ymReg1_);
+}
+
+void AudioSubsystem::restoreLightCrusaderBgmHardware() {
+    for (uint8_t ch = 0; ch < 6; ++ch) {
+        const bool sfxOverride =
+            (bus_ != nullptr) && ((bus_->workRam()[0xF870U + ch * 0x30U] & 0x04U) != 0U);
+        if (sfxOverride) {
+            continue;
+        }
+        const uint8_t bank = (ch < 3U) ? 0U : 1U;
+        const uint8_t subCh = (ch < 3U) ? ch : static_cast<uint8_t>(ch - 3U);
+        for (uint8_t op = 0; op < 4; ++op) {
+            const uint8_t reg = static_cast<uint8_t>(0x40U + op * 4U + subCh);
+            impl_->ym2612.write(bank * 2U, reg);
+            impl_->ym2612.write(bank * 2U + 1U, ymShadowReg_[bank][reg]);
+        }
+    }
+    impl_->ym2612.write(0U, ymReg0_);
+    impl_->ym2612.write(2U, ymReg1_);
+}
+
 void AudioSubsystem::writeZ80Space8(uint32_t offset, uint8_t value) {
     const uint32_t addr = offset & 0xFFFFU;
     if (addr < 0x4000U) {
         const uint16_t ramAddr = static_cast<uint16_t>(addr & 0x1FFFU);
+        // En Light Crusader, el 68K dispara percusiones DAC de BGM escribiendo 0x01 en $A01FFD
+        // (mientras que los SFX DAC escriben 0x80 en $A01FFD).
+        if (bgmDriverMode_ == BgmDriverMode::LightCrusader &&
+            muteBgmChannels_ &&
+            ramAddr == 0x1FFDU &&
+            value == 0x01U) {
+            return;
+        }
         z80Ram_[ramAddr] = value;
         if (bgmDriverMode_ == BgmDriverMode::Soleil && ramAddr == 0x1FFFU && value != 0U) {
             handleSoleilSoundCommand(value);
@@ -417,6 +516,28 @@ void AudioSubsystem::writeZ80Space8(uint32_t offset, uint8_t value) {
             ymReg0_ = value;
         } else if (port == 2U) {
             ymReg1_ = value;
+        } else {
+            if (port == 1U) {
+                ymShadowReg_[0][ymReg0_] = value;
+            } else if (port == 3U) {
+                ymShadowReg_[1][ymReg1_] = value;
+            }
+            if (bgmDriverMode_ == BgmDriverMode::LightCrusader && muteBgmChannels_) {
+                const bool lcIsBgm = (bus_ != nullptr) && (bus_->workRam()[0xF80EU] == 0x00U);
+                if (lcIsBgm) {
+                    if (port == 1U) {
+                        if (ymReg0_ == 0x28U) {
+                            value &= 0x0FU; // Convertir Key-On de BGM en Key-Off
+                        } else if ((ymReg0_ & 0xF0U) == 0x40U) {
+                            value = 0x7FU; // Silenciar TL de BGM en banco 0
+                        }
+                    } else if (port == 3U) {
+                        if ((ymReg1_ & 0xF0U) == 0x40U) {
+                            value = 0x7FU; // Silenciar TL de BGM en banco 1
+                        }
+                    }
+                }
+            }
         }
         impl_->ym2612.write(port, value);
         return;

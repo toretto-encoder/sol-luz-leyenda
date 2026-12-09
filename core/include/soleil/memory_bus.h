@@ -73,6 +73,7 @@ public:
     void applyLightCrusaderDebugUnlockAll();
     bool warpLightCrusaderRoom(int roomId);
     int getLightCrusaderCurrentRoomId() const;
+    void triggerLightCrusaderBgmCommand(uint8_t cmd);
 
     int getCurrentRoomId() const;
 

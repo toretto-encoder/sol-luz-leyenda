@@ -35,7 +35,9 @@ bool Engine::loadRom(const uint8_t* data, size_t size, std::string& errorOut) {
                                       ? BgmDriverMode::Soleil
                                       : (rom_.header().gameId == GameId::StoryOfThor
                                              ? BgmDriverMode::StoryOfThor
-                                             : BgmDriverMode::None);
+                                             : (rom_.header().gameId == GameId::LightCrusader
+                                                    ? BgmDriverMode::LightCrusader
+                                                    : BgmDriverMode::None));
     audio_.setBgmDriverMode(bgmMode);
     audio_.reset(false);
     cpu_.reset();
@@ -66,7 +68,9 @@ void Engine::resetGame() {
                                       ? BgmDriverMode::Soleil
                                       : (rom_.header().gameId == GameId::StoryOfThor
                                              ? BgmDriverMode::StoryOfThor
-                                             : BgmDriverMode::None);
+                                             : (rom_.header().gameId == GameId::LightCrusader
+                                                    ? BgmDriverMode::LightCrusader
+                                                    : BgmDriverMode::None));
     audio_.setBgmDriverMode(bgmMode);
     audio_.reset(false);
     cpu_.reset();
@@ -316,6 +320,8 @@ void Engine::debugTriggerBgm(int trackId) {
         audio_.triggerSoleilBgmCommand(static_cast<uint8_t>(trackId));
     } else if (rom_.header().gameId == GameId::StoryOfThor && trackId >= 0x0100 && trackId <= 0x0121) {
         bus_.triggerThorBgmCommand(static_cast<uint16_t>(trackId));
+    } else if (rom_.header().gameId == GameId::LightCrusader && trackId >= 0x81 && trackId <= 0xA0) {
+        bus_.triggerLightCrusaderBgmCommand(static_cast<uint8_t>(trackId));
     }
 }
 

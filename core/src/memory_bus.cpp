@@ -550,6 +550,14 @@ int MemoryBus::getLightCrusaderCurrentRoomId() const {
     return static_cast<int>(readWramWord(0xF016U));
 }
 
+void MemoryBus::triggerLightCrusaderBgmCommand(uint8_t cmd) {
+    if (romGameId_ != GameId::LightCrusader || cmd == 0U) {
+        return;
+    }
+    // Encolar en $FFFFF80A (cola oficial del driver SMPS-68K 0x067A42)
+    workRam_[0xF80AU] = cmd;
+}
+
 int MemoryBus::getCurrentRoomId() const {
     if (rom_ == nullptr || !rom_->isLoaded()) {
         return -1;
@@ -946,7 +954,15 @@ void MemoryBus::write8(uint32_t address, uint8_t value) {
 
     // Camino rapido: RAM principal del 68000 (64 KB espejados)
     if (addr >= 0xE00000U) {
-        workRam_[addr & 0xFFFFU] = value;
+        const uint32_t off = addr & 0xFFFFU;
+        if (romGameId_ == GameId::LightCrusader && audio_ != nullptr) {
+            if (off == 0xF809U && value != 0xFFU && value != 0x00U) {
+                audio_->handleLightCrusaderSoundCommand(value);
+            } else if (off == 0xF804U && value == 0x00U && workRam_[0xF804U] > 0U) {
+                audio_->handleLightCrusaderSoundCommand(0x04U);
+            }
+        }
+        workRam_[off] = value;
         return;
     }
 

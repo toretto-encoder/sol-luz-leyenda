@@ -88,14 +88,14 @@ class BsoPlayer(private val context: Context) {
     private var trackClockStartMs: Long = -1L
 
     fun isSlotSupported(slot: GameSlot): Boolean =
-        slot == GameSlot.SOLEIL || slot == GameSlot.STORY_OF_THOR
+        slot == GameSlot.SOLEIL || slot == GameSlot.STORY_OF_THOR || slot == GameSlot.LIGHT_CRUSADER
 
     fun loadForSlot(slot: GameSlot) {
         activeSlot = slot
         totalTrackCount = when (slot) {
             GameSlot.SOLEIL -> SOLEIL_TRACKS.size
             GameSlot.STORY_OF_THOR -> THOR_TRACKS.size
-            else -> 0
+            GameSlot.LIGHT_CRUSADER -> LIGHT_CRUSADER_TRACKS.size
         }
         remasteredEnabled = prefs.getBoolean(prefKeyEnabled(slot), false)
         volumePercent = prefs.getInt(prefKeyVolume(slot), defaultVolumeFor(slot)).coerceIn(0, 100)
@@ -215,10 +215,18 @@ class BsoPlayer(private val context: Context) {
         }
     }
 
+    fun getShortTrackName(trackId: Int): String? {
+        if (trackId <= 0) return null
+        val spec = trackSpecFor(activeSlot, trackId)
+        if (spec != null) return spec.canonicalName
+        val hexFmt = if (activeSlot == GameSlot.STORY_OF_THOR) "0x%04X" else "0x%02X"
+        return String.format(Locale.US, hexFmt, trackId)
+    }
+
     private fun trackSpecFor(slot: GameSlot, trackId: Int): TrackSpec? = when (slot) {
         GameSlot.SOLEIL -> SOLEIL_TRACK_BY_ID[trackId]
         GameSlot.STORY_OF_THOR -> THOR_ALL_TRACK_BY_ID[trackId]
-        else -> null
+        GameSlot.LIGHT_CRUSADER -> LIGHT_CRUSADER_ALL_TRACK_BY_ID[trackId]
     }
 
     // Llamado desde el hilo de emulacion (rapido y sin bloqueos) tras cada frame
@@ -831,7 +839,7 @@ class BsoPlayer(private val context: Context) {
         val specs = when (slot) {
             GameSlot.SOLEIL -> SOLEIL_TRACKS
             GameSlot.STORY_OF_THOR -> THOR_TRACKS
-            else -> return 0
+            GameSlot.LIGHT_CRUSADER -> LIGHT_CRUSADER_TRACKS
         }
 
         val foundFiles = mutableMapOf<String, Uri>()
@@ -1012,5 +1020,51 @@ class BsoPlayer(private val context: Context) {
         // Las 34 pistas completas en orden oficial del Sound Test de The Story of Thor
         val THOR_ALL_TRACKS: List<TrackSpec> = THOR_TRACKS + THOR_ORIGINAL_ONLY_TRACKS
         val THOR_ALL_TRACK_BY_ID: Map<Int, TrackSpec> = THOR_ALL_TRACKS.associateBy { it.id }
+
+        // Tabla exacta de las 28 pistas BGM remasterizadas de Light Crusader (driver SMPS-68K 0x0673CE,
+        // tabla de punteros 0x06A00A, IDs 0x81..0xA0), verificadas 1:1 por huella acustica chroma y tabla de salas.
+        val LIGHT_CRUSADER_TRACKS: List<TrackSpec> = listOf(
+            TrackSpec(0x91, "Title"),
+            TrackSpec(0x89, "This Land of Green Row"),
+            TrackSpec(0x96, "King Weeden's Castle"),
+            TrackSpec(0x93, "Green Row Pub"),
+            TrackSpec(0x82, "The Merchant", aliases = listOf("The Merchan")),
+            TrackSpec(0x81, "Magic Fountain"),
+            TrackSpec(0x86, "Status Screen"),
+            TrackSpec(0x84, "Cemetery"),
+            TrackSpec(0x99, "Grave Matters"),
+            TrackSpec(0x9D, "What Lies Ahead"),
+            TrackSpec(0x8A, "Orbs of Power"),
+            TrackSpec(0x8D, "Goblin City"),
+            TrackSpec(0x92, "Creepy Corridors"),
+            TrackSpec(0x90, "Terror!"),
+            TrackSpec(0x9C, "Wizard's Guild"),
+            TrackSpec(0x8B, "Lair of the Magi"),
+            TrackSpec(0x94, "Realms of Mind's Chaos"),
+            TrackSpec(0x95, "Test Our Strength"),
+            TrackSpec(0x98, "Ninja City"),
+            TrackSpec(0x9A, "Zombie City"),
+            TrackSpec(0x9B, "Future"),
+            TrackSpec(0xA0, "Meow!"),
+            TrackSpec(0x85, "Guardian's Watch"),
+            TrackSpec(0x83, "Beat Them!"),
+            TrackSpec(0x87, "Fight for the Light"),
+            TrackSpec(0x88, "Boss"),
+            TrackSpec(0x8C, "Battle with Ramiah"),
+            TrackSpec(0x97, "Ending & Staff Roll")
+        )
+
+        // Las 4 pistas sin .ogg en bso_lc/ se mantienen siempre con el audio original Mega Drive
+        val LIGHT_CRUSADER_ORIGINAL_ONLY_TRACKS: List<TrackSpec> = listOf(
+            TrackSpec(0x9F, "Interiores Green Row (MD)"),
+            TrackSpec(0x8F, "Evento / Fanfarria 1 (MD)", loop = false),
+            TrackSpec(0x9E, "Evento / Fanfarria 2 (MD)", loop = false),
+            TrackSpec(0x8E, "Pista extra (MD)")
+        )
+
+        val LIGHT_CRUSADER_ALL_TRACKS: List<TrackSpec> =
+            LIGHT_CRUSADER_TRACKS + LIGHT_CRUSADER_ORIGINAL_ONLY_TRACKS
+        val LIGHT_CRUSADER_ALL_TRACK_BY_ID: Map<Int, TrackSpec> =
+            LIGHT_CRUSADER_ALL_TRACKS.associateBy { it.id }
     }
 }

@@ -75,6 +75,7 @@ class MainActivity : Activity() {
 
     @Volatile
     private var lastReportedRoomId = Int.MIN_VALUE
+    private var lastReportedBgmId = Int.MIN_VALUE
 
     @Volatile
     private var currentGameHasSixButton = false
@@ -132,10 +133,13 @@ class MainActivity : Activity() {
                 syncBsoFromEngineFrame()
             }
             frameTickCounter++
-            if (DEBUG_TOOLS_ENABLED && !isFullscreen && (frameTickCounter % 10 == 0)) {
-                val curRoom = viewportView.withEngineLock { engine.getDebugCurrentRoom() }
-                if (curRoom != lastReportedRoomId) {
+            if (!isFullscreen && (frameTickCounter % 10 == 0)) {
+                val (curRoom, curBgm) = viewportView.withEngineLock {
+                    engine.getDebugCurrentRoom() to engine.getCurrentBgmId()
+                }
+                if (curRoom != lastReportedRoomId || curBgm != lastReportedBgmId) {
                     lastReportedRoomId = curRoom
+                    lastReportedBgmId = curBgm
                     runOnUiThread {
                         updateTitleWithRoom(curRoom)
                     }
@@ -693,6 +697,7 @@ class MainActivity : Activity() {
         updateBsoButton()
         lastReportedFrameW = -1
         lastReportedRoomId = Int.MIN_VALUE
+        lastReportedBgmId = Int.MIN_VALUE
         updateTitleWithRoom(-1)
 
         if (detectedId != 0 && detectedId != slot.gameId) {
@@ -1695,16 +1700,20 @@ class MainActivity : Activity() {
         var noWindOn = false
         var noIceOn = false
         var oneShotOn = false
+        var curBgmId = 0
         viewportView.withEngineLock {
             roomCount = engine.getDebugZoneIds().size
             doubleJumpOn = engine.isDebugDoubleJump()
             noWindOn = engine.isDebugNoWind()
             noIceOn = engine.isDebugNoIce()
             oneShotOn = engine.isDebugOneShot()
+            curBgmId = engine.getCurrentBgmId()
         }
+        val curBgmText = bsoPlayer.getTrackDisplayName(curBgmId)
         val allCheatsOn = godMode && oneShotOn && doubleJumpOn && noWindOn && noIceOn
         val items = arrayOf(
             "★ FULLCHEAT (Dios + 1-Hit + 2xSalto + -Viento + -Hielo + Todo): ${if (allCheatsOn) "ACTIVO" else "ACTIVAR"}",
+            "★ [8H] Probador de pistas BSO (28 .ogg + 4 MD) [$curBgmText]",
             "Sin ralentizaciones (Turbo 68K): ${if (overclockOn) "ACTIVO" else "OFF (1x)"}",
             "Modo Dios (Invulnerable + Vida/Magia): ${if (godMode) "ACTIVO" else "OFF"}",
             "One Shot (1 golpe — enemigos/jefes): ${if (oneShotOn) "ACTIVO" else "OFF"}",
@@ -1713,7 +1722,7 @@ class MainActivity : Activity() {
             "Sin suelo de hielo (Cheat): ${if (noIceOn) "ACTIVO" else "OFF"}",
             "Desbloquear todo (990 HP + 9999 Oro + Magias + Equipo)",
             "Velocidad rápida: ${ff}x (toca para cambiar)",
-            "★ Saltar a zona destacada (pruebas 8G)...",
+            "★ Saltar a zona destacada (BSO 8H y jefes)...",
             "Sala anterior (-1 / L2) [Actual: $roomTag]",
             "Sala siguiente (+1 / R2) [Actual: $roomTag]",
             "Elegir cualquier sala ($roomCount salas)..."
@@ -1739,7 +1748,8 @@ class MainActivity : Activity() {
                             Toast.LENGTH_LONG
                         ).show()
                     }
-                    1 -> {
+                    1 -> openLightCrusaderBsoTesterMenu()
+                    2 -> {
                         val nextOc = !overclockOn
                         viewportView.withEngineLock { engine.setOverclock68k(nextOc) }
                         Toast.makeText(
@@ -1748,7 +1758,7 @@ class MainActivity : Activity() {
                             Toast.LENGTH_SHORT
                         ).show()
                     }
-                    2 -> {
+                    3 -> {
                         val next = !godMode
                         viewportView.withEngineLock { engine.setDebugGodMode(next) }
                         updateTitleWithRoom(curRoom)
@@ -1758,7 +1768,7 @@ class MainActivity : Activity() {
                             Toast.LENGTH_SHORT
                         ).show()
                     }
-                    3 -> {
+                    4 -> {
                         val nextOs = !oneShotOn
                         viewportView.withEngineLock { engine.setDebugOneShot(nextOs) }
                         updateTitleWithRoom(curRoom)
@@ -1768,7 +1778,7 @@ class MainActivity : Activity() {
                             Toast.LENGTH_SHORT
                         ).show()
                     }
-                    4 -> {
+                    5 -> {
                         val nextDj = !doubleJumpOn
                         viewportView.withEngineLock { engine.setDebugDoubleJump(nextDj) }
                         updateTitleWithRoom(curRoom)
@@ -1778,7 +1788,7 @@ class MainActivity : Activity() {
                             Toast.LENGTH_SHORT
                         ).show()
                     }
-                    5 -> {
+                    6 -> {
                         val nextWind = !noWindOn
                         viewportView.withEngineLock { engine.setDebugNoWind(nextWind) }
                         updateTitleWithRoom(curRoom)
@@ -1788,7 +1798,7 @@ class MainActivity : Activity() {
                             Toast.LENGTH_SHORT
                         ).show()
                     }
-                    6 -> {
+                    7 -> {
                         val nextIce = !noIceOn
                         viewportView.withEngineLock { engine.setDebugNoIce(nextIce) }
                         updateTitleWithRoom(curRoom)
@@ -1798,7 +1808,7 @@ class MainActivity : Activity() {
                             Toast.LENGTH_SHORT
                         ).show()
                     }
-                    7 -> {
+                    8 -> {
                         viewportView.withEngineLock { engine.debugUnlockAll() }
                         Toast.makeText(
                             this,
@@ -1806,7 +1816,7 @@ class MainActivity : Activity() {
                             Toast.LENGTH_SHORT
                         ).show()
                     }
-                    8 -> {
+                    9 -> {
                         val nextFf = when (ff) {
                             1 -> 2
                             2 -> 3
@@ -1815,10 +1825,10 @@ class MainActivity : Activity() {
                         viewportView.fastForwardMultiplier = nextFf
                         Toast.makeText(this, "Velocidad: ${nextFf}x", Toast.LENGTH_SHORT).show()
                     }
-                    9 -> openLightCrusaderCuratedWarpMenu()
-                    10 -> stepLightCrusaderDebugRoom(-1, closeMenu = true)
-                    11 -> stepLightCrusaderDebugRoom(1, closeMenu = true)
-                    12 -> openLightCrusaderAllRoomsWarpMenu(curRoom)
+                    10 -> openLightCrusaderCuratedWarpMenu()
+                    11 -> stepLightCrusaderDebugRoom(-1, closeMenu = true)
+                    12 -> stepLightCrusaderDebugRoom(1, closeMenu = true)
+                    13 -> openLightCrusaderAllRoomsWarpMenu(curRoom)
                 }
             }
             .setNegativeButton("Cerrar", null)
@@ -1827,18 +1837,37 @@ class MainActivity : Activity() {
 
     private fun openLightCrusaderCuratedWarpMenu() {
         val entries = arrayOf(
+            0x0009 to "★ [8H] BGM 0x89 — This Land of Green Row (P0-09)",
+            0x0000 to "★ [8H] BGM 0x96 — King Weeden's Castle (P0-00)",
+            0x0012 to "★ [8H] BGM 0x93 — Green Row Pub (P0-12)",
+            0x0016 to "★ [8H] BGM 0x82 — The Merchant (P0-16)",
+            0x0003 to "★ [8H] BGM 0x81 — Magic Fountain (P0-03)",
+            0x000D to "★ [8H] BGM 0x9F — Interiores Green Row [MD] (P0-0D)",
+            0x0100 to "★ [8H] BGM 0x84 — Cemetery (P1-00)",
+            0x0103 to "★ [8H] BGM 0x83 — Beat Them! (P1-03)",
+            0x0107 to "★ [8H] BGM 0x9D — What Lies Ahead (P1-07)",
+            0x010E to "★ [8H] BGM 0xA0 — Meow! Sala Gato (P1-0E)",
+            0x0200 to "★ [8H] BGM 0x8A — Orbs of Power (P2-00)",
+            0x0306 to "★ [8H] BGM 0x8D — Goblin City (P3-06)",
+            0x030B to "★ [8H] BGM 0x92 — Creepy Corridors (P3-0B)",
+            0x0303 to "★ [8H] BGM 0x90 — Terror! (P3-03)",
+            0x0407 to "★ [8H] BGM 0x9C — Wizard's Guild (P4-07)",
+            0x0408 to "★ [8H] BGM 0x8B — Lair of the Magi (P4-08)",
+            0x0500 to "★ [8H] BGM 0x94 — Realms of Mind's Chaos (P5-00)",
+            0x0507 to "★ [8H] BGM 0x88 — Boss (P5-07)",
+            0x050F to "★ [8H] BGM 0x98 — Ninja City (P5-0F)",
+            0x051D to "★ [8H] BGM 0x9A — Zombie City (P5-1D)",
+            0x0524 to "★ [8H] BGM 0x9B — Future (P5-24)",
+            0x0532 to "★ [8H] BGM 0x95 — Test Our Strength (P5-32)",
+            0x0700 to "★ [8H] BGM 0x97 — Ending & Staff Roll (P7-00)",
             0x0531 to "★ [7Z2] Jefe Dragón — P5-31 (Planta B5)",
-            0x0016 to "★ [7Z] Tienda diálogo SI/NO — P0-16 (Ciudad)",
             0x042C to "★ [7X] Jefe Escorpión — P4-2C (Planta B4)",
             0x052A to "★ [7X] Masa — P5-2A (Planta B5)",
-            0x0538 to "★ [7X] Tanque — P5-38 (Planta B5)",
-            0x0127 to "★ [7X] Agua sin corriente (nadando) — P1-27 (Planta B1)",
-            0x0408 to "★ [7X] Viento a ráfagas — P4-08 (Planta B4)",
-            0x041C to "★ [7X] Hielo resbaladizo — P4-1C (Planta B4)"
+            0x0538 to "★ [7X] Tanque — P5-38 (Planta B5)"
         )
         val labels = Array(entries.size) { i -> entries[i].second }
         AlertDialog.Builder(this)
-            .setTitle("Zonas de prueba · Light Crusader 7Z2")
+            .setTitle("Zonas BSO y pruebas · Light Crusader 8H")
             .setItems(labels) { _, idx ->
                 warpLightCrusaderRoomAndResume(entries[idx].first)
             }
@@ -2238,6 +2267,36 @@ class MainActivity : Activity() {
             .show()
     }
 
+    private fun openLightCrusaderBsoTesterMenu() {
+        val curId = viewportView.withEngineLock { engine.getCurrentBgmId() }
+        val tracks = BsoPlayer.LIGHT_CRUSADER_ALL_TRACKS
+        val labels = tracks.map { spec ->
+            val hasOgg = bsoPlayer.hasMatchedTrack(spec.id)
+            val tag = if (hasOgg) "♪ .ogg" else "MD"
+            val mark = if (spec.id == curId) " ◀" else ""
+            String.format("0x%02X — %s [%s]%s", spec.id, spec.canonicalName, tag, mark)
+        }.toTypedArray()
+
+        AlertDialog.Builder(this)
+            .setTitle("Probador BSO Light Crusader (28 .ogg + 4 MD)")
+            .setItems(labels) { _, idx ->
+                val spec = tracks[idx]
+                viewportView.withEngineLock {
+                    engine.debugTriggerBgm(spec.id)
+                }
+                Toast.makeText(
+                    this,
+                    String.format("Reproduciendo 0x%02X — %s", spec.id, spec.canonicalName),
+                    Toast.LENGTH_SHORT
+                ).show()
+            }
+            .setNeutralButton("Cambiar MD / .ogg") { _, _ ->
+                openBsoDialog()
+            }
+            .setNegativeButton("Atrás") { _, _ -> openDebugMenu() }
+            .show()
+    }
+
     private fun openRomPickerForSlot(slot: GameSlot) {
         pendingRomPickerSlot = slot
         val intent = Intent(Intent.ACTION_OPEN_DOCUMENT).apply {
@@ -2408,6 +2467,9 @@ class MainActivity : Activity() {
     }
 
     private fun updateTitleWithRoom(roomId: Int) {
+        val bgmId = if (lastReportedBgmId > 0) lastReportedBgmId else 0
+        val bgmName = bsoPlayer.getShortTrackName(bgmId)
+        val bgmTag = if (!bgmName.isNullOrBlank()) " · ♪ $bgmName" else ""
         titleView.text = if (DEBUG_TOOLS_ENABLED) {
             val godTag = if (engine.isDebugGodMode()) " · DIOS" else ""
             val osTag = if (engine.isDebugOneShot()) " · 1-HIT" else ""
@@ -2418,13 +2480,13 @@ class MainActivity : Activity() {
                     } else {
                         "${activeSlot.shortTitle} · Zona --"
                     }
-                    "$base$godTag$osTag"
+                    "$base$godTag$osTag$bgmTag"
                 }
                 GameSlot.LIGHT_CRUSADER -> {
                     val djTag = if (engine.isDebugDoubleJump()) " · 2xSALTO" else ""
                     val windTag = if (engine.isDebugNoWind()) " · -VIENTO" else ""
                     val iceTag = if (engine.isDebugNoIce()) " · -HIELO" else ""
-                    "${activeSlot.shortTitle} · ${formatLightCrusaderRoomId(roomId)}$godTag$osTag$djTag$windTag$iceTag"
+                    "${activeSlot.shortTitle} · ${formatLightCrusaderRoomId(roomId)}$godTag$osTag$djTag$windTag$iceTag$bgmTag"
                 }
                 else -> {
                     val base = if (roomId >= 0) {
@@ -2432,28 +2494,36 @@ class MainActivity : Activity() {
                     } else {
                         "${activeSlot.shortTitle} · Sala --"
                     }
-                    "$base$godTag$osTag"
+                    "$base$godTag$osTag$bgmTag"
                 }
             }
         } else {
-            activeSlot.shortTitle
+            "${activeSlot.shortTitle}$bgmTag"
         }
     }
 
     private fun updateUiState() {
-        val (summary, loaded, curRoom) = viewportView.withEngineLock {
-            Triple(engine.getStatusSummary(), engine.isRomLoaded(), engine.getDebugCurrentRoom())
+        var summary = ""
+        var isLoaded = false
+        var curRoom = -1
+        var curBgm = 0
+        viewportView.withEngineLock {
+            summary = engine.getStatusSummary()
+            isLoaded = engine.isRomLoaded()
+            curRoom = engine.getDebugCurrentRoom()
+            curBgm = engine.getCurrentBgmId()
         }
         lastReportedRoomId = curRoom
+        lastReportedBgmId = curBgm
         updateTitleWithRoom(curRoom)
         statusText.text = summary
-        headerActionsRow.visibility = if (loaded) View.VISIBLE else View.GONE
-        resetButton.visibility = if (loaded) View.VISIBLE else View.GONE
-        remapButton.visibility = if (loaded) View.VISIBLE else View.GONE
-        toggleControlsButton.visibility = if (loaded) View.VISIBLE else View.GONE
-        muteButton.visibility = if (loaded) View.VISIBLE else View.GONE
+        headerActionsRow.visibility = if (isLoaded) View.VISIBLE else View.GONE
+        resetButton.visibility = if (isLoaded) View.VISIBLE else View.GONE
+        remapButton.visibility = if (isLoaded) View.VISIBLE else View.GONE
+        toggleControlsButton.visibility = if (isLoaded) View.VISIBLE else View.GONE
+        muteButton.visibility = if (isLoaded) View.VISIBLE else View.GONE
         if (DEBUG_TOOLS_ENABLED) {
-            debugButton.visibility = if (loaded) View.VISIBLE else View.GONE
+            debugButton.visibility = if (isLoaded) View.VISIBLE else View.GONE
         }
     }
 
