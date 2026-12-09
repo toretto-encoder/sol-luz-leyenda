@@ -532,6 +532,50 @@ void RomImage::applySoleilRuntimePatches(bool expandSprites, int hudOffsetY) {
             patchWord16(0x01C50CU, 0x4E71U);
         }
     }
+
+    // 4) Ordenacion Y de sprites sin envoltorio en franja superior mdY < 0 de 1:1 / 8:7 (Fase 8L):
+    //    En 0x01957E y 0x0306C4, Soleil hacia `andi.w #$01FF, d5; lsl.w #6, d5`. Al subir un sprite
+    //    a mdY < 0, d5 negativo (ej. -4 = 0xFFFC) envolvia a +508 (0x01FC), saltando delante de todo
+    //    y poniendo sombras por encima del personaje. Desplazamos d5 != 0 en +128 (acotado a [1..0x01FF])
+    //    y mantenemos d5 == 0 como 0 (sombras de suelo siempre detras).
+    if (data_.size() >= 0x1F8000U &&
+        read16(0x01957EU) == 0x0245U && read16(0x019580U) == 0x01FFU && read16(0x019582U) == 0xED4DU &&
+        read16(0x0306C4U) == 0x0245U && read16(0x0306C6U) == 0x01FFU && read16(0x0306C8U) == 0xED4DU) {
+        bool sortFree = true;
+        for (uint32_t a = 0x1F7C40U; a < 0x1F7C60U; ++a) {
+            if (data_[a] != 0xFFU && data_[a] != 0x00U) {
+                sortFree = false;
+                break;
+            }
+        }
+        if (sortFree) {
+            static constexpr uint16_t kSoleilSpriteSortStub[] = {
+                // 0x1F7C40:
+                0x4A45U,                   // tst.w  d5 (d5 == 0 -> sombra de fondo)
+                0x6714U,                   // beq.s  0x1F7C58
+                0x0645U, 0x0080U,          // addi.w #$0080, d5 (desplazar signed [-127..+383] -> [1..511])
+                0x6E04U,                   // bgt.s  0x1F7C4E
+                0x7A01U,                   // moveq  #1, d5
+                0x600AU,                   // bra.s  0x1F7C58
+                // check_max (0x1F7C4E):
+                0x0C45U, 0x01FFU,          // cmpi.w #$01FF, d5
+                0x6F04U,                   // ble.s  0x1F7C58
+                0x3A3CU, 0x01FFU,          // move.w #$01FF, d5
+                // done (0x1F7C58):
+                0xED4DU,                   // lsl.w  #6, d5
+                0x4E75U                    // rts
+            };
+            for (size_t i = 0; i < sizeof(kSoleilSpriteSortStub) / sizeof(kSoleilSpriteSortStub[0]); ++i) {
+                patchWord16(0x1F7C40U + static_cast<uint32_t>(i * 2U), kSoleilSpriteSortStub[i]);
+            }
+            patchWord16(0x01957EU, 0x4EB9U);
+            patchWord16(0x019580U, 0x001FU);
+            patchWord16(0x019582U, 0x7C40U);
+            patchWord16(0x0306C4U, 0x4EB9U);
+            patchWord16(0x0306C6U, 0x001FU);
+            patchWord16(0x0306C8U, 0x7C40U);
+        }
+    }
 }
 
 void RomImage::scanThorData() {

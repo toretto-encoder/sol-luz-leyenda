@@ -469,6 +469,13 @@ void AudioSubsystem::silenceLightCrusaderBgmHardware() {
             psg_.write(static_cast<uint8_t>(0x9FU | (ch << 5)));
         }
     }
+    // Si no hay un SFX DAC activo (bit 7 de $1FFC/$1FFD == 0), detener cualquier muestra DAC de BGM
+    // en curso y poner YM2612 0x2A en silencio neutro (0x80) para evitar petardeos en canciones FM=6.
+    if ((z80Ram_[0x1FFCU] & 0x80U) == 0U && (z80Ram_[0x1FFDU] & 0x80U) == 0U) {
+        z80Ram_[0x1FFDU] = 0x00U;
+        impl_->ym2612.write(0U, 0x2AU);
+        impl_->ym2612.write(1U, 0x80U);
+    }
     impl_->ym2612.write(0U, ymReg0_);
     impl_->ym2612.write(2U, ymReg1_);
 }
@@ -496,13 +503,16 @@ void AudioSubsystem::writeZ80Space8(uint32_t offset, uint8_t value) {
     const uint32_t addr = offset & 0xFFFFU;
     if (addr < 0x4000U) {
         const uint16_t ramAddr = static_cast<uint16_t>(addr & 0x1FFFU);
-        // En Light Crusader, el 68K dispara percusiones DAC de BGM escribiendo 0x01 en $A01FFD
-        // (mientras que los SFX DAC escriben 0x80 en $A01FFD).
-        if (bgmDriverMode_ == BgmDriverMode::LightCrusader &&
-            muteBgmChannels_ &&
-            ramAddr == 0x1FFDU &&
-            value == 0x01U) {
-            return;
+        // En Light Crusader, el 68K dispara percusiones DAC de BGM escribiendo los 8 registros
+        // $A01FE6..$A01FFE y $A01FFD = 0x01 mientras $FFFFF80E == 0x00 (en SFX $F80E == 0x80).
+        // Bloquear todo el bloque $1FE0..$1FFF durante BGM evita que los punteros de muestra del Z80
+        // se corrompan a mitad de reproduccion (causa del petardeo en las 7 canciones FM=6).
+        if (bgmDriverMode_ == BgmDriverMode::LightCrusader && muteBgmChannels_ &&
+            ramAddr >= 0x1FE0U && ramAddr <= 0x1FFFU) {
+            const bool lcIsBgm = (bus_ != nullptr) && (bus_->workRam()[0xF80EU] == 0x00U);
+            if (lcIsBgm) {
+                return;
+            }
         }
         z80Ram_[ramAddr] = value;
         if (bgmDriverMode_ == BgmDriverMode::Soleil && ramAddr == 0x1FFFU && value != 0U) {
@@ -637,6 +647,14 @@ void AudioSubsystem::z80WriteByte(uint16_t addr, uint8_t value) {
                             value = 0x7FU; // Silenciar TL de BGM en banco 1 (FM3/FM4)
                         }
                     }
+                }
+            } else if (bgmDriverMode_ == BgmDriverMode::LightCrusader && muteBgmChannels_ &&
+                       port == 1U && ymReg0_ == 0x2AU) {
+                // Silenciar cualquier muestra DAC residual de BGM en Light Crusader (conserva SFX DAC bit 7)
+                const bool lcSfxDacActive =
+                    ((z80Ram_[0x1FFCU] & 0x80U) != 0U) || ((z80Ram_[0x1FFDU] & 0x80U) != 0U);
+                if (!lcSfxDacActive) {
+                    value = 0x80U;
                 }
             }
         }

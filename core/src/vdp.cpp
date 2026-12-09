@@ -144,6 +144,34 @@ std::string Vdp::lightCrusaderBossDiagLine() const {
     return std::string(buf);
 }
 
+std::string Vdp::soleilRoom27DiagLine() const {
+    if (rom_ == nullptr || !rom_->isLoaded() || !rom_->header().isSoleil || workRam_ == nullptr) {
+        return {};
+    }
+    if (readWramWord(0xFE76U) != 0x0027U) {
+        return {};
+    }
+    const uint16_t a56c = readWramWord(0xA56CU);
+    const uint16_t a54a = readWramWord(0xA54AU);
+    const uint16_t topMeta = readWramWord(0x6C08U) & 0x03FFU;
+    const uint16_t botMeta = readWramWord(0x6FC8U) & 0x03FFU;
+    const int vB = static_cast<int>(vsram_[1] & 0x03FFU);
+    char buf[128];
+    std::snprintf(buf, sizeof(buf),
+                  "S27: R11=%02X cB=%d tB=%d A56C=%X A54A=%X 6C04=%02X%02X top=%03X bot=%03X vB=%03X",
+                  static_cast<unsigned>(regs_[11]),
+                  mapCtx_.clampPlaneBVertical ? 1 : 0,
+                  mapCtx_.targetPlaneB ? 1 : 0,
+                  static_cast<unsigned>(a56c),
+                  static_cast<unsigned>(a54a),
+                  static_cast<unsigned>(workRam_[0x6C04U]),
+                  static_cast<unsigned>(workRam_[0x6C05U]),
+                  static_cast<unsigned>(topMeta),
+                  static_cast<unsigned>(botMeta),
+                  static_cast<unsigned>(vB));
+    return std::string(buf);
+}
+
 bool Vdp::isSoleilWorldMap() const {
     return mapCtx_.active && mapCtx_.isWorldMap;
 }
