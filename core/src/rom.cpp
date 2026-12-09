@@ -533,16 +533,17 @@ void RomImage::applySoleilRuntimePatches(bool expandSprites, int hudOffsetY) {
         }
     }
 
-    // 4) Ordenacion Y de sprites sin envoltorio en franja superior mdY < 0 de 1:1 / 8:7 (Fase 8L):
-    //    En 0x01957E y 0x0306C4, Soleil hacia `andi.w #$01FF, d5; lsl.w #6, d5`. Al subir un sprite
-    //    a mdY < 0, d5 negativo (ej. -4 = 0xFFFC) envolvia a +508 (0x01FC), saltando delante de todo
-    //    y poniendo sombras por encima del personaje. Desplazamos d5 != 0 en +128 (acotado a [1..0x01FF])
-    //    y mantenemos d5 == 0 como 0 (sombras de suelo siempre detras).
+    // 4) Ordenacion Y de sprites sin envoltorio en franja superior mdY < 0 de 1:1 / 8:7 (Fase 8M):
+    //    En 0x01957E y 0x0306C4, Soleil hacia `andi.w #$01FF, d5; lsl.w #6, d5`. Las 10 rutinas de
+    //    sombras de suelo (p. ej. 0x01D0D2 y 0x01D132) pasan d5 = 1 (y otros marcadores d5 = 0).
+    //    Mantenemos d5 == 0 y d5 == 1 intactos (bls.s sin signo: solo 0 y 1, nunca negativos) y
+    //    desplazamos el resto en +128 acotado a [2..0x01FF] con move.w (preservando los 16 bits
+    //    altos de d5), garantizando que las sombras queden SIEMPRE detras en toda la pantalla 1:1/8:7.
     if (data_.size() >= 0x1F8000U &&
         read16(0x01957EU) == 0x0245U && read16(0x019580U) == 0x01FFU && read16(0x019582U) == 0xED4DU &&
         read16(0x0306C4U) == 0x0245U && read16(0x0306C6U) == 0x01FFU && read16(0x0306C8U) == 0xED4DU) {
         bool sortFree = true;
-        for (uint32_t a = 0x1F7C40U; a < 0x1F7C60U; ++a) {
+        for (uint32_t a = 0x1F7C40U; a < 0x1F7C68U; ++a) {
             if (data_[a] != 0xFFU && data_[a] != 0x00U) {
                 sortFree = false;
                 break;
@@ -551,17 +552,18 @@ void RomImage::applySoleilRuntimePatches(bool expandSprites, int hudOffsetY) {
         if (sortFree) {
             static constexpr uint16_t kSoleilSpriteSortStub[] = {
                 // 0x1F7C40:
-                0x4A45U,                   // tst.w  d5 (d5 == 0 -> sombra de fondo)
-                0x6714U,                   // beq.s  0x1F7C58
-                0x0645U, 0x0080U,          // addi.w #$0080, d5 (desplazar signed [-127..+383] -> [1..511])
-                0x6E04U,                   // bgt.s  0x1F7C4E
-                0x7A01U,                   // moveq  #1, d5
-                0x600AU,                   // bra.s  0x1F7C58
-                // check_max (0x1F7C4E):
+                0x0C45U, 0x0001U,          // cmpi.w #$0001, d5 (d5 == 0 o 1 -> sombras/suelo siempre detras)
+                0x631AU,                   // bls.s  0x1F7C60 (unsigned <= 1)
+                0x0645U, 0x0080U,          // addi.w #$0080, d5 ([-126..+383] -> [2..511], siempre > 1)
+                0x0C45U, 0x0002U,          // cmpi.w #$0002, d5
+                0x6C06U,                   // bge.s  0x1F7C56
+                0x3A3CU, 0x0002U,          // move.w #$0002, d5 (word: conserva 16 bits altos de d5)
+                0x600AU,                   // bra.s  0x1F7C60
+                // check_max (0x1F7C56):
                 0x0C45U, 0x01FFU,          // cmpi.w #$01FF, d5
-                0x6F04U,                   // ble.s  0x1F7C58
+                0x6F04U,                   // ble.s  0x1F7C60
                 0x3A3CU, 0x01FFU,          // move.w #$01FF, d5
-                // done (0x1F7C58):
+                // done (0x1F7C60):
                 0xED4DU,                   // lsl.w  #6, d5
                 0x4E75U                    // rts
             };

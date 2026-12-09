@@ -1849,13 +1849,14 @@ class MainActivity : Activity() {
 
     private fun openLightCrusaderCuratedWarpMenu() {
         val entries = arrayOf(
+            0x0105 to "★ [8M] BGM 0x84 — Grave Matters (P1-05)",
+            0x000D to "★ [8M] BGM 0x9F — Cemetery (P0-0D)",
             0x0009 to "★ [8H] BGM 0x89 — This Land of Green Row (P0-09)",
             0x0000 to "★ [8H] BGM 0x96 — King Weeden's Castle (P0-00)",
             0x0012 to "★ [8H] BGM 0x93 — Green Row Pub (P0-12)",
             0x0016 to "★ [8H] BGM 0x82 — The Merchant (P0-16)",
             0x0003 to "★ [8H] BGM 0x81 — Magic Fountain (P0-03)",
-            0x000D to "★ [8L] BGM 0x9F — Cemetery (P0-0D)",
-            0x0100 to "★ [8L] BGM 0x84 — Mazmorra B1 [MD] (P1-00)",
+            0x0100 to "★ [8M] BGM 0x84 — Grave Matters (P1-00)",
             0x0103 to "★ [8H] BGM 0x83 — Beat Them! (P1-03)",
             0x0107 to "★ [8H] BGM 0x9D — What Lies Ahead (P1-07)",
             0x010E to "★ [8H] BGM 0xA0 — Meow! Sala Gato (P1-0E)",
@@ -2673,9 +2674,9 @@ class MainActivity : Activity() {
         private const val SLOT_MENU = 8
 
         private val SOLEIL_CURATED_ROOMS = listOf(
-            SoleilWarpTarget(0x27, "★ [8K] Palacio del Cielo — Cielo 1:1 / 8:7"),
-            SoleilWarpTarget(0x2F, "★ [8K] Sombras sprites 1:1 / 8:7 (Sala 0x2F)"),
-            SoleilWarpTarget(0x8B, "★ [8K] Sombras sprites 1:1 / 8:7 (Sala 0x8B)"),
+            SoleilWarpTarget(0x27, "★ [8M] Palacio del Cielo — Cielo 1:1 / 8:7"),
+            SoleilWarpTarget(0x2F, "★ [8M] Sombras sprites 1:1 / 8:7 (Sala 0x2F)"),
+            SoleilWarpTarget(0x8B, "★ [8M] Sombras sprites 1:1 / 8:7 (Sala 0x8B)"),
             SoleilWarpTarget(0x6E, "★ [8K] Texto «¡por» corregido (Sala 0x6E)"),
             SoleilWarpTarget(0x85, "★ [8K] Iglesia pasado — Texto «hubo» (0x85)"),
             SoleilWarpTarget(0x01, "★ [8K] Pueblo Soleil — Entrada Iglesia (0x01)"),

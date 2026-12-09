@@ -1032,7 +1032,7 @@ class BsoPlayer(private val context: Context) {
             TrackSpec(0x81, "Magic Fountain"),
             TrackSpec(0x86, "Status Screen"),
             TrackSpec(0x9F, "Cemetery"),
-            TrackSpec(0x99, "Grave Matters"),
+            TrackSpec(0x84, "Grave Matters"),
             TrackSpec(0x9D, "What Lies Ahead"),
             TrackSpec(0x8A, "Orbs of Power"),
             TrackSpec(0x8D, "Goblin City"),
@@ -1056,7 +1056,7 @@ class BsoPlayer(private val context: Context) {
 
         // Las 4 pistas sin .ogg en bso_lc/ se mantienen siempre con el audio original Mega Drive
         val LIGHT_CRUSADER_ORIGINAL_ONLY_TRACKS: List<TrackSpec> = listOf(
-            TrackSpec(0x84, "Mazmorra B1 (MD)"),
+            TrackSpec(0x99, "Pista extra 2 (MD)"),
             TrackSpec(0x8F, "Evento / Fanfarria 1 (MD)", loop = false),
             TrackSpec(0x9E, "Evento / Fanfarria 2 (MD)", loop = false),
             TrackSpec(0x8E, "Pista extra (MD)")

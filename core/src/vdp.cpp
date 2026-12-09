@@ -144,34 +144,6 @@ std::string Vdp::lightCrusaderBossDiagLine() const {
     return std::string(buf);
 }
 
-std::string Vdp::soleilRoom27DiagLine() const {
-    if (rom_ == nullptr || !rom_->isLoaded() || !rom_->header().isSoleil || workRam_ == nullptr) {
-        return {};
-    }
-    if (readWramWord(0xFE76U) != 0x0027U) {
-        return {};
-    }
-    const uint16_t a56c = readWramWord(0xA56CU);
-    const uint16_t a54a = readWramWord(0xA54AU);
-    const uint16_t topMeta = readWramWord(0x6C08U) & 0x03FFU;
-    const uint16_t botMeta = readWramWord(0x6FC8U) & 0x03FFU;
-    const int vB = static_cast<int>(vsram_[1] & 0x03FFU);
-    char buf[128];
-    std::snprintf(buf, sizeof(buf),
-                  "S27: R11=%02X cB=%d tB=%d A56C=%X A54A=%X 6C04=%02X%02X top=%03X bot=%03X vB=%03X",
-                  static_cast<unsigned>(regs_[11]),
-                  mapCtx_.clampPlaneBVertical ? 1 : 0,
-                  mapCtx_.targetPlaneB ? 1 : 0,
-                  static_cast<unsigned>(a56c),
-                  static_cast<unsigned>(a54a),
-                  static_cast<unsigned>(workRam_[0x6C04U]),
-                  static_cast<unsigned>(workRam_[0x6C05U]),
-                  static_cast<unsigned>(topMeta),
-                  static_cast<unsigned>(botMeta),
-                  static_cast<unsigned>(vB));
-    return std::string(buf);
-}
-
 bool Vdp::isSoleilWorldMap() const {
     return mapCtx_.active && mapCtx_.isWorldMap;
 }
@@ -1690,9 +1662,10 @@ bool Vdp::tryActivateSoleilMap(int mapWidthPx,
             mapCtx_.planeBSkyShiftY = 16;   // ty=15 (240..255) pertenece al cielo superior
             mapCtx_.planeBBottomRowY = 224; // ty=14 (224..239) es la hierba inferior
         } else if ((topMeta == 0x0102U && botMeta == 0x0108U) ||
-                   (topMeta == 0x03C0U && botMeta == 0x03F0U) ||
                    (topMeta == 0x0004U && botMeta == 0x0043U) ||
                    (topMeta == 0x0100U && botMeta == 0x0000U)) {
+            // Nota: MapB 0x04 (Sala 0x27, top=0x3C0 bot=0x3F0) son nubes continuas envolventes
+            // con scroll vertical libre (vB 0..1023), NO debe fijarse verticalmente.
             mapCtx_.clampPlaneBVertical = true;
             mapCtx_.planeBSkyShiftY = 0;
             mapCtx_.planeBBottomRowY = 240;
