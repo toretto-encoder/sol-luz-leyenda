@@ -35,6 +35,7 @@ public:
     bool isLightCrusaderMapActive() const;
     void setLightCrusaderMapScreenActive(bool active);
     std::string lightCrusaderBossDiagLine() const;
+    std::string soleilRoom2FDiagLine() const;
     bool isSoleilWorldMap() const;
     int soleilMapWidthPx() const;
     int soleilMapHeightPx() const;

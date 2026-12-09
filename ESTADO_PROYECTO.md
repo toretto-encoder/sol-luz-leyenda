@@ -1,6 +1,6 @@
 # Estado del Proyecto — Sol, Luz y Leyenda (Trilogía RPG Mega Drive para Android)
 
-> Última actualización: **Fase 8M (en curso — *Light Crusader* `Grave Matters.ogg` → `0x84` en `P1-05` y las 48 salas de B1 + fin definitivo del corte arriba/abajo del cielo en *Soleil* Sala `0x27` + solución definitiva global de sombras de sprites `d5 <= 1` en *Soleil* `1:1`/`8:7` + retirada de sonda `S27:`)**: reasignada `Grave Matters.ogg` a `0x84` (conservando `Cemetery.ogg` en `0x9F` y dejando `0x99` sin salas en MD), retirado `MapB 0x04` (`0x3C0`/`0x3F0`, nubes continuas envolventes de Sala `0x27`) de `clampPlaneBVertical` tras el diagnóstico exacto de `S27:` (retirada la sonda temporal), y corregido el trampolín `kSoleilSpriteSortStub` (`0x1F7C40`) para preservar `d5 <= 1` sin signo (`d5 == 0` y `d5 == 1`, valor real usado por las 10 rutinas de sombras de *Soleil*) y desplazar el resto `+128` acotado a `[2..0x01FF]` con `move.w` (`sol-luz-leyenda-fase8m-debug.apk`). Verificado OK de Fase 8L: fin total del petardeo DAC en *Light Crusader*.
+> Última actualización: **Fase 8N (en curso — sonda temporal `S2F:` en *Soleil* Sala `0x2F` para diagnosticar al instante las sombras arriba en `1:1`/`8:7`; verificados OK al 100 % de Fase 8M: Palacio del Cielo `0x27` de *Soleil* perfecto y las 3 BSO remasterizadas completas y cerradas)**: añadida sonda temporal `S2F:` en *Soleil* Sala `0x2F` mostrando `R12`, estado del parche `0x1957E` y los sprites de la franja superior derecha en orden real de SAT (`sol-luz-leyenda-fase8n-debug.apk`).
 
 ## 1. ROMs locales analizadas (NUNCA suben a GitHub — bloqueadas en `.gitignore`)
 - **`rom_local/Soleil (Spain).md`**: `2 MB` (`GM MK-01182-00`, oct 1994), binario directo, Región `'E'` (PAL → motor a 60 Hz), 3 botones (`'J'`), SRAM `8 KB` (`0x200001–0x203FFF`), checksum `0x9878`.
@@ -659,7 +659,12 @@
      - Confirmado en la ROM que las 10 rutinas de sombras de suelo (incl. `0x01D0D2` y `0x01D132`) pasan `d5 = 1` (no `0`). En Fase 8L, `d5 = 1` recibía `+128` (`129`), superando a cualquier sprite en `mdY <= 0` (`<= 128`).
      - Actualizado `kSoleilSpriteSortStub` (`0x1F7C40`): preserva `d5 <= 1` sin signo (`cmpi.w #$0001, d5; bls.s`) dejando siempre sombras (`1`) y suelo (`0`) detrás de todo, y desplaza el resto `+128` acotado a `[2..0x01FF]` usando `move.w` (sin tocar los 16 bits altos de `d5`).
   4. **APK Fase 8M (`NativeEngine.kt`, `MainActivity.kt`, `build.gradle.kts`, `android-apk.yml`):**
-     - Títulos `Soleil 8M`, `Thor 8M`, `Light 8M` y artefacto `sol-luz-leyenda-fase8m-debug.apk` (`versionCode = 85`, `versionName = "0.9.12-fase8m"`).
+     - Títulos `Soleil 8M`, `Thor 8M`, `Light 8M` y artefacto `sol-luz-leyenda-fase8m-debug.apk` (`versionCode = 85`, `versionName = "0.9.12-fase8m"`). **Verificados OK al 100 % en Android: Palacio del Cielo (`0x27`) perfecto y las 3 BSO remasterizadas (*Soleil*, *The Story of Thor* y *Light Crusader*) completadas y cerradas.**
+- **Fase 8N (en curso — sonda temporal `S2F:` en *Soleil* Sala `0x2F` para cerrar las sombras de sprites en `1:1`/`8:7`):**
+  1. **Sonda temporal `S2F:` en Sala `0x2F` (`vdp.h`, `vdp.cpp`, `engine.cpp`):**
+     - Imprime en la barra de estado (solo en Sala `0x2F`) `R12`, la palabra parcheada en `0x01957E` y los primeros 5 sprites de la franja superior derecha (`x >= 160, y < 16`) en orden exacto de la lista enlazada SAT (`#idx:y,x,t`).
+  2. **APK Fase 8N (`NativeEngine.kt`, `build.gradle.kts`, `android-apk.yml`):**
+     - Títulos `Soleil 8N`, `Thor 8N`, `Light 8N` y artefacto `sol-luz-leyenda-fase8n-debug.apk` (`versionCode = 86`, `versionName = "0.9.13-fase8n"`).
   5. **Decisiones guardadas para futuras fases de Fase 8 (acordadas con el usuario):**
      - **Sistema de logros offline — Opción C (Híbrida, estilo PS5/Switch):**
        - Basado en los retos/sets de RetroAchievements de *Soleil*, *The Story of Thor* y *Light Crusader*, traducidos al castellano y con *triggers* en C++ calibrados directamente sobre las direcciones RAM/SRAM reales de nuestras 3 ROMs europeas/españolas (pausándose automáticamente si hay trucos/Modo Dios activos).

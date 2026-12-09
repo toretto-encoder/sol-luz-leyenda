@@ -144,6 +144,53 @@ std::string Vdp::lightCrusaderBossDiagLine() const {
     return std::string(buf);
 }
 
+std::string Vdp::soleilRoom2FDiagLine() const {
+    if (rom_ == nullptr || !rom_->isLoaded() || !rom_->header().isSoleil || workRam_ == nullptr) {
+        return {};
+    }
+    if (readWramWord(0xFE76U) != 0x002FU) {
+        return {};
+    }
+    const bool h40 = (regs_[12] & 0x01U) != 0U;
+    const uint16_t satBase = h40 ? static_cast<uint16_t>((regs_[5] & 0x7EU) << 9)
+                                 : static_cast<uint16_t>((regs_[5] & 0x7FU) << 9);
+    const int maxSprites = h40 ? 80 : 64;
+    const uint16_t patchWord = (rom_->data().size() > 0x01957FU)
+                                   ? static_cast<uint16_t>((rom_->data()[0x01957EU] << 8) | rom_->data()[0x01957FU])
+                                   : 0U;
+    std::string out;
+    char hdr[48];
+    std::snprintf(hdr, sizeof(hdr), "S2F: R12=%02X P=%04X", static_cast<unsigned>(regs_[12]),
+                  static_cast<unsigned>(patchWord));
+    out = hdr;
+
+    uint8_t idx = 0;
+    int shown = 0;
+    for (int count = 0; count < maxSprites && shown < 5; ++count) {
+        const uint16_t base = static_cast<uint16_t>(satBase + idx * 8U);
+        const uint16_t w0 = readVramWord(base);
+        const uint16_t w1 = readVramWord(static_cast<uint16_t>(base + 2U));
+        const uint16_t w2 = readVramWord(static_cast<uint16_t>(base + 4U));
+        const uint16_t w3 = readVramWord(static_cast<uint16_t>(base + 6U));
+        const int sprY = static_cast<int>(w0 & 0x01FFU) - 128;
+        const int sprX = static_cast<int>(w3 & 0x03FFU) - 128;
+        const uint8_t next = static_cast<uint8_t>(w1 & 0x7FU);
+        // Mostrar sprites en la franja superior derecha (x >= 160, y < 16) en orden real de SAT
+        if (sprX >= 160 && sprX < 320 && sprY > -64 && sprY < 16) {
+            char item[40];
+            std::snprintf(item, sizeof(item), " #%u:y%d,x%d,t%04X",
+                          static_cast<unsigned>(idx), sprY, sprX, static_cast<unsigned>(w2));
+            out += item;
+            ++shown;
+        }
+        if (next == 0 || next >= maxSprites) {
+            break;
+        }
+        idx = next;
+    }
+    return out;
+}
+
 bool Vdp::isSoleilWorldMap() const {
     return mapCtx_.active && mapCtx_.isWorldMap;
 }
