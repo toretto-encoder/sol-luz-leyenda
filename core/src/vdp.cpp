@@ -674,9 +674,10 @@ void Vdp::prepareThorFrameContext(const ThorMapContext& prevThorCtx) {
     thorCtx_.solidRight = false;
     thorCtx_.solidTop = false;
     thorCtx_.solidBottom = false;
+    thorCtx_.clampBottomNoFade = false;
     thorCtx_.oobUseSolidRgba = false;
     thorCtx_.oobSolidRgba = 0xFF000000U;
-    if (maxCamY == 0 && !thorCtx_.extendRightBay16 && !thorCtx_.openLeftPlaneB && !thorCtx_.openRightPlaneB) {
+    if (maxCamY == 0 && !thorCtx_.extendRightBay16) {
         auto checkVerticalEdge = [&](int xA, int xB, uint8_t& outR, uint8_t& outG, uint8_t& outB) -> bool {
             sampleActiveLayerRgb(xA, 4, outR, outG, outB);
             for (int y = 4; y < 224; y += 8) {
@@ -712,8 +713,12 @@ void Vdp::prepareThorFrameContext(const ThorMapContext& prevThorCtx) {
         if (checkVerticalEdge(0, 3, rL, gL, bL) &&
             checkVerticalEdge(316, 319, rR, gR, bR) &&
             rL == rR && gL == gR && bL == bR) {
-            thorCtx_.solidLeft = true;
-            thorCtx_.solidRight = true;
+            if (!thorCtx_.openLeftPlaneB) {
+                thorCtx_.solidLeft = true;
+            }
+            if (!thorCtx_.openRightPlaneB) {
+                thorCtx_.solidRight = true;
+            }
             thorCtx_.solidTop = checkHorizontalEdge(0, 3, rL, gL, bL);
             thorCtx_.solidBottom = checkHorizontalEdge(220, 223, rL, gL, bL);
             thorCtx_.oobUseSolidRgba = true;
@@ -723,26 +728,42 @@ void Vdp::prepareThorFrameContext(const ThorMapContext& prevThorCtx) {
                                     0xFF000000U;
             if (thorCtx_.solidTop) {
                 thorCtx_.viewMinY = std::max(thorCtx_.viewMinY, primary.baseCamY);
+                // Salas interiores con fondo solido uniforme en laterales y arriba pero con
+                // puerta/pasillo en el borde inferior (ej. 01-07): continuar la fila limite
+                // inferior sin desvanecido a negro en 8:7 y 1:1.
+                if (!thorCtx_.solidBottom) {
+                    thorCtx_.clampBottomNoFade = true;
+                }
             }
             if (thorCtx_.solidBottom) {
                 thorCtx_.viewMaxY = std::min(thorCtx_.viewMaxY, primary.baseCamY + 224);
             }
         }
     }
+    // Sala 0E-04 (Sala de los 3 libros en el Palacio): marco gris oscuro uniforme arriba y
+    // continuacion limpia de la puerta inferior sin desvanecido en 1:1 y 8:7.
+    if (roomId == 0x0E04U) {
+        thorCtx_.solidTop = true;
+        thorCtx_.clampBottomNoFade = true;
+    }
 
     // Ayuda visual sutil para salidas por el borde inferior (Opcion A — haz de luz calida en el
-    // suelo): analiza el script de salida activo de la sala ($FF16EC) y el mapa de colisiones en
-    // WRAM ($FF1766 / $FF1770) para detectar los huecos transitables exactos de salida hacia abajo.
-    // Usa roomVisibleBottomY = min(viewMaxY, maxCamY + 224) porque en 60 Hz el borde inferior
-    // visible de la pantalla esta en maxCamY + 224 (no en +240).
+    // suelo): solo se activa en 4:3 y 16:9 (224 px de alto, donde el recorte de 60 Hz oculta los
+    // 16 px inferiores de las puertas PAL 240p). En 8:7 (262 px) y 1:1 (298 px) el hueco real de
+    // salida ya es 100% visible y la ayuda visual sobra y quedaba flotando por encima del borde.
+    // En 02-05 (jefe previo a Efreet/Ardo) se suprime en todos los aspect ratios porque no hay salida.
     ++thorAnimTick_;
     thorCtx_.bottomExitCount = 0;
+    const bool isVerticalExtended =
+        (aspectMode_ == AspectMode::Ratio8x7 || aspectMode_ == AspectMode::Ratio1x1);
     const bool suppressBottomGlow =
+        isVerticalExtended ||
+        (roomId == 0x0205U) ||
         (roomId == 0x0705U) || (roomId == 0x0B0BU) || (roomId == 0x0B0CU) ||
         (roomId == 0x0B0DU) || (roomId == 0x0C01U) || (roomId == 0x0C03U) ||
         (roomId == 0x0C14U) || (roomId == 0x0C15U);
     const int roomVisibleBottomY = std::min(thorCtx_.viewMaxY, maxCamY + 224);
-    if (roomId == 0x0E01U) {
+    if (!suppressBottomGlow && roomId == 0x0E01U) {
         // En 0E-01 la salida inferior es unicamente la alfombra roja central (x=208..304, centro 256);
         // su script solo comprueba Y >= 0x2A8 sin rango X, lo que iluminaba tambien el suelo izquierdo.
         thorCtx_.bottomExits[0] = ThorBottomExit{208, 304, roomVisibleBottomY};
@@ -3422,7 +3443,7 @@ void Vdp::renderScanline(int mdY, uint8_t* rgbaOut, int outW, int outH) const {
                                ((thorPriOriginX + (renderW - 1 - offsetX)) >= thorCtx_.viewMaxX);
     const bool thorFadeTop = useThorExt && !thorCtx_.solidTop &&
                              ((thorPriBaseCamY - offsetY) < thorCtx_.viewMinY);
-    const bool thorFadeBottom = useThorExt && !thorCtx_.solidBottom &&
+    const bool thorFadeBottom = useThorExt && !thorCtx_.solidBottom && !thorCtx_.clampBottomNoFade &&
                                 ((thorPriBaseCamY + (outH - 1 - offsetY)) >= thorCtx_.viewMaxY);
 
     // En bordes verticales OOB (8:7 / 1:1), fijar la fila limite exacta (bT arriba, bB-1 abajo)
@@ -3443,7 +3464,7 @@ void Vdp::renderScanline(int mdY, uint8_t* rgbaOut, int outW, int outH) const {
         } else if (thorPriWorldY >= thorCtx_.viewMaxY) {
             thorLineOobY = true;
             const int distY = thorPriWorldY - thorCtx_.viewMaxY + 1;
-            if (thorCtx_.solidBottom || distY > kThorFadeOut) {
+            if (thorCtx_.solidBottom || (!thorCtx_.clampBottomNoFade && distY > kThorFadeOut)) {
                 thorLineHardOobY = true;
             } else {
                 thorSampleMdY = thorCtx_.viewMaxY - 1 - thorPriBaseCamY;

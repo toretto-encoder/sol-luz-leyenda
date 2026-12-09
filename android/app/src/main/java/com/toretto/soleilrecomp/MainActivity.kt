@@ -2705,6 +2705,17 @@ class MainActivity : Activity() {
         )
 
         private val THOR_CURATED_ZONES = listOf(
+            SoleilWarpTarget(0x0107, "★ [8P] 01-07 — Santuario Dytto (1:1/8:7 sin desvanecido)"),
+            SoleilWarpTarget(0x0E04, "★ [8P] 0E-04 — Sala 3 libros (1:1/8:7 sin desvanecido)"),
+            SoleilWarpTarget(0x0205, "★ [8P] 02-05 — Jefe Efreet (sin luz en todos los AR)"),
+            SoleilWarpTarget(0x0F00, "★ [8P] 0F-00 — Cabaña anciano (sin luz en 1:1/8:7)"),
+            SoleilWarpTarget(0x0207, "★ [8P] 02-07 — Cueva sello azul (sin luz en 1:1/8:7)"),
+            SoleilWarpTarget(0x0204, "★ [8P] 02-04 — Cueva ardiente (sin luz en 1:1/8:7)"),
+            SoleilWarpTarget(0x0202, "★ [8P] 02-02 — Cueva 2 salidas (sin luz en 1:1/8:7)"),
+            SoleilWarpTarget(0x0200, "★ [8P] 02-00 — Entrada Efreet (sin luz en 1:1/8:7)"),
+            SoleilWarpTarget(0x0103, "★ [8P] 01-03 — Cascada Dytto (sin luz en 1:1/8:7)"),
+            SoleilWarpTarget(0x0E00, "★ [8P] 0E-00 — Palacio (sin luz en 1:1/8:7)"),
+            SoleilWarpTarget(0x0E01, "★ [8P] 0E-01 — Alfombra roja (sin luz en 1:1/8:7)"),
             SoleilWarpTarget(0x000C, "BGM 0x0101 — Indication (Muelle / Costa)"),
             SoleilWarpTarget(0x0704, "BGM 0x0102 — The Huge Creature (Jefe Serpiente)"),
             SoleilWarpTarget(0x0005, "BGM 0x0104 — The Story of Thor (Pradera)"),
