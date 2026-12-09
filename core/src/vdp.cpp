@@ -754,10 +754,7 @@ void Vdp::prepareThorFrameContext(const ThorMapContext& prevThorCtx) {
     // En 02-05 (jefe previo a Efreet/Ardo) se suprime en todos los aspect ratios porque no hay salida.
     ++thorAnimTick_;
     thorCtx_.bottomExitCount = 0;
-    const bool isVerticalExtended =
-        (aspectMode_ == AspectMode::Ratio8x7 || aspectMode_ == AspectMode::Ratio1x1);
     const bool suppressBottomGlow =
-        isVerticalExtended ||
         (roomId == 0x0205U) ||
         (roomId == 0x0705U) || (roomId == 0x0B0BU) || (roomId == 0x0B0CU) ||
         (roomId == 0x0B0DU) || (roomId == 0x0C01U) || (roomId == 0x0C03U) ||
@@ -4457,8 +4454,9 @@ void Vdp::renderScanline(int mdY, uint8_t* rgbaOut, int outW, int outH) const {
         const uint32_t rgba = cramRgba_[shLevel][colBuf[dstX] & 0x3FU];
 
         // Opcion A (The Story of Thor): haz de luz calida muy sutil en el suelo de salidas inferiores
-        // (solo sobre el suelo, nunca sobre Ali, espiritus, enemigos ni HUD).
-        if (thorCtx_.active && thorCtx_.bottomExitCount > 0 && !sprOpaque[dstX] &&
+        // (solo en 4:3 y 16:9 donde outH <= 224; en 8:7 y 1:1 los 16 px de puerta ya son visibles,
+        // y nunca sobre Ali, espiritus, enemigos ni HUD).
+        if (outH <= 224 && thorCtx_.active && thorCtx_.bottomExitCount > 0 && !sprOpaque[dstX] &&
             thorPriWorldY >= thorCtx_.viewMinY && thorPriWorldY < thorCtx_.viewMaxY) {
             constexpr int kGlowH = 22;
             const int priWx = thorPriOriginX + mdX;
