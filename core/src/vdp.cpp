@@ -155,9 +155,7 @@ std::string Vdp::soleilRoom2FDiagLine() const {
     const uint16_t satBase = h40 ? static_cast<uint16_t>((regs_[5] & 0x7EU) << 9)
                                  : static_cast<uint16_t>((regs_[5] & 0x7FU) << 9);
     const int maxSprites = h40 ? 80 : 64;
-    const uint16_t patchWord = (rom_->data().size() > 0x01957FU)
-                                   ? static_cast<uint16_t>((rom_->data()[0x01957EU] << 8) | rom_->data()[0x01957FU])
-                                   : 0U;
+    const uint16_t patchWord = rom_->read16(0x01957EU);
     std::string out;
     char hdr[48];
     std::snprintf(hdr, sizeof(hdr), "S2F: R12=%02X P=%04X", static_cast<unsigned>(regs_[12]),
