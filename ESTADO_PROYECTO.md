@@ -1,6 +1,6 @@
 # Estado del Proyecto — Sol, Luz y Leyenda (Trilogía RPG Mega Drive para Android)
 
-> Última actualización: **Fase 8Q (en curso — pulido de bordes verticales en `1:1`/`8:7` para `01-07`, `0E-04`, `02-07` y `02-00` en *The Story of Thor*; *Soleil* y *Light Crusader* 100 % intactos)**: verificadas OK en Android las luces de salida retiradas en `1:1`/`8:7` (`0F-00`, `02-05`, `02-04`, `02-02`, `01-03`, `0E-00`, `0E-01`). Ahora se añade regla explícita turquesa en `01-07`, repetición de tiles reales `8 px` en el borde inferior de `01-07`/`0E-04`/`02-07` (en lugar de estirar 1 píxel) y vacío morado oscuro limpio en `02-07`/`02-00`, limpiando además los accesos directos Debug de *The Story of Thor*.
+> Última actualización: **Fase 8R (en curso — remate fino en `1:1`/`8:7` de `01-07` y `0E-04` y restauración del desvanecido suave en `02-07`/`02-00` en *The Story of Thor*; *Soleil* y *Light Crusader* 100 % intactos)**: en `01-07` (`x=128..191`) y `0E-04` (`x=136..183`) la repetición inferior de `8 px` se acota exclusivamente al ancho real de la puerta/pasillo central, rellenando los laterales inferiores con su color sólido exacto (eliminando las grietas repetidas en `01-07` y los bloques morados clonados en `0E-04`); `02-07` y `02-00` recuperan su desvanecido suave a morado oscuro (sin luz de salida).
 
 ## 1. ROMs locales analizadas (NUNCA suben a GitHub — bloqueadas en `.gitignore`)
 - **`rom_local/Soleil (Spain).md`**: `2 MB` (`GM MK-01182-00`, oct 1994), binario directo, Región `'E'` (PAL → motor a 60 Hz), 3 botones (`'J'`), SRAM `8 KB` (`0x200001–0x203FFF`), checksum `0x9878`.
@@ -690,7 +690,16 @@
      - **`02-00`:** vacío morado oscuro de cueva limpio arriba y abajo (`solidTop = true`, `solidBottom = true`), eliminando estiramiento y desvanecidos.
   3. **Limpieza de accesos Debug y APK Fase 8Q (`MainActivity.kt`, `NativeEngine.kt`, `build.gradle.kts`, `android-apk.yml`):**
      - Retirados todos los accesos directos antiguos y ya verificados de `THOR_CURATED_ZONES`, dejando únicamente los 4 accesos `★ [8Q]` (`01-07`, `0E-04`, `02-07`, `02-00`).
-     - Títulos `Soleil 8Q`, `Thor 8Q`, `Light 8Q` y artefacto `sol-luz-leyenda-fase8q-debug.apk` (`versionCode = 89`, `versionName = "0.9.16-fase8q"`).
+     - Títulos `Soleil 8Q`, `Thor 8Q`, `Light 8Q` y artefacto `sol-luz-leyenda-fase8q-debug.apk` (`versionCode = 89`, `versionName = "0.9.16-fase8q"`, commit `0c2ad47`).
+- **Fase 8R (en curso — acotado exacto de puertas inferiores en `01-07` y `0E-04` + restauración del desvanecido suave en `02-07`/`02-00`; *Soleil* y *Light Crusader* 100 % intactos):**
+  1. ***The Story of Thor* — Máscara lateral sólida en repetición inferior (`core/include/soleil/vdp.h`, `core/src/vdp.cpp`):**
+     - Añadidos `bottomRepeatMinX` / `bottomRepeatMaxX` a `ThorMapContext`: para `thorPriWorldY >= viewMaxY`, solo el tramo central de la puerta repite los `8 px` de tiles reales, mientras que ambos laterales inferiores se rellenan con `thorOobRgba`.
+     - **`01-07` (`128..191`):** turquesa sólido arriba y en ambos laterales inferiores (eliminando las grietas clonadas a la izquierda de la puerta) + continuación limpia del pasillo empedrado.
+     - **`0E-04` (`136..183`):** gris oscuro `#242424` sólido arriba y en ambos laterales inferiores (eliminando los bloques morados clonados) + continuación limpia de las baldosas diagonales de la salida central.
+  2. ***The Story of Thor* — Restauración del desvanecido suave en `02-07` y `02-00` (`core/src/vdp.cpp`):**
+     - Retirados los cortes bruscos y repetición de `02-07` y `02-00` para conservar su desvanecido suave a morado oscuro (sin luz de salida en `1:1`/`8:7`).
+  3. **APK Fase 8R (`MainActivity.kt`, `NativeEngine.kt`, `build.gradle.kts`, `android-apk.yml`):**
+     - Títulos `Soleil 8R`, `Thor 8R`, `Light 8R` y artefacto `sol-luz-leyenda-fase8r-debug.apk` (`versionCode = 90`, `versionName = "0.9.17-fase8r"`).
   5. **Decisiones guardadas para futuras fases de Fase 8 (acordadas con el usuario):**
      - **Sistema de logros offline — Opción C (Híbrida, estilo PS5/Switch):**
        - Basado en los retos/sets de RetroAchievements de *Soleil*, *The Story of Thor* y *Light Crusader*, traducidos al castellano y con *triggers* en C++ calibrados directamente sobre las direcciones RAM/SRAM reales de nuestras 3 ROMs europeas/españolas (pausándose automáticamente si hay trucos/Modo Dios activos).

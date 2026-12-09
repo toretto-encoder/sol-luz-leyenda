@@ -2705,10 +2705,10 @@ class MainActivity : Activity() {
         )
 
         private val THOR_CURATED_ZONES = listOf(
-            SoleilWarpTarget(0x0107, "★ [8Q] 01-07 — Santuario Dytto (turquesa + tiles abajo)"),
-            SoleilWarpTarget(0x0E04, "★ [8Q] 0E-04 — Sala 3 libros (tiles de puerta abajo)"),
-            SoleilWarpTarget(0x0207, "★ [8Q] 02-07 — Cueva sello azul (morado arriba + tiles abajo)"),
-            SoleilWarpTarget(0x0200, "★ [8Q] 02-00 — Entrada Efreet (morado limpio arriba y abajo)")
+            SoleilWarpTarget(0x0107, "★ [8R] 01-07 — Santuario Dytto (puerta limpia abajo)"),
+            SoleilWarpTarget(0x0E04, "★ [8R] 0E-04 — Sala 3 libros (laterales oscuros + puerta)"),
+            SoleilWarpTarget(0x0207, "★ [8R] 02-07 — Cueva sello azul (desvanecido restaurado)"),
+            SoleilWarpTarget(0x0200, "★ [8R] 02-00 — Entrada Efreet (desvanecido restaurado)")
         )
     }
 }

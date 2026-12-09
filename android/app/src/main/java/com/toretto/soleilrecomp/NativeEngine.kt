@@ -21,7 +21,7 @@ enum class GameSlot(
     SOLEIL(
         gameId = 1,
         title = "Soleil",
-        shortTitle = "Soleil 8Q",
+        shortTitle = "Soleil 8R",
         subtitle = "Nextech · 1994 · 4:3 / 16:9 / 8:7 / 1:1 · BSO .ogg",
         romFileName = "soleil_local_rom.bin",
         sramFileName = "soleil_save.srm",
@@ -30,7 +30,7 @@ enum class GameSlot(
     STORY_OF_THOR(
         gameId = 2,
         title = "The Story of Thor",
-        shortTitle = "Thor 8Q",
+        shortTitle = "Thor 8R",
         subtitle = "Ancient · 1994 · 6 botones · 4:3 / 16:9 / 8:7 / 1:1 · BSO .ogg",
         romFileName = "thor_local_rom.bin",
         sramFileName = "thor_save.srm",
@@ -39,7 +39,7 @@ enum class GameSlot(
     LIGHT_CRUSADER(
         gameId = 3,
         title = "Light Crusader",
-        shortTitle = "Light 8Q",
+        shortTitle = "Light 8R",
         subtitle = "Treasure · 1995 · 6 botones · 4:3 / 16:9 / 8:7 / 1:1 · BSO .ogg",
         romFileName = "lightcrusader_local_rom.bin",
         sramFileName = "lightcrusader_save.srm",

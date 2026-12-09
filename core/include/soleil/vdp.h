@@ -150,6 +150,8 @@ private:
         bool solidTop{false};
         bool solidBottom{false};
         bool clampBottomNoFade{false};
+        int bottomRepeatMinX{0};
+        int bottomRepeatMaxX{0};
         uint16_t roomId{0xFFFFU};
         int viewMinX{0};
         int viewMaxX{0};

@@ -675,6 +675,8 @@ void Vdp::prepareThorFrameContext(const ThorMapContext& prevThorCtx) {
     thorCtx_.solidTop = false;
     thorCtx_.solidBottom = false;
     thorCtx_.clampBottomNoFade = false;
+    thorCtx_.bottomRepeatMinX = 0;
+    thorCtx_.bottomRepeatMaxX = 0;
     thorCtx_.oobUseSolidRgba = false;
     thorCtx_.oobSolidRgba = 0xFF000000U;
     if (maxCamY == 0 && !thorCtx_.extendRightBay16) {
@@ -741,7 +743,7 @@ void Vdp::prepareThorFrameContext(const ThorMapContext& prevThorCtx) {
         }
     }
     // Sala 01-07 (Santuario Dytto): fondo turquesa solido arriba (muestreado en vivo desde (0,4))
-    // y repeticion de la fila inferior de tiles (turquesa + puerta) sin desvanecido en 1:1 y 8:7.
+    // y abajo turquesa solido a ambos lados repitiendo solo el pasillo de la puerta (x=128..191).
     if (roomId == 0x0107U) {
         uint8_t r = 0, g = 0, b = 0;
         sampleActiveLayerRgb(0, 4, r, g, b);
@@ -752,24 +754,16 @@ void Vdp::prepareThorFrameContext(const ThorMapContext& prevThorCtx) {
                                 0xFF000000U;
         thorCtx_.solidTop = true;
         thorCtx_.clampBottomNoFade = true;
+        thorCtx_.bottomRepeatMinX = 128;
+        thorCtx_.bottomRepeatMaxX = 192;
     }
-    // Sala 0E-04 (Sala de los 3 libros en el Palacio): marco gris oscuro uniforme arriba y
-    // repeticion de la fila inferior de tiles de la puerta sin estirar ni desvanecer en 1:1 y 8:7.
+    // Sala 0E-04 (Sala de los 3 libros en el Palacio): marco gris oscuro uniforme arriba y en los
+    // laterales inferiores, repitiendo solo el suelo de la salida central (x=136..183).
     if (roomId == 0x0E04U) {
         thorCtx_.solidTop = true;
         thorCtx_.clampBottomNoFade = true;
-    }
-    // Sala 02-07 (Cueva sello azul): vacio morado oscuro limpio arriba y repeticion de la fila
-    // inferior de tiles del pasillo de salida sin estiramiento ni desvanecido en 1:1 y 8:7.
-    if (roomId == 0x0207U) {
-        thorCtx_.solidTop = true;
-        thorCtx_.clampBottomNoFade = true;
-    }
-    // Sala 02-00 (Entrada cueva Efreet): vacio morado oscuro limpio arriba y abajo sin
-    // estiramiento ni desvanecido en 1:1 y 8:7.
-    if (roomId == 0x0200U) {
-        thorCtx_.solidTop = true;
-        thorCtx_.solidBottom = true;
+        thorCtx_.bottomRepeatMinX = 136;
+        thorCtx_.bottomRepeatMaxX = 184;
     }
 
     // Ayuda visual sutil para salidas por el borde inferior (Opcion A — haz de luz calida en el
@@ -4396,13 +4390,19 @@ void Vdp::renderScanline(int mdY, uint8_t* rgbaOut, int outW, int outH) const {
             continue;
         }
 
-        if (useThorExt && (thorAnySolid || thorAnyFade)) {
+        if (useThorExt && (thorAnySolid || thorAnyFade || thorCtx_.clampBottomNoFade)) {
             const int priWx = thorPriOriginX + mdX;
-            if (thorAnySolid && !sprIsHud[dstX] &&
+            const bool thorBottomSideSolid =
+                thorCtx_.clampBottomNoFade &&
+                thorCtx_.bottomRepeatMaxX > thorCtx_.bottomRepeatMinX &&
+                thorPriWorldY >= thorCtx_.viewMaxY &&
+                (priWx < thorCtx_.bottomRepeatMinX || priWx >= thorCtx_.bottomRepeatMaxX);
+            if ((thorAnySolid || thorBottomSideSolid) && !sprIsHud[dstX] &&
                 ((thorCtx_.solidLeft && priWx < thorCtx_.viewMinX) ||
                  (thorCtx_.solidRight && priWx >= thorCtx_.viewMaxX) ||
                  (thorCtx_.solidTop && thorPriWorldY < thorCtx_.viewMinY) ||
-                 (thorCtx_.solidBottom && thorPriWorldY >= thorCtx_.viewMaxY))) {
+                 (thorCtx_.solidBottom && thorPriWorldY >= thorCtx_.viewMaxY) ||
+                 thorBottomSideSolid)) {
                 std::memcpy(rowOut + dstX * 4, &thorOobRgba, 4U);
                 continue;
             }
