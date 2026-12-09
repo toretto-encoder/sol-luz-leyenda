@@ -1,6 +1,6 @@
 # Estado del Proyecto — Sol, Luz y Leyenda (Trilogía RPG Mega Drive para Android)
 
-> Última actualización: **Fase 8I (en curso — banner dedicado con ID y título de canción en la barra de menú + cabecera compacta `· FULLCHEAT` + corrección del Doble Salto en *Light Crusader*)**: añadida línea dorada dedicada `♪ 0xXX — Nombre [.ogg / MD]` a ancho completo en el menú superior de los 3 juegos (siempre visible incluso en `1:1` y `8:7`), compactada la cabecera de trucos a `· FULLCHEAT`, y corregido el trampolín de Doble Salto en *Light Crusader* (`0x1FFF40`: solo permite el 2.º salto en la cima o cayendo `velZ <= 0`, bloqueado en agua `bit 9` y con impulso controlado `0x00024000` para evitar saltar sobre los muros perimetrales y provocar cambios de pantalla fuera del área jugable; `sol-luz-leyenda-fase8i-debug.apk`). Pendiente: detalles gráficos de *Thor* en `1:1` y `8:7` y futuras fases de logros/perfil/copias.
+> Última actualización: **Fase 8J (en curso — corrección de coordenadas de aparición en los accesos directos Debug de *Light Crusader* + banner de canción y cabecera `· FULLCHEAT`)**: corregida `scanLightCrusaderData()` (`core/src/rom.cpp`) para desplazar `+48 px` (`0x30`) hacia el interior de la sala según la dirección de la puerta (`w1 >> 14`) cuando el punto de aparición proviene de un disparador de salida (`0xC000`/`0xC004`/`0xC00E`), evitando aparecer sobre la salida y cambiar de pantalla al instante; restaurado el Doble Salto original de Fase 8H; mantenidos el banner dorado dedicado `♪ 0xXX — Nombre [.ogg / MD]` y la cabecera compacta `· FULLCHEAT` (`sol-luz-leyenda-fase8j-debug.apk`). Pendiente: detalles gráficos de *Thor* en `1:1` y `8:7` y futuras fases de logros/perfil/copias.
 
 ## 1. ROMs locales analizadas (NUNCA suben a GitHub — bloqueadas en `.gitignore`)
 - **`rom_local/Soleil (Spain).md`**: `2 MB` (`GM MK-01182-00`, oct 1994), binario directo, Región `'E'` (PAL → motor a 60 Hz), 3 botones (`'J'`), SRAM `8 KB` (`0x200001–0x203FFF`), checksum `0x9878`.
@@ -619,7 +619,13 @@
      - Reubicado el trampolín de `0x00DB92` a `0x1FFF40` (espacio libre): ahora exige `velZ <= 0` (`tst.w $0030(a5); bgt`) para no apilar dos impulsos ascendentes, bloquea el 2.º salto nadando (`btst #9, $0006(a5)`) y aplica un impulso controlado (`$00024000`, 2.25) en lugar de saltar a `0x00DBD4` (`$00030000` / `$00058000`), evitando que Sir David salte por encima de los muros perimetrales 3D y dispare cambios de pantalla fuera del área jugable.
   3. **APK Fase 8I (`NativeEngine.kt`, `build.gradle.kts`, `android-apk.yml`):**
      - Títulos `Soleil 8I`, `Thor 8I`, `Light 8I` y artefacto `sol-luz-leyenda-fase8i-debug.apk` (`versionCode = 81`, `versionName = "0.9.8-fase8i"`).
-  4. **Decisiones guardadas para futuras fases de Fase 8 (acordadas con el usuario):**
+- **Fase 8J (en curso — corrección exacta de aparición en teletransportes Debug de *Light Crusader*):**
+  1. **Desplazamiento interior `+48 px` en accesos directos de *Light Crusader* (`core/src/rom.cpp`):**
+     - Al extraer `spawnX`/`spawnY` de registros de puerta de salida (`0xC000`, `0xC004`, `0xC00E`), aplica un desplazamiento interior de `+48 px` (`0x30`) según los 2 bits altos de dirección de `w1` (`0=Sur → Y-`, `1=Oeste → X+`, `2=Norte → Y+`, `3=Este → X-`) para que Sir David aparezca siempre dentro del área jugable y nunca sobre el disparador de salida.
+     - Restaurado el trampolín de Doble Salto original (`0x1FFDA0`) tal como estaba en Fase 8H.
+  2. **APK Fase 8J (`NativeEngine.kt`, `build.gradle.kts`, `android-apk.yml`):**
+     - Títulos `Soleil 8J`, `Thor 8J`, `Light 8J` y artefacto `sol-luz-leyenda-fase8j-debug.apk` (`versionCode = 82`, `versionName = "0.9.9-fase8j"`).
+  3. **Decisiones guardadas para futuras fases de Fase 8 (acordadas con el usuario):**
      - **Sistema de logros offline — Opción C (Híbrida, estilo PS5/Switch):**
        - Basado en los retos/sets de RetroAchievements de *Soleil*, *The Story of Thor* y *Light Crusader*, traducidos al castellano y con *triggers* en C++ calibrados directamente sobre las direcciones RAM/SRAM reales de nuestras 3 ROMs europeas/españolas (pausándose automáticamente si hay trucos/Modo Dios activos).
        - **Visual:** medalla personalizada apagada mientras el logro está bloqueado; al desbloquearlo salta notificación flotante (~3 s) sin pausar y guarda automáticamente una **captura en miniatura del fotograma exacto** en local (0 material con copyright en GitHub); en la vitrina se muestra la medalla (bronce/plata/oro/platino) + la captura real del momento con fecha y hora.

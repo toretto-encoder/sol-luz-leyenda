@@ -983,8 +983,26 @@ void RomImage::scanLightCrusaderData() {
                         }
                         if ((w0 & 0x8000U) != 0U) {
                             if (!foundSpawn && (w0 & 0xF000U) == 0xC000U && p + 8U <= data_.size()) {
-                                entry.spawnX = read16(p + 4U);
-                                entry.spawnY = read16(p + 6U);
+                                const uint16_t w1 = read16(p + 2U);
+                                uint16_t sx = read16(p + 4U);
+                                uint16_t sy = read16(p + 6U);
+                                // Las puertas de salida (0xC000, 0xC004, 0xC00E) tienen sus coordenadas
+                                // justo sobre el disparador de salida del borde de la sala.
+                                // Desplazamos +48 px (0x30) hacia el interior segun los 2 bits altos de w1
+                                // (0=Sur->Y-, 1=Oeste->X+, 2=Norte->Y+, 3=Este->X-) para aparecer siempre
+                                // dentro del area jugable sin cambiar instantaneamente de pantalla.
+                                if (w0 == 0xC000U || w0 == 0xC004U || w0 == 0xC00EU) {
+                                    constexpr uint16_t kInwardStep = 0x0030U;
+                                    switch ((w1 >> 14) & 0x03U) {
+                                        case 0U: sy = (sy > kInwardStep) ? static_cast<uint16_t>(sy - kInwardStep) : sy; break;
+                                        case 1U: sx = static_cast<uint16_t>(sx + kInwardStep); break;
+                                        case 2U: sy = static_cast<uint16_t>(sy + kInwardStep); break;
+                                        case 3U: sx = (sx > kInwardStep) ? static_cast<uint16_t>(sx - kInwardStep) : sx; break;
+                                        default: break;
+                                    }
+                                }
+                                entry.spawnX = sx;
+                                entry.spawnY = sy;
                                 foundSpawn = true;
                             }
                             p += 8U;
@@ -1532,51 +1550,45 @@ void RomImage::applyLightCrusaderRuntimePatches() {
         }
     }
 
-    // 8) Mecanica de Doble Salto (Debug / futuro Cheat) en 0x00DB92 -> 0x1FFF40 (Fase 8I):
+    // 8) Mecanica de Doble Salto (Debug / futuro Cheat) en 0x00DB92 -> 0x1FFDA0:
     //    Lee $A130EE (habilitado) y $A130EA (usado en el salto actual, limpiado al tocar suelo).
-    //    Solo permite el 2.o impulso en la cima o cayendo (velZ <= 0), nunca nadando (bit 9),
-    //    y con impulso controlado ($00024000) para cruzar huecos sin saltar sobre muros perimetrales.
+    //    Si Sir David esta en el aire (bit 11 de $0006(a5) == 0) y pulsa C (d1 == 6), aplica un
+    //    segundo impulso vertical saltando limpiamente a la rutina oficial de salto (0x00DBD4).
     if (data_.size() >= 0x200000U &&
         read16(0x00DB92U) == 0x41FBU && read16(0x00DB94U) == 0x1006U &&
         read16(0x00DB96U) == 0xD0D0U && read16(0x00DB98U) == 0x4ED0U) {
-        bool free40 = true;
-        for (uint32_t a = 0x1FFF40U; a < 0x1FFF94U; ++a) {
+        bool freeA0 = true;
+        for (uint32_t a = 0x1FFDA0U; a < 0x1FFDD8U; ++a) {
             if (data_[a] != 0xFFU && data_[a] != 0x00U) {
-                free40 = false;
+                freeA0 = false;
                 break;
             }
         }
-        if (free40) {
+        if (freeA0) {
             static constexpr uint16_t kDoubleJumpStub[] = {
-                // 0x1FFF40:
+                // 0x1FFDA0:
                 0x0C41U, 0x0006U,                   // cmpi.w #6, d1 (boton C / Salto recien pulsado?)
-                0x663EU,                            // bne.s  0x1FFF84
+                0x6626U,                            // bne.s  0x1FFDCC
                 0x4A79U, 0x00A1U, 0x30EEU,          // tst.w  ($00A130EE).l (Doble Salto activo?)
-                0x6736U,                            // beq.s  0x1FFF84
+                0x671EU,                            // beq.s  0x1FFDCC
                 0x4A79U, 0x00A1U, 0x30EAU,          // tst.w  ($00A130EA).l (ya usado en este salto?)
-                0x662EU,                            // bne.s  0x1FFF84
+                0x6616U,                            // bne.s  0x1FFDCC
                 0x082DU, 0x000BU, 0x0006U,          // btst   #11, $0006(a5) (ya en el suelo?)
-                0x6626U,                            // bne.s  0x1FFF84
-                0x082DU, 0x0009U, 0x0006U,          // btst   #9, $0006(a5) (nadando en agua?)
-                0x661EU,                            // bne.s  0x1FFF84
-                0x4A6DU, 0x0030U,                   // tst.w  $0030(a5) (sigue subiendo?)
-                0x6E18U,                            // bgt.s  0x1FFF84 (solo en cima o cayendo)
+                0x660EU,                            // bne.s  0x1FFDCC
                 0x33FCU, 0x0001U, 0x00A1U, 0x30EAU, // move.w #1, ($00A130EA).l (marcar usado)
-                0x2B7CU, 0x0002U, 0x4000U, 0x0030U, // move.l #$00024000, $0030(a5) (impulso controlado)
-                0x4EF9U, 0x0000U, 0xDBF0U,          // jmp    ($0000DBF0).l (sonido + animacion de salto)
-                0x4E71U,                            // nop
-                // normal dispatch (0x1FFF84):
+                0x4EF9U, 0x0000U, 0xDBD4U,          // jmp    ($0000DBD4).l (lanzar impulso de salto)
+                // normal dispatch (0x1FFDCC):
                 0x41F9U, 0x0000U, 0xDB9AU,          // lea    ($0000DB9A).l, a0
                 0xD0C1U,                            // adda.w d1, a0
                 0xD0D0U,                            // adda.w (a0), a0
                 0x4ED0U                             // jmp    (a0)
             };
             for (size_t i = 0; i < sizeof(kDoubleJumpStub) / sizeof(kDoubleJumpStub[0]); ++i) {
-                patchWord16(0x1FFF40U + static_cast<uint32_t>(i * 2U), kDoubleJumpStub[i]);
+                patchWord16(0x1FFDA0U + static_cast<uint32_t>(i * 2U), kDoubleJumpStub[i]);
             }
             patchWord16(0x00DB92U, 0x4EF9U);
             patchWord16(0x00DB94U, 0x001FU);
-            patchWord16(0x00DB96U, 0xFF40U);
+            patchWord16(0x00DB96U, 0xFDA0U);
             patchWord16(0x00DB98U, 0x4E71U);
         }
     }
