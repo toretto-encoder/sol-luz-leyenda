@@ -2673,6 +2673,12 @@ class MainActivity : Activity() {
         private const val SLOT_MENU = 8
 
         private val SOLEIL_CURATED_ROOMS = listOf(
+            SoleilWarpTarget(0x27, "★ [8K] Palacio del Cielo — Cielo 1:1 / 8:7"),
+            SoleilWarpTarget(0x2F, "★ [8K] Sombras sprites 1:1 / 8:7 (Sala 0x2F)"),
+            SoleilWarpTarget(0x8B, "★ [8K] Sombras sprites 1:1 / 8:7 (Sala 0x8B)"),
+            SoleilWarpTarget(0x6E, "★ [8K] Texto «¡por» corregido (Sala 0x6E)"),
+            SoleilWarpTarget(0x85, "★ [8K] Iglesia pasado — Texto «hubo» (0x85)"),
+            SoleilWarpTarget(0x01, "★ [8K] Pueblo Soleil — Entrada Iglesia (0x01)"),
             SoleilWarpTarget(0x01, "BGM 0x01 — Town (Pueblo Soleil)"),
             SoleilWarpTarget(0x10, "BGM 0x02 — Battle Theme 2 (Sala 0x10)"),
             SoleilWarpTarget(0x1B, "BGM 0x03 — Soleil Plaza (Sala 0x1B)"),

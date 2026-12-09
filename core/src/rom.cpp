@@ -300,6 +300,36 @@ void RomImage::scanSoleilSpritePatches() {
         patchWord16(0x015148U, 0x0001U);
     }
 
+    // Correccion en memoria de saltos de linea mal partidos en textos castellanos de Soleil (Fase 8K):
+    // 1) Sala 0x6E (0x1CE26E): "tienes una buena espada, ¡por\n" (29 car. -> partia "po / r")
+    //    -> "tienes una buena espada,\n¡por " (misma longitud exacta, 2 bytes).
+    if (data_.size() > 0x1CE290U &&
+        data_[0x1CE285U] == 0x3FU && data_[0x1CE286U] == 0x00U &&
+        data_[0x1CE287U] == 0x55U && data_[0x1CE288U] == 0x34U &&
+        data_[0x1CE289U] == 0x33U && data_[0x1CE28AU] == 0x36U &&
+        data_[0x1CE28BU] == 0xFEU) {
+        data_[0x1CE286U] = 0xFEU;
+        data_[0x1CE28BU] = 0x00U;
+    }
+    // 2) Sala 0x85 Iglesia pasado (0x1D0062, 0x1D01C6, 0x1D033A):
+    //    "Intenté hablarle, pero no hubo\nrespuesta. Probablemente\nya esté muerto.\n" (30 car. -> "hu / bo")
+    //    -> "Intenté hablarle, pero no\nhubo respuesta.\nProbablemente ya esté\nmuerto.\n" (exactamente 72 B).
+    static constexpr uint32_t kSoleilHuboTexts[3] = {0x1D0062U, 0x1D01C6U, 0x1D033AU};
+    for (uint32_t base : kSoleilHuboTexts) {
+        if (data_.size() > base + 72U &&
+            data_[base + 25U] == 0x00U && data_[base + 26U] == 0x2CU &&
+            data_[base + 27U] == 0x39U && data_[base + 28U] == 0x26U &&
+            data_[base + 29U] == 0x33U && data_[base + 30U] == 0xFEU &&
+            data_[base + 41U] == 0x00U && data_[base + 55U] == 0xFEU &&
+            data_[base + 63U] == 0x00U) {
+            data_[base + 25U] = 0xFEU;
+            data_[base + 30U] = 0x00U;
+            data_[base + 41U] = 0xFEU;
+            data_[base + 55U] = 0x00U;
+            data_[base + 63U] = 0xFEU;
+        }
+    }
+
     const uint32_t scanEnd = static_cast<uint32_t>(std::min<size_t>(data_.size(), 0x40000U));
     auto addPatch = [this](uint32_t addr, uint16_t origVal, uint16_t extVal) {
         soleilSpritePatches_.push_back(RuntimeWordPatch{addr, origVal, extVal});
@@ -1446,17 +1476,17 @@ void RomImage::applyLightCrusaderRuntimePatches() {
         }
     }
 
-    // 6) Trampolines de Modo Dios para Light Crusader en espacio libre al final de la ROM (0x1FFD00..0x1FFD67):
-    //    Lee el registro virtual $A130EC (0 = off, 1 = Modo Dios activo):
-    //    - Hook A (0x0122C2 -> 0x1FFD00): si a5 == ($AA0A).w o ($E88C).w (Sir David), devuelve C=1 al instante
+    // 6) Trampolines de Modo Dios y One Shot para Light Crusader en espacio libre al final de la ROM
+    //    (0x1FFF40..0x1FFFA7 — reubicados desde 0x1FFD00 porque 0x1FFD00..0x1FFD6F lo ocupan los helpers 7B):
+    //    - Hook A (0x0122C2 -> 0x1FFF40, $A130EC): si a5 == ($AA0A).w o ($E88C).w (Sir David), devuelve C=1 al instante
     //      (invulnerabilidad total: 0 dano, 0 retroceso, 0 estados alterados).
-    //    - Hook B (0x012310 -> 0x1FFD40): si a5 != Sir David (enemigo/jefe) y el golpe ha superado defensa,
+    //    - Hook B (0x012310 -> 0x1FFF80, $A130DE): si a5 != Sir David (enemigo/jefe) y el golpe ha superado defensa,
     //      ajusta d2 = $0038(a5) (vida restante exacta) para derrotar de 1 solo golpe de forma limpia.
     if (data_.size() >= 0x200000U &&
         read16(0x0122C2U) == 0x4A6DU && read16(0x0122C4U) == 0x0038U && read16(0x0122C6U) == 0x6774U &&
         read16(0x012310U) == 0x082DU && read16(0x012312U) == 0x0001U && read16(0x012314U) == 0x0007U) {
         bool tailFree = true;
-        for (uint32_t a = 0x1FFD00U; a < 0x1FFD70U; ++a) {
+        for (uint32_t a = 0x1FFF40U; a < 0x1FFFB0U; ++a) {
             if (data_[a] != 0xFFU && data_[a] != 0x00U) {
                 tailFree = false;
                 break;
@@ -1464,51 +1494,51 @@ void RomImage::applyLightCrusaderRuntimePatches() {
         }
         if (tailFree) {
             static constexpr uint16_t kGodInvulnStub[] = {
-                // 0x1FFD00:
+                // 0x1FFF40:
                 0x4A79U, 0x00A1U, 0x30ECU, // tst.w ($00A130EC).l
-                0x6718U,                   // beq.s +24 (0x1FFD20)
+                0x6718U,                   // beq.s +24 (0x1FFF60)
                 0xBAF8U, 0xAA0AU,          // cmpa.w ($AA0A).w, a5
-                0x6706U,                   // beq.s +6  (0x1FFD14)
+                0x6706U,                   // beq.s +6  (0x1FFF54)
                 0xBAF8U, 0xE88CU,          // cmpa.w ($E88C).w, a5
-                0x660CU,                   // bne.s +12 (0x1FFD20)
-                // immune (0x1FFD14):
+                0x660CU,                   // bne.s +12 (0x1FFF60)
+                // immune (0x1FFF54):
                 0x003CU, 0x0001U,          // ori #1, ccr
                 0x4E75U,                   // rts
-                0x4E71U, 0x4E71U, 0x4E71U, // nop padding hasta 0x1FFD20
-                // normal (0x1FFD20):
+                0x4E71U, 0x4E71U, 0x4E71U, // nop padding hasta 0x1FFF60
+                // normal (0x1FFF60):
                 0x4A6DU, 0x0038U,          // tst.w $0038(a5)
-                0x6706U,                   // beq.s +6  (0x1FFD2C)
+                0x6706U,                   // beq.s +6  (0x1FFF6C)
                 0x4EF9U, 0x0001U, 0x22C8U, // jmp ($000122C8).l
-                // dead (0x1FFD2C):
+                // dead (0x1FFF6C):
                 0x4EF9U, 0x0001U, 0x233CU  // jmp ($0001233C).l
             };
             for (size_t i = 0; i < sizeof(kGodInvulnStub) / sizeof(kGodInvulnStub[0]); ++i) {
-                patchWord16(0x1FFD00U + static_cast<uint32_t>(i * 2U), kGodInvulnStub[i]);
+                patchWord16(0x1FFF40U + static_cast<uint32_t>(i * 2U), kGodInvulnStub[i]);
             }
             patchWord16(0x0122C2U, 0x4EF9U);
             patchWord16(0x0122C4U, 0x001FU);
-            patchWord16(0x0122C6U, 0xFD00U);
+            patchWord16(0x0122C6U, 0xFF40U);
 
             static constexpr uint16_t kGodOneHitStub[] = {
-                // 0x1FFD40 (controlado independientemente por One Shot en $00A130DE):
+                // 0x1FFF80 (controlado independientemente por One Shot en $00A130DE):
                 0x4A79U, 0x00A1U, 0x30DEU, // tst.w ($00A130DE).l
-                0x6710U,                   // beq.s +16 (0x1FFD58)
+                0x6710U,                   // beq.s +16 (0x1FFF98)
                 0xBAF8U, 0xAA0AU,          // cmpa.w ($AA0A).w, a5
-                0x670AU,                   // beq.s +10 (0x1FFD58)
+                0x670AU,                   // beq.s +10 (0x1FFF98)
                 0xBAF8U, 0xE88CU,          // cmpa.w ($E88C).w, a5
-                0x6704U,                   // beq.s +4  (0x1FFD58)
+                0x6704U,                   // beq.s +4  (0x1FFF98)
                 0x342DU, 0x0038U,          // move.w $0038(a5), d2 (1-hit kill)
-                // resume (0x1FFD58):
+                // resume (0x1FFF98):
                 0x023CU, 0x00FEU,          // andi #$FE, ccr (garantizar C=0)
                 0x082DU, 0x0001U, 0x0007U, // btst #1, $0007(a5)
                 0x4EF9U, 0x0001U, 0x2316U  // jmp ($00012316).l
             };
             for (size_t i = 0; i < sizeof(kGodOneHitStub) / sizeof(kGodOneHitStub[0]); ++i) {
-                patchWord16(0x1FFD40U + static_cast<uint32_t>(i * 2U), kGodOneHitStub[i]);
+                patchWord16(0x1FFF80U + static_cast<uint32_t>(i * 2U), kGodOneHitStub[i]);
             }
             patchWord16(0x012310U, 0x4EF9U);
             patchWord16(0x012312U, 0x001FU);
-            patchWord16(0x012314U, 0xFD40U);
+            patchWord16(0x012314U, 0xFF80U);
         }
     }
 

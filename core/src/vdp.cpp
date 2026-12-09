@@ -1749,10 +1749,10 @@ bool Vdp::tryActivateSoleilMap(int mapWidthPx,
             // Iglesia de Soleil (0x07 presente y 0x85 pasado, MapA 0x0E de 512x1024):
             // La nave superior acaba en ty=24 (y=384..399), pero en ty=30..31 (y=480..511, cols 22..30)
             // hay restos de muro de otra estancia que asomaban en la esquina inferior derecha en 16:9.
-            // Comprobar tambien la firma directa de MapA 0x0E en WRAM evita que aparezca 1 fotograma
-            // justo al salir por la puerta (cuando $FE76 ya cambio a 0x0001 durante el fundido).
+            // Comprobar exclusivamente la firma directa de MapA 0x0E en WRAM evita tanto el destello al
+            // salir (cuando $FE76 ya paso a 0x0001) como el destello al entrar (cuando $FE76 ya paso a
+            // 0x0007 mientras el mapa 1024x1024 de Pueblo Soleil aun esta en pantalla durante el fundido).
             const bool isChurchMap0E =
-                (roomId == 0x0007U || roomId == 0x0085U) ||
                 (mapWidthPx == 512 && mapHeightPx == 1024 && rowStrideBytes == 64 &&
                  (readWramWord(0x2C04U) & metatileMask) == 0x000U &&
                  (readWramWord(static_cast<uint16_t>(0x2C04U + 24U * 64U + 6U * 2U)) & metatileMask) == 0x009U &&
@@ -3718,11 +3718,15 @@ void Vdp::renderScanline(int mdY, uint8_t* rgbaOut, int outW, int outH) const {
                 if (mapCtx_.clampPlaneBVertical) {
                     const int wrappedVScrollB = vScrollB & static_cast<int>(planeHMask);
                     const int relVScrollB = (wrappedVScrollB + mapCtx_.planeBSkyShiftY) & static_cast<int>(planeHMask);
-                    const int rawRelY = mdY + relVScrollB;
+                    // Interpretar desplazamientos cercanos al limite inferior (p. ej. 192..255) como
+                    // scroll negativo (-64..-1), evitando cortes/envolturas ciclicas en el cielo de 0x27.
+                    const int signedVScrollB =
+                        (relVScrollB >= (planeHPx - 64)) ? (relVScrollB - planeHPx) : relVScrollB;
+                    const int rawRelY = mdY + signedVScrollB;
                     if (mdY < 0 && rawRelY < 0) {
                         // Continuar el cielo de la fila superior (y=0) sin envolver hacia la hierba/suelo inferior
                         worldY = 0;
-                    } else if (mdY >= 224 && relVScrollB < 64 && rawRelY >= planeHPx) {
+                    } else if (mdY >= 224 && rawRelY >= planeHPx) {
                         // Continuar la fila inferior de hierba/suelo sin volver al cielo superior
                         worldY = mapCtx_.planeBBottomRowY + (rawRelY & 15);
                     }
@@ -4091,6 +4095,7 @@ void Vdp::renderScanline(int mdY, uint8_t* rgbaOut, int outW, int outH) const {
     int spritesOnLine = 0;
     int spriteDots = 0;
     bool seenNonZeroX = false;
+    bool sprShadowOnPixel[kMaxOutW]{};
     uint8_t spriteIdx = 0;
 
     for (int count = 0; count < maxSpritesTotal; ++count) {
@@ -4187,13 +4192,11 @@ void Vdp::renderScanline(int mdY, uint8_t* rgbaOut, int outW, int outH) const {
                         continue;
                     }
 
-                    sprOpaque[dstX] = true;
-                    if (isThorHudSpr) {
-                        sprIsHud[dstX] = true;
-                    }
                     const uint8_t fullColor = static_cast<uint8_t>((pal << 4) | colorIdx);
 
-                    // Operadores Shadow/Highlight en paleta 3 colores 14 y 15
+                    // Operadores Shadow/Highlight en paleta 3 colores 14 y 15:
+                    // Nunca marcan sprOpaque[dstX] = true para no ocultar un sprite real situado
+                    // detras en la tabla SAT (p. ej. sombras de personajes en mdY < 0 en 1:1 / 8:7).
                     if (shEnabled && fullColor == 0x3EU) {
                         if (shBuf[dstX] < 2) {
                             ++shBuf[dstX];
@@ -4204,14 +4207,21 @@ void Vdp::renderScanline(int mdY, uint8_t* rgbaOut, int outW, int outH) const {
                         if (shBuf[dstX] > 0) {
                             --shBuf[dstX];
                         }
+                        sprShadowOnPixel[dstX] = true;
                         continue;
+                    }
+
+                    sprOpaque[dstX] = true;
+                    if (isThorHudSpr) {
+                        sprIsHud[dstX] = true;
                     }
 
                     const uint8_t newPrio = highPrio ? 6 : 3;
                     if (newPrio >= prioBuf[dstX]) {
                         colBuf[dstX] = fullColor;
                         prioBuf[dstX] = newPrio;
-                        if (shEnabled && (highPrio || colorIdx == 0x0EU)) {
+                        if (shEnabled && (highPrio || colorIdx == 0x0EU ||
+                                          (useSoleilExt && mdY < 0 && sprShadowOnPixel[dstX]))) {
                             shBuf[dstX] = 1;
                         }
                     }

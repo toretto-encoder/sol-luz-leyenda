@@ -1,6 +1,6 @@
 # Estado del Proyecto — Sol, Luz y Leyenda (Trilogía RPG Mega Drive para Android)
 
-> Última actualización: **Fase 8J (en curso — corrección de coordenadas de aparición en los accesos directos Debug de *Light Crusader* + banner de canción y cabecera `· FULLCHEAT`)**: corregida `scanLightCrusaderData()` (`core/src/rom.cpp`) para desplazar `+48 px` (`0x30`) hacia el interior de la sala según la dirección de la puerta (`w1 >> 14`) cuando el punto de aparición proviene de un disparador de salida (`0xC000`/`0xC004`/`0xC00E`), evitando aparecer sobre la salida y cambiar de pantalla al instante; restaurado el Doble Salto original de Fase 8H; mantenidos el banner dorado dedicado `♪ 0xXX — Nombre [.ogg / MD]` y la cabecera compacta `· FULLCHEAT` (`sol-luz-leyenda-fase8j-debug.apk`). Pendiente: detalles gráficos de *Thor* en `1:1` y `8:7` y futuras fases de logros/perfil/copias.
+> Última actualización: **Fase 8K (en curso — pulido completo `1:1`/`8:7` de *Soleil* tras partida completa + arreglo definitivo de `One Shot` / `Modo Dios` en *Light Crusader*)**: corregidos en *Soleil* (1) el envoltorio cíclico del cielo arriba/abajo en `0x27` (`signedVScrollB` con soporte de scroll negativo), (2) las sombras de sprites por encima del personaje en `mdY < 0` (`0x2F`, `0x8B` y general en `1:1`/`8:7`: `0x3E`/`0x3F` ya no bloquean `sprOpaque` ni oscurecen sprites reales encima), (3) el parpadeo de 1 fotograma antes de entrar a la Iglesia (`isChurchMap0E` exige firma real `512×1024` de `MapA 0x0E`), y (4) las particiones de texto castellano en `0x6E` (`"¡por"`) y `0x85` (`"hubo"` en los 3 diálogos); y corregido **`One Shot`** (+ invulnerabilidad `Modo Dios`) en *Light Crusader* reubicando sus trampolines de `0x1FFD00`/`0x1FFD40` (colisionaban con helpers 7B) a `0x1FFF40`/`0x1FFF80` (`sol-luz-leyenda-fase8k-debug.apk`). Pendiente: detalles gráficos de *Thor* en `1:1` y `8:7` y futuras fases de logros/perfil/copias.
 
 ## 1. ROMs locales analizadas (NUNCA suben a GitHub — bloqueadas en `.gitignore`)
 - **`rom_local/Soleil (Spain).md`**: `2 MB` (`GM MK-01182-00`, oct 1994), binario directo, Región `'E'` (PAL → motor a 60 Hz), 3 botones (`'J'`), SRAM `8 KB` (`0x200001–0x203FFF`), checksum `0x9878`.
@@ -625,7 +625,21 @@
      - Restaurado el trampolín de Doble Salto original (`0x1FFDA0`) tal como estaba en Fase 8H.
   2. **APK Fase 8J (`NativeEngine.kt`, `build.gradle.kts`, `android-apk.yml`):**
      - Títulos `Soleil 8J`, `Thor 8J`, `Light 8J` y artefacto `sol-luz-leyenda-fase8j-debug.apk` (`versionCode = 82`, `versionName = "0.9.9-fase8j"`).
-  3. **Decisiones guardadas para futuras fases de Fase 8 (acordadas con el usuario):**
+- **Fase 8K (en curso — pulido `1:1`/`8:7` de *Soleil* + arreglo definitivo de `One Shot` en *Light Crusader*; *The Story of Thor* 100 % intacto):**
+  1. ***Soleil* — Cielo continuo sin cortes cíclicos en Sala `0x27` (`1:1` y `8:7`) (`core/src/vdp.cpp`):**
+     - `clampPlaneBVertical` interpreta ahora desplazamientos `relVScrollB >= planeHPx - 64` como scroll negativo (`relVScrollB - planeHPx`) y elimina el tope `relVScrollB < 64` en el borde inferior, evitando los fotogramas con envoltura arriba/abajo durante cada ciclo del cielo en `0x27`.
+  2. ***Soleil* — Sombras de sprites sin ponerse por encima del personaje en `1:1` y `8:7` (`0x2F`, `0x8B` y general) (`core/src/vdp.cpp`):**
+     - Los operadores Shadow/Highlight (`0x3E`/`0x3F`) dejan de marcar `sprOpaque[dstX] = true` (fidelidad VDP: una sombra nunca ocluye un sprite situado detrás en SAT) y, si un sprite real de *Soleil* dibuja en `mdY < 0` sobre un píxel donde se aplicó antes una sombra `0x3F`, se restaura `shBuf[dstX] = 1`.
+  3. ***Soleil* — Fin del parpadeo antes de entrar a la Iglesia en `16:9`/`8:7`/`1:1` (`core/src/vdp.cpp`):**
+     - `isChurchMap0E` comprueba exclusivamente la firma directa `512×1024` de `MapA 0x0E` en WRAM, evitando recortar `viewMaxY <= 464` durante 1 fotograma sobre Pueblo Soleil (`1024×1024`) cuando `$FE76` cambia a `0x0007` al iniciar el fundido de entrada.
+  4. ***Soleil* — Partición correcta de palabras castellanas en `0x6E` (`"¡por"`) y `0x85` (`"hubo"`) (`core/src/rom.cpp`):**
+     - Parcheados en memoria sin alterar longitudes ni punteros: `0x1CE286`/`0x1CE28B` (`"tienes una buena espada,\n¡por "`) y los 3 diálogos de `0x85` (`0x1D0062`, `0x1D01C6`, `0x1D033A`: `"Intenté hablarle, pero no\nhubo respuesta.\nProbablemente ya esté\nmuerto.\n"`).
+  5. ***Light Crusader* — `One Shot` y `Modo Dios` (invulnerabilidad) funcionando al 100 % (`core/src/rom.cpp`):**
+     - Reubicados `kGodInvulnStub` y `kGodOneHitStub` desde `0x1FFD00`/`0x1FFD40` (colisionaban con los helpers Fase 7B `kLcSpriteClampX`/`kLcEntProj32`/`kLcCamProj32`, impidiendo su instalación) a `0x1FFF40`/`0x1FFF80` (espacio libre `0xFF`).
+  6. **Accesos directos Debug `★ [8K]` y APK Fase 8K (`MainActivity.kt`, `NativeEngine.kt`, `build.gradle.kts`, `android-apk.yml`):**
+     - Añadidos los 6 accesos directos `★ [8K]` al principio de **Debug → Saltar a zona destacada** de *Soleil* (`0x27`, `0x2F`, `0x8B`, `0x6E`, `0x85`, `0x01`).
+     - Títulos `Soleil 8K`, `Thor 8K`, `Light 8K` y artefacto `sol-luz-leyenda-fase8k-debug.apk` (`versionCode = 83`, `versionName = "0.9.10-fase8k"`).
+  7. **Decisiones guardadas para futuras fases de Fase 8 (acordadas con el usuario):**
      - **Sistema de logros offline — Opción C (Híbrida, estilo PS5/Switch):**
        - Basado en los retos/sets de RetroAchievements de *Soleil*, *The Story of Thor* y *Light Crusader*, traducidos al castellano y con *triggers* en C++ calibrados directamente sobre las direcciones RAM/SRAM reales de nuestras 3 ROMs europeas/españolas (pausándose automáticamente si hay trucos/Modo Dios activos).
        - **Visual:** medalla personalizada apagada mientras el logro está bloqueado; al desbloquearlo salta notificación flotante (~3 s) sin pausar y guarda automáticamente una **captura en miniatura del fotograma exacto** en local (0 material con copyright en GitHub); en la vitrina se muestra la medalla (bronce/plata/oro/platino) + la captura real del momento con fecha y hora.
