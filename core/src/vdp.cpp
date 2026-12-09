@@ -740,11 +740,36 @@ void Vdp::prepareThorFrameContext(const ThorMapContext& prevThorCtx) {
             }
         }
     }
+    // Sala 01-07 (Santuario Dytto): fondo turquesa solido arriba (muestreado en vivo desde (0,4))
+    // y repeticion de la fila inferior de tiles (turquesa + puerta) sin desvanecido en 1:1 y 8:7.
+    if (roomId == 0x0107U) {
+        uint8_t r = 0, g = 0, b = 0;
+        sampleActiveLayerRgb(0, 4, r, g, b);
+        thorCtx_.oobUseSolidRgba = true;
+        thorCtx_.oobSolidRgba = static_cast<uint32_t>(r) |
+                                (static_cast<uint32_t>(g) << 8) |
+                                (static_cast<uint32_t>(b) << 16) |
+                                0xFF000000U;
+        thorCtx_.solidTop = true;
+        thorCtx_.clampBottomNoFade = true;
+    }
     // Sala 0E-04 (Sala de los 3 libros en el Palacio): marco gris oscuro uniforme arriba y
-    // continuacion limpia de la puerta inferior sin desvanecido en 1:1 y 8:7.
+    // repeticion de la fila inferior de tiles de la puerta sin estirar ni desvanecer en 1:1 y 8:7.
     if (roomId == 0x0E04U) {
         thorCtx_.solidTop = true;
         thorCtx_.clampBottomNoFade = true;
+    }
+    // Sala 02-07 (Cueva sello azul): vacio morado oscuro limpio arriba y repeticion de la fila
+    // inferior de tiles del pasillo de salida sin estiramiento ni desvanecido en 1:1 y 8:7.
+    if (roomId == 0x0207U) {
+        thorCtx_.solidTop = true;
+        thorCtx_.clampBottomNoFade = true;
+    }
+    // Sala 02-00 (Entrada cueva Efreet): vacio morado oscuro limpio arriba y abajo sin
+    // estiramiento ni desvanecido en 1:1 y 8:7.
+    if (roomId == 0x0200U) {
+        thorCtx_.solidTop = true;
+        thorCtx_.solidBottom = true;
     }
 
     // Ayuda visual sutil para salidas por el borde inferior (Opcion A — haz de luz calida en el
@@ -3463,6 +3488,9 @@ void Vdp::renderScanline(int mdY, uint8_t* rgbaOut, int outW, int outH) const {
             const int distY = thorPriWorldY - thorCtx_.viewMaxY + 1;
             if (thorCtx_.solidBottom || (!thorCtx_.clampBottomNoFade && distY > kThorFadeOut)) {
                 thorLineHardOobY = true;
+            } else if (thorCtx_.clampBottomNoFade) {
+                const int relY = (thorPriWorldY - thorCtx_.viewMaxY) & 7;
+                thorSampleMdY = (thorCtx_.viewMaxY - 8 + relY) - thorPriBaseCamY;
             } else {
                 thorSampleMdY = thorCtx_.viewMaxY - 1 - thorPriBaseCamY;
             }

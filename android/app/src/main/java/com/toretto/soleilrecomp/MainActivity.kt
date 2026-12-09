@@ -2705,35 +2705,10 @@ class MainActivity : Activity() {
         )
 
         private val THOR_CURATED_ZONES = listOf(
-            SoleilWarpTarget(0x0107, "★ [8P] 01-07 — Santuario Dytto (1:1/8:7 sin desvanecido)"),
-            SoleilWarpTarget(0x0E04, "★ [8P] 0E-04 — Sala 3 libros (1:1/8:7 sin desvanecido)"),
-            SoleilWarpTarget(0x0205, "★ [8P] 02-05 — Jefe Efreet (sin luz en todos los AR)"),
-            SoleilWarpTarget(0x0F00, "★ [8P] 0F-00 — Cabaña anciano (sin luz en 1:1/8:7)"),
-            SoleilWarpTarget(0x0207, "★ [8P] 02-07 — Cueva sello azul (sin luz en 1:1/8:7)"),
-            SoleilWarpTarget(0x0204, "★ [8P] 02-04 — Cueva ardiente (sin luz en 1:1/8:7)"),
-            SoleilWarpTarget(0x0202, "★ [8P] 02-02 — Cueva 2 salidas (sin luz en 1:1/8:7)"),
-            SoleilWarpTarget(0x0200, "★ [8P] 02-00 — Entrada Efreet (sin luz en 1:1/8:7)"),
-            SoleilWarpTarget(0x0103, "★ [8P] 01-03 — Cascada Dytto (sin luz en 1:1/8:7)"),
-            SoleilWarpTarget(0x0E00, "★ [8P] 0E-00 — Palacio (sin luz en 1:1/8:7)"),
-            SoleilWarpTarget(0x0E01, "★ [8P] 0E-01 — Alfombra roja (sin luz en 1:1/8:7)"),
-            SoleilWarpTarget(0x000C, "BGM 0x0101 — Indication (Muelle / Costa)"),
-            SoleilWarpTarget(0x0704, "BGM 0x0102 — The Huge Creature (Jefe Serpiente)"),
-            SoleilWarpTarget(0x0005, "BGM 0x0104 — The Story of Thor (Pradera)"),
-            SoleilWarpTarget(0x0800, "BGM 0x0105 — Abyss (Mazmorra 08)"),
-            SoleilWarpTarget(0x0001, "BGM 0x0106 — Peaceful (Pueblo inicial)"),
-            SoleilWarpTarget(0x0900, "BGM 0x0107 — Water Cave (Cueva de Agua)"),
-            SoleilWarpTarget(0x0011, "BGM 0x0109 — Boundless Cliff (Montaña)"),
-            SoleilWarpTarget(0x0400, "BGM 0x010B — Vessel (Barco)"),
-            SoleilWarpTarget(0x0100, "BGM 0x010C — Aqua (Santuario Dytto)"),
-            SoleilWarpTarget(0x0200, "BGM 0x010E — Burning Cave (Santuario Efreet)"),
-            SoleilWarpTarget(0x0002, "BGM 0x010F — Holiness (Capital / Castillo)"),
-            SoleilWarpTarget(0x0300, "BGM 0x0110 — Fortress (Fortaleza 03)"),
-            SoleilWarpTarget(0x0500, "BGM 0x0111 — Stone Place (Templo Piedra 05)"),
-            SoleilWarpTarget(0x0A00, "BGM 0x0112 — Mysterious Green (Templo Verde 0A)"),
-            SoleilWarpTarget(0x0700, "BGM 0x0118 — Raging Wind (Santuario Viento 07)"),
-            SoleilWarpTarget(0x0C00, "BGM 0x0119 — Evil Territory (Fortaleza Final 0C)"),
-            SoleilWarpTarget(0x1400, "BGM 0x011F — Concentration (Circuito Secreto 14)"),
-            SoleilWarpTarget(0x1000, "BGM 0x0120 — Deep Hole (Mazmorra Secreta 10)")
+            SoleilWarpTarget(0x0107, "★ [8Q] 01-07 — Santuario Dytto (turquesa + tiles abajo)"),
+            SoleilWarpTarget(0x0E04, "★ [8Q] 0E-04 — Sala 3 libros (tiles de puerta abajo)"),
+            SoleilWarpTarget(0x0207, "★ [8Q] 02-07 — Cueva sello azul (morado arriba + tiles abajo)"),
+            SoleilWarpTarget(0x0200, "★ [8Q] 02-00 — Entrada Efreet (morado limpio arriba y abajo)")
         )
     }
 }

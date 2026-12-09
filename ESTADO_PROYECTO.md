@@ -1,6 +1,6 @@
 # Estado del Proyecto — Sol, Luz y Leyenda (Trilogía RPG Mega Drive para Android)
 
-> Última actualización: **Fase 8P (en curso — pulido visual en `1:1` y `8:7` de *The Story of Thor*; *Soleil* y *Light Crusader* 100 % intactos)**: retirada global de los haces de luz de salida inferior en `1:1` y `8:7` (donde el alto extendido `298 px` / `262 px` ya muestra los `16 px` PAL de las puertas sin recorte; `4:3` y `16:9` conservados al 100 %), suprimido el falso positivo de `02-05` (jefe previo a Efreet/Ardo) en **todos** los aspect ratios, y eliminados los desvanecidos superior/inferior en `01-07` (y salas interiores equivalentes con Plane B sólido) y `0E-04` (Sala de los 3 libros).
+> Última actualización: **Fase 8Q (en curso — pulido de bordes verticales en `1:1`/`8:7` para `01-07`, `0E-04`, `02-07` y `02-00` en *The Story of Thor*; *Soleil* y *Light Crusader* 100 % intactos)**: verificadas OK en Android las luces de salida retiradas en `1:1`/`8:7` (`0F-00`, `02-05`, `02-04`, `02-02`, `01-03`, `0E-00`, `0E-01`). Ahora se añade regla explícita turquesa en `01-07`, repetición de tiles reales `8 px` en el borde inferior de `01-07`/`0E-04`/`02-07` (en lugar de estirar 1 píxel) y vacío morado oscuro limpio en `02-07`/`02-00`, limpiando además los accesos directos Debug de *The Story of Thor*.
 
 ## 1. ROMs locales analizadas (NUNCA suben a GitHub — bloqueadas en `.gitignore`)
 - **`rom_local/Soleil (Spain).md`**: `2 MB` (`GM MK-01182-00`, oct 1994), binario directo, Región `'E'` (PAL → motor a 60 Hz), 3 botones (`'J'`), SRAM `8 KB` (`0x200001–0x203FFF`), checksum `0x9878`.
@@ -680,7 +680,17 @@
      - En `0E-04` (Sala de los 3 libros), fijados `solidTop = true` (borde gris oscuro `#242424` en vivo igual a los laterales) y `clampBottomNoFade = true` (continuación limpia de la puerta inferior y laterales oscuros), eliminando ambos desvanecidos en `1:1` y `8:7` sin alterar `16:9`.
   3. **Accesos directos Debug `★ [8P]` y APK Fase 8P (`MainActivity.kt`, `NativeEngine.kt`, `build.gradle.kts`, `android-apk.yml`):**
      - Añadidos los 11 accesos directos `★ [8P]` al principio de **Debug → Saltar a zona destacada** de *The Story of Thor* (`01-07`, `0E-04`, `02-05`, `0F-00`, `02-07`, `02-04`, `02-02`, `02-00`, `01-03`, `0E-00`, `0E-01`).
-     - Títulos `Soleil 8P`, `Thor 8P`, `Light 8P` y artefacto `sol-luz-leyenda-fase8p-debug.apk` (`versionCode = 88`, `versionName = "0.9.15-fase8p"`).
+     - Títulos `Soleil 8P`, `Thor 8P`, `Light 8P` y artefacto `sol-luz-leyenda-fase8p-debug.apk` (`versionCode = 88`, `versionName = "0.9.15-fase8p"`, commit `57a1c36`). **Verificados OK en Android:** `02-05`, `0F-00`, `02-04`, `02-02`, `01-03`, `0E-00` y `0E-01`.
+- **Fase 8Q (en curso — bordes verticales limpios sin estiramiento ni desvanecido en `01-07`, `0E-04`, `02-07` y `02-00` de *The Story of Thor*; *Soleil* y *Light Crusader* 100 % intactos):**
+  1. ***The Story of Thor* — Repetición de tiles reales `8 px` en el borde inferior (`core/src/vdp.cpp`):**
+     - `clampBottomNoFade` repite ahora los últimos `8 px` (`1 tile` real: `viewMaxY - 8 + ((thorPriWorldY - viewMaxY) & 7)`) en lugar de estirar 1 única línea de píxeles, prolongando limpiamente la puerta/pasillo en **`01-07`**, **`0E-04`** y **`02-07`** sin estiramiento ni desvanecido.
+  2. ***The Story of Thor* — Reglas explícitas limpias para `01-07`, `02-07` y `02-00` (`core/src/vdp.cpp`):**
+     - **`01-07`:** muestrea en vivo el turquesa de `(0, 4)` para rellenar arriba con turquesa sólido sin desvanecido (`solidTop = true`) y repite los `8 px` inferiores de tiles (turquesa + puerta).
+     - **`02-07`:** vacío morado oscuro de cueva limpio arriba (`solidTop = true`) y repetición de `8 px` de tiles del pasillo de salida abajo (`clampBottomNoFade = true`).
+     - **`02-00`:** vacío morado oscuro de cueva limpio arriba y abajo (`solidTop = true`, `solidBottom = true`), eliminando estiramiento y desvanecidos.
+  3. **Limpieza de accesos Debug y APK Fase 8Q (`MainActivity.kt`, `NativeEngine.kt`, `build.gradle.kts`, `android-apk.yml`):**
+     - Retirados todos los accesos directos antiguos y ya verificados de `THOR_CURATED_ZONES`, dejando únicamente los 4 accesos `★ [8Q]` (`01-07`, `0E-04`, `02-07`, `02-00`).
+     - Títulos `Soleil 8Q`, `Thor 8Q`, `Light 8Q` y artefacto `sol-luz-leyenda-fase8q-debug.apk` (`versionCode = 89`, `versionName = "0.9.16-fase8q"`).
   5. **Decisiones guardadas para futuras fases de Fase 8 (acordadas con el usuario):**
      - **Sistema de logros offline — Opción C (Híbrida, estilo PS5/Switch):**
        - Basado en los retos/sets de RetroAchievements de *Soleil*, *The Story of Thor* y *Light Crusader*, traducidos al castellano y con *triggers* en C++ calibrados directamente sobre las direcciones RAM/SRAM reales de nuestras 3 ROMs europeas/españolas (pausándose automáticamente si hay trucos/Modo Dios activos).
