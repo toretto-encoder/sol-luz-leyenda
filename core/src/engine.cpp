@@ -355,11 +355,6 @@ std::string Engine::getStatusSummary() const {
             if (!diag.empty()) {
                 return diag + " | " + resPart;
             }
-        } else if (rom_.header().isSoleil) {
-            const std::string diag = vdp_.soleilRoom2FDiagLine();
-            if (!diag.empty()) {
-                return diag + " | " + resPart;
-            }
         }
         const std::string padTag = rom_.header().hasSixButton ? " | 6-btn" : "";
         return rom_.summaryLine() + " | 60Hz" + padTag + " | " + resPart;

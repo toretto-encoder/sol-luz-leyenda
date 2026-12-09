@@ -533,17 +533,17 @@ void RomImage::applySoleilRuntimePatches(bool expandSprites, int hudOffsetY) {
         }
     }
 
-    // 4) Ordenacion Y de sprites sin envoltorio en franja superior mdY < 0 de 1:1 / 8:7 (Fase 8M):
-    //    En 0x01957E y 0x0306C4, Soleil hacia `andi.w #$01FF, d5; lsl.w #6, d5`. Las 10 rutinas de
-    //    sombras de suelo (p. ej. 0x01D0D2 y 0x01D132) pasan d5 = 1 (y otros marcadores d5 = 0).
-    //    Mantenemos d5 == 0 y d5 == 1 intactos (bls.s sin signo: solo 0 y 1, nunca negativos) y
-    //    desplazamos el resto en +128 acotado a [2..0x01FF] con move.w (preservando los 16 bits
-    //    altos de d5), garantizando que las sombras queden SIEMPRE detras en toda la pantalla 1:1/8:7.
+    // 4) Ordenacion Y de sprites sin envoltorio en franja superior mdY < 0 de 1:1 / 8:7 (Fase 8O):
+    //    En 0x01957E y 0x0306C4, Soleil hacia `andi.w #$01FF, d5; lsl.w #6, d5`. Las entidades
+    //    calculan d5 = mdY + 32, que vale 0 o 1 justo en mdY = -32 / -31 (franja superior de 1:1/8:7),
+    //    chocando con las sombras de suelo (d5 = 1). Distinguimos las sombras directamente por su
+    //    tile fijo en word2 (-4(a1) == 0x0014 o 0x8014 -> d5 = 0, SIEMPRE detras de todo) y
+    //    desplazamos el resto de sprites en +128 dentro de [1..0x01FF] sin saltos ni discontinuidades.
     if (data_.size() >= 0x1F8000U &&
         read16(0x01957EU) == 0x0245U && read16(0x019580U) == 0x01FFU && read16(0x019582U) == 0xED4DU &&
         read16(0x0306C4U) == 0x0245U && read16(0x0306C6U) == 0x01FFU && read16(0x0306C8U) == 0xED4DU) {
         bool sortFree = true;
-        for (uint32_t a = 0x1F7C40U; a < 0x1F7C68U; ++a) {
+        for (uint32_t a = 0x1F7C40U; a < 0x1F7C78U; ++a) {
             if (data_[a] != 0xFFU && data_[a] != 0x00U) {
                 sortFree = false;
                 break;
@@ -552,18 +552,24 @@ void RomImage::applySoleilRuntimePatches(bool expandSprites, int hudOffsetY) {
         if (sortFree) {
             static constexpr uint16_t kSoleilSpriteSortStub[] = {
                 // 0x1F7C40:
-                0x0C45U, 0x0001U,          // cmpi.w #$0001, d5 (d5 == 0 o 1 -> sombras/suelo siempre detras)
-                0x631AU,                   // bls.s  0x1F7C60 (unsigned <= 1)
-                0x0645U, 0x0080U,          // addi.w #$0080, d5 ([-126..+383] -> [2..511], siempre > 1)
-                0x0C45U, 0x0002U,          // cmpi.w #$0002, d5
-                0x6C06U,                   // bge.s  0x1F7C56
-                0x3A3CU, 0x0002U,          // move.w #$0002, d5 (word: conserva 16 bits altos de d5)
-                0x600AU,                   // bra.s  0x1F7C60
-                // check_max (0x1F7C56):
+                0x0C69U, 0x0014U, 0xFFFCU, // cmpi.w #$0014, -4(a1) (sombra de suelo baja prioridad)
+                0x6708U,                   // beq.s  0x1F7C50 (is_shadow)
+                0x0C69U, 0x8014U, 0xFFFCU, // cmpi.w #$8014, -4(a1) (sombra de suelo alta prioridad)
+                0x6606U,                   // bne.s  0x1F7C56 (not_shadow)
+                // is_shadow (0x1F7C50):
+                0x3A3CU, 0x0000U,          // move.w #$0000, d5 (sombra siempre detras de todo)
+                0x601AU,                   // bra.s  0x1F7C70 (done)
+                // not_shadow (0x1F7C56):
+                0x0645U, 0x0080U,          // addi.w #$0080, d5 ([-127..+383] -> [1..511], siempre >= 1)
+                0x0C45U, 0x0001U,          // cmpi.w #$0001, d5
+                0x6C06U,                   // bge.s  0x1F7C66 (check_max)
+                0x3A3CU, 0x0001U,          // move.w #$0001, d5 (word: conserva 16 bits altos de d5)
+                0x600AU,                   // bra.s  0x1F7C70 (done)
+                // check_max (0x1F7C66):
                 0x0C45U, 0x01FFU,          // cmpi.w #$01FF, d5
-                0x6F04U,                   // ble.s  0x1F7C60
+                0x6F04U,                   // ble.s  0x1F7C70 (done)
                 0x3A3CU, 0x01FFU,          // move.w #$01FF, d5
-                // done (0x1F7C60):
+                // done (0x1F7C70):
                 0xED4DU,                   // lsl.w  #6, d5
                 0x4E75U                    // rts
             };

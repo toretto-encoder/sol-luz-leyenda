@@ -1,6 +1,6 @@
 # Estado del Proyecto — Sol, Luz y Leyenda (Trilogía RPG Mega Drive para Android)
 
-> Última actualización: **Fase 8N (en curso — sonda temporal `S2F:` en *Soleil* Sala `0x2F` para diagnosticar al instante las sombras arriba en `1:1`/`8:7`; verificados OK al 100 % de Fase 8M: Palacio del Cielo `0x27` de *Soleil* perfecto y las 3 BSO remasterizadas completas y cerradas)**: añadida sonda temporal `S2F:` en *Soleil* Sala `0x2F` mostrando `R12`, estado del parche `0x1957E` y los sprites de la franja superior derecha en orden real de SAT (`sol-luz-leyenda-fase8n-debug.apk`).
+> Última actualización: **Fase 8O (en curso — solución definitiva global de sombras de sprites en *Soleil* `1:1`/`8:7` por tile fijo `0x0014`/`0x8014` en `-4(a1)` + retirada de sonda `S2F:`)**: la sonda `S2F:` reveló que el fallo ocurría justo en `mdY = -32/-31`, donde `d5 = mdY + 32` valía `0` o `1` y chocaba con las sombras (`d5 = 1`); ahora el trampolín `0x1F7C40` identifica las sombras directamente por su tile fijo `0x0014`/`0x8014` en `word2` (`-4(a1)` → `d5 = 0`, siempre detrás) y desplaza todos los demás sprites en `+128` dentro de `[1..0x01FF]` sin ninguna discontinuidad (`sol-luz-leyenda-fase8o-debug.apk`).
 
 ## 1. ROMs locales analizadas (NUNCA suben a GitHub — bloqueadas en `.gitignore`)
 - **`rom_local/Soleil (Spain).md`**: `2 MB` (`GM MK-01182-00`, oct 1994), binario directo, Región `'E'` (PAL → motor a 60 Hz), 3 botones (`'J'`), SRAM `8 KB` (`0x200001–0x203FFF`), checksum `0x9878`.
@@ -665,6 +665,12 @@
      - Imprime en la barra de estado (solo en Sala `0x2F`) `R12`, la palabra parcheada en `0x01957E` y los primeros 5 sprites de la franja superior derecha (`x >= 160, y < 16`) en orden exacto de la lista enlazada SAT (`#idx:y,x,t`).
   2. **APK Fase 8N (`NativeEngine.kt`, `build.gradle.kts`, `android-apk.yml`):**
      - Títulos `Soleil 8N`, `Thor 8N`, `Light 8N` y artefacto `sol-luz-leyenda-fase8n-debug.apk` (`versionCode = 86`, `versionName = "0.9.13-fase8n"`).
+- **Fase 8O (en curso — cierre definitivo global de sombras de sprites en *Soleil* `1:1`/`8:7` + retirada de sonda `S2F:`; *The Story of Thor* y *Light Crusader* 100 % intactos):**
+  1. ***Soleil* — Identificación exacta de sombras por tile `0x0014`/`0x8014` en `-4(a1)` (`core/src/rom.cpp`):**
+     - Las dos capturas con `S2F:` (`R12=81`, `P=4EB9`, `#8:y-29,t04A8` + `#9:y-9,t0014`) confirmaron que el fallo ocurría exactamente al subir a `mdY = -32/-31`, donde `d5 = mdY + 32` vale `0` o `1` y entraba en el caso especial `d5 <= 1` reservado a las sombras.
+     - El trampolín `kSoleilSpriteSortStub` (`0x1F7C40`) comprueba ahora directamente `cmpi.w #$0014, -4(a1)` / `cmpi.w #$8014, -4(a1)` (`word2` de SAT): si es una sombra de suelo fija `d5 = 0` (siempre detrás de todo), y para cualquier otro sprite aplica `+128` acotado a `[1..0x01FF]` con `move.w` (100 % monotónico en todo `mdY = -127..+383`).
+  2. **Retirada de sonda temporal `S2F:` (`vdp.h`, `vdp.cpp`, `engine.cpp`) y APK Fase 8O (`NativeEngine.kt`, `build.gradle.kts`, `android-apk.yml`):**
+     - Títulos `Soleil 8O`, `Thor 8O`, `Light 8O` y artefacto `sol-luz-leyenda-fase8o-debug.apk` (`versionCode = 87`, `versionName = "0.9.14-fase8o"`).
   5. **Decisiones guardadas para futuras fases de Fase 8 (acordadas con el usuario):**
      - **Sistema de logros offline — Opción C (Híbrida, estilo PS5/Switch):**
        - Basado en los retos/sets de RetroAchievements de *Soleil*, *The Story of Thor* y *Light Crusader*, traducidos al castellano y con *triggers* en C++ calibrados directamente sobre las direcciones RAM/SRAM reales de nuestras 3 ROMs europeas/españolas (pausándose automáticamente si hay trucos/Modo Dios activos).
