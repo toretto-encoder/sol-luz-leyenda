@@ -1609,16 +1609,17 @@ void RomImage::applyLightCrusaderRuntimePatches() {
         }
     }
 
-    // 6b) Debug "Abrir todas las puertas" ($00A130DC != 0) en espacio libre 0x1FFFA8..0x1FFFFB:
+    // 6b) Debug "Abrir todas las puertas" ($00A130DC != 0) en espacio libre 0x1FFFA8..0x1FFFF7:
     //     En Light Crusader, 0x00CEE8 (ori.w #$8000,6(a5); move.b $12(a3),$20(a5)) ABRE/ACTIVA la
     //     puerta y 0x00CEF6 (andi.w #$7FFF,6(a5); clr.b $20(a5)) la CIERRA/BLOQUEA.
-    //     - Hook 1 (0x00CEE4 -> 0x1FFFA8): intercepta cualquier msg #$28 (puzles, rayos, emboscadas,
-    //       llaves, sellos) y ejecuta siempre 0x00CEE8 (ABRIR).
-    //     - Hook 2 (0x00CF0A -> 0x1FFFC6): al cargar cada sala, abre todas las puertas en 0x00CF10.
-    //     - Hook 3 (0x00CF54 -> 0x1FFFE0): al tocar una puerta ya cerrada (si se activo el cheat
-    //       dentro de la sala), salta a 0x00CF62 (envia msg #$28 / #$80) y la abre al instante.
+    //     IMPORTANTE: 0x00CF10 salta directamente a 0x00CEE8, asi que 0x00CEE4..0x00CEF5 NO se toca.
+    //     - Hook 1 (0x00CEF6 -> 0x1FFFA8): intercepta cualquier cierre de puerta (puzles, rayos,
+    //       emboscadas, llaves, sellos) y redirige a 0x00CEE8 (ABRIR) solo si $A130DC != 0.
+    //     - Hook 2 (0x00CF0A -> 0x1FFFC2): al cargar cada sala, abre todas las puertas en 0x00CF10.
+    //     - Hook 3 (0x00CF54 -> 0x1FFFDC): al tocar una puerta ya cerrada, salta a 0x00CF62 (ABRIR).
+    //     Con $A130DC == 0 (cheat OFF), los 3 hooks ejecutan exactamente las instrucciones originales.
     if (data_.size() >= 0x200000U &&
-        read16(0x00CEE4U) == 0x4A02U && read16(0x00CEE6U) == 0x6A0EU && read16(0x00CEE8U) == 0x006DU &&
+        read16(0x00CEF6U) == 0x026DU && read16(0x00CEF8U) == 0x7FFFU && read16(0x00CEFAU) == 0x0006U &&
         read16(0x00CF0AU) == 0xB078U && read16(0x00CF0CU) == 0xF018U && read16(0x00CF0EU) == 0x6602U &&
         read16(0x00CF54U) == 0x0C40U && read16(0x00CF56U) == 0x0005U && read16(0x00CF58U) == 0x6578U) {
         bool freeA8 = true;
@@ -1630,53 +1631,48 @@ void RomImage::applyLightCrusaderRuntimePatches() {
         }
         if (freeA8) {
             static constexpr uint16_t kOpenDoorsAllStubs[] = {
-                // Stub 1 @ 0x1FFFA8 (Hook 0x00CEE4 — msg #$28 abrir/cerrar):
+                // Stub 1 @ 0x1FFFA8 (Hook 0x00CEF6 — cierre de puerta):
                 0x4A79U, 0x00A1U, 0x30DCU, // tst.w ($00A130DC).l
-                0x6604U,                   // bne.s +4  (0x1FFFB4 -> ABRIR!)
-                0x4A02U,                   // tst.b d2
-                0x6A0CU,                   // bpl.s +12 (0x1FFFC0 -> cerrar)
-                // open @ 0x1FFFB4:
-                0x006DU, 0x8000U, 0x0006U, // ori.w #$8000, $0006(a5) (ABRIR!)
-                0x4EF9U, 0x0000U, 0xCEEEU, // jmp ($0000CEEE).l
-                // close @ 0x1FFFC0:
-                0x4EF9U, 0x0000U, 0xCEF6U, // jmp ($0000CEF6).l (cerrar normal)
+                0x660CU,                   // bne.s +12 (0x1FFFBC -> ABRIR!)
+                0x026DU, 0x7FFFU, 0x0006U, // andi.w #$7FFF, $0006(a5) (cierre original)
+                0x4EF9U, 0x0000U, 0xCEFCU, // jmp ($0000CEFC).l
+                // open @ 0x1FFFBC:
+                0x4EF9U, 0x0000U, 0xCEE8U, // jmp ($0000CEE8).l (ABRIR PUERTA!)
 
-                // Stub 2 @ 0x1FFFC6 (Hook 0x00CF0A — init de sala):
+                // Stub 2 @ 0x1FFFC2 (Hook 0x00CF0A — init de sala):
                 0x4A79U, 0x00A1U, 0x30DCU, // tst.w ($00A130DC).l
-                0x6606U,                   // bne.s +6  (0x1FFFD4 -> ABRIR!)
+                0x6606U,                   // bne.s +6  (0x1FFFD0 -> ABRIR!)
                 0xB078U, 0xF018U,          // cmp.w ($F018).w, d0
-                0x6606U,                   // bne.s +6  (0x1FFFDA -> normal)
-                // init_open @ 0x1FFFD4:
+                0x6606U,                   // bne.s +6  (0x1FFFD6 -> normal)
+                // init_open @ 0x1FFFD0:
                 0x4EF9U, 0x0000U, 0xCF10U, // jmp ($0000CF10).l (bsr 0x00CEE8 -> ABRIR!)
-                // init_normal @ 0x1FFFDA:
+                // init_normal @ 0x1FFFD6:
                 0x4EF9U, 0x0000U, 0xCF12U, // jmp ($0000CF12).l
 
-                // Stub 3 @ 0x1FFFE0 (Hook 0x00CF54 — tocar puerta cerrada):
+                // Stub 3 @ 0x1FFFDC (Hook 0x00CF54 — tocar puerta cerrada):
                 0x4A79U, 0x00A1U, 0x30DCU, // tst.w ($00A130DC).l
-                0x660EU,                   // bne.s +14 (0x1FFFF6 -> ABRIR!)
+                0x660EU,                   // bne.s +14 (0x1FFFF2 -> ABRIR!)
                 0x0C40U, 0x0005U,          // cmpi.w #$0005, d0
-                0x6406U,                   // bcc.s +6  (0x1FFFF4 -> rts)
+                0x6406U,                   // bcc.s +6  (0x1FFFF0 -> rts)
                 0x4EF9U, 0x0000U, 0xCFD0U, // jmp ($0000CFD0).l (normal)
-                0x4E75U,                   // rts (0x1FFFF4)
-                // touch_open @ 0x1FFFF6:
+                0x4E75U,                   // rts (0x1FFFF0)
+                // touch_open @ 0x1FFFF2:
                 0x4EF9U, 0x0000U, 0xCF62U  // jmp ($0000CF62).l (msg #$28/#$80 -> ABRIR!)
             };
             for (size_t i = 0; i < sizeof(kOpenDoorsAllStubs) / sizeof(kOpenDoorsAllStubs[0]); ++i) {
                 patchWord16(0x1FFFA8U + static_cast<uint32_t>(i * 2U), kOpenDoorsAllStubs[i]);
             }
-            patchWord16(0x00CEE4U, 0x4EF9U);
-            patchWord16(0x00CEE6U, 0x001FU);
-            patchWord16(0x00CEE8U, 0xFFA8U);
-            patchWord16(0x00CEEAU, 0x4E71U);
-            patchWord16(0x00CEECU, 0x4E71U);
+            patchWord16(0x00CEF6U, 0x4EF9U);
+            patchWord16(0x00CEF8U, 0x001FU);
+            patchWord16(0x00CEFAU, 0xFFA8U);
 
             patchWord16(0x00CF0AU, 0x4EF9U);
             patchWord16(0x00CF0CU, 0x001FU);
-            patchWord16(0x00CF0EU, 0xFFC6U);
+            patchWord16(0x00CF0EU, 0xFFC2U);
 
             patchWord16(0x00CF54U, 0x4EF9U);
             patchWord16(0x00CF56U, 0x001FU);
-            patchWord16(0x00CF58U, 0xFFE0U);
+            patchWord16(0x00CF58U, 0xFFDCU);
         }
     }
 
