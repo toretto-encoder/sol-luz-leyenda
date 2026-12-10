@@ -1,6 +1,6 @@
 # Estado del Proyecto — Sol, Luz y Leyenda (Trilogía RPG Mega Drive para Android)
 
-> Última actualización: **Fase 8Z5 (en curso — *Soleil* y *The Story of Thor* CERRADOS DEFINITIVAMENTE AL 100 %; Hook definitivo en el generador de objetos de sala `0x006F86` de *Light Crusader* omitiendo `0xB013`, `0xB00C`, `0xB00D` y `0xB015`)**: leída la tabla real de objetos de `P1-02`/`P1-05` y todo el juego (`0xB013` = 34 puertas azules de rayos/enemigos/llaves, `0xB00C` = 77 puertas de rejas/explosiones, `0xB00D` = 10 compuertas selladas, `0xB015` = 61 bloqueos). Con «Abrir todas las puertas» activo, el spawner `0x006F86` salta esos 4 IDs al entrar en cada sala dejando el paso `0xC000` 100 % libre.
+> Última actualización: **Fase 8Z5 VERIFICADA AL 100 % EN ANDROID (commit `cd97c00`)**: ***Soleil* y *The Story of Thor* CERRADOS DEFINITIVAMENTE AL 100 % en `4:3`, `16:9`, `8:7` y `1:1`** (y con sus BSO remasterizadas al 100 %), y en *Light Crusader* verificada OK la opción Debug **«Abrir todas las puertas»** (spawner `0x006F86` omitiendo `0xB013`/`0xB00C`/`0xB00D`/`0xB015` + escaleras/pasadizos `0x00CEF6`/`0x00CF0A`, 100 % original con cheat OFF). Siguiente paso: repaso rápido del usuario de *Light Crusader* en `1:1` para cerrar los 3 juegos al 100 % y pasar al diseño visual definitivo (*La Trinidad Dorada*), logros offline, save states, filtros y cheats.
 
 ## 1. ROMs locales analizadas (NUNCA suben a GitHub — bloqueadas en `.gitignore`)
 - **`rom_local/Soleil (Spain).md`**: `2 MB` (`GM MK-01182-00`, oct 1994), binario directo, Región `'E'` (PAL → motor a 60 Hz), 3 botones (`'J'`), SRAM `8 KB` (`0x200001–0x203FFF`), checksum `0x9878`.
@@ -771,7 +771,7 @@
 - **Fase 8Z5 (en curso — solución raíz en el spawner de sala `0x006F86` de *Light Crusader*):**
   1. **`core/src/rom.cpp` (`0x1FFCC0..0x1FFCF3`):** sustituido el Hook 4 de `0x0138A8` por un hook verificado al byte en el generador oficial de objetos de sala `0x006F86`: con cheat OFF ejecuta exactamente el original; con cheat ON (`$A130DC != 0`) omite generar `0xB013` (34 puertas azules de rayos/enemigos/llaves), `0xB00C` (77 puertas de rejas/explosiones), `0xB00D` (10 compuertas selladas) y `0xB015` (61 bloqueos «Puerta blocada.»).
   2. **APK Fase 8Z5 (`NativeEngine.kt`, `build.gradle.kts`, `android-apk.yml`):**
-     - Títulos `Soleil 8Z5`, `Thor 8Z5`, `Light 8Z5` y artefacto `sol-luz-leyenda-fase8z5-debug.apk` (`versionCode = 103`, `versionName = "0.9.30-fase8z5"`).
+     - Títulos `Soleil 8Z5`, `Thor 8Z5`, `Light 8Z5` y artefacto `sol-luz-leyenda-fase8z5-debug.apk` (`versionCode = 103`, `versionName = "0.9.30-fase8z5"`, commit `cd97c00`). **VERIFICADO OK AL 100 % EN ANDROID:** todas las puertas bloqueadoras de *Light Crusader* desaparecen limpiamente con el cheat activo (y con cheat OFF el juego es 100 % original).
   5. **Decisiones guardadas para futuras fases de Fase 8 (acordadas con el usuario):**
      - **Sistema de logros offline — Opción C (Híbrida, estilo PS5/Switch):**
        - Basado en los retos/sets de RetroAchievements de *Soleil*, *The Story of Thor* y *Light Crusader*, traducidos al castellano y con *triggers* en C++ calibrados directamente sobre las direcciones RAM/SRAM reales de nuestras 3 ROMs europeas/españolas (pausándose automáticamente si hay trucos/Modo Dios activos).
