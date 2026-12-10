@@ -640,7 +640,6 @@ void Vdp::prepareThorFrameContext(const ThorMapContext& prevThorCtx) {
     //   hasta el borde superior (-offsetY..104), evitando tanto el corte como estirar 1 solo pixel.
     // - openTopPlaneB: en 07-00..07-03 elimina el estirado de almenas y el desvanecido superior,
     //   dejando el cielo azul continuo hasta arriba del todo.
-    // - clipTopSprites: en 0C-00 oculta las rocas que esperan fuera de escena por encima de mdY = 0.
     thorCtx_.clampTopPlaneB =
         (roomId == 0x0700U) || (roomId == 0x0701U) || (roomId == 0x0702U) || (roomId == 0x0703U) ||
         (roomId == 0x0015U) || (roomId == 0x0016U) ||
@@ -649,7 +648,6 @@ void Vdp::prepareThorFrameContext(const ThorMapContext& prevThorCtx) {
     thorCtx_.stretchTopPlaneB0012 = (roomId == 0x0012U);
     thorCtx_.openTopPlaneB =
         (roomId == 0x0700U) || (roomId == 0x0701U) || (roomId == 0x0702U) || (roomId == 0x0703U);
-    thorCtx_.clipTopSprites = (roomId == 0x0C00U);
 
     // Detectar bordes abiertos donde Plane A es transparente y Plane B tiene fondo envolvente
     // real (ej. agua del foso a la izquierda en 0C-08 y a la derecha en 0C-0A): permitir que
@@ -4257,8 +4255,6 @@ void Vdp::renderScanline(int mdY, uint8_t* rgbaOut, int outW, int outH) const {
 
                 const bool isThorHudSpr = useThorExt && highPrio &&
                                           ((baseTile >= 0x0781U && baseTile <= 0x07A7U) || baseTile == 0x05C7U);
-                const bool skipThorTopSpr =
-                    useThorExt && outH > 224 && thorCtx_.clipTopSprites && mdY < 0 && !isThorHudSpr;
                 if (thorWidenHud && isThorHudSpr) {
                     sprX += (sprX < 160) ? -offsetX : offsetX;
                 }
@@ -4268,7 +4264,7 @@ void Vdp::renderScanline(int mdY, uint8_t* rgbaOut, int outW, int outH) const {
                 const int tileRow = sampleY >> 3;
                 const int fineY = sampleY & 7;
 
-                for (int sx = 0; !skipThorTopSpr && sx < widthPx; ++sx) {
+                for (int sx = 0; sx < widthPx; ++sx) {
                     if (spriteDots >= maxSpriteDots) {
                         break;
                     }

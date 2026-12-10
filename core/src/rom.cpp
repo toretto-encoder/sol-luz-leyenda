@@ -695,6 +695,21 @@ void RomImage::applyThorRuntimePatches(bool expandSprites) {
         patchWord16(0x000354U, 0x6000U);
     }
 
+    // 1b) Zona 0C-00 (Territorio del Mal): elevar la altura inicial Z de las 6 rocas que caen
+    //     del cielo (script 0x04E7CA..0x04E83C) de 0x00E0 (224 px) a 0x0128 (296 px), para que
+    //     queden fuera de escena tambien en 1:1 (mdY >= -37) y 8:7 (mdY >= -19) antes de caer
+    //     y entren suavemente desde el borde superior real de la pantalla.
+    static constexpr uint32_t k0C00RockZAddrs[6] = {
+        0x04E7D8U, 0x04E7ECU, 0x04E800U, 0x04E814U, 0x04E828U, 0x04E83CU
+    };
+    for (uint32_t zAddr : k0C00RockZAddrs) {
+        if (read16(zAddr - 14U) == 0x1603U &&
+            read16(zAddr - 12U) == 0x0046U &&
+            read16(zAddr) == 0x00E0U) {
+            patchWord16(zAddr, 0x0128U);
+        }
+    }
+
     // 2) Instalar trampolines en espacio libre al final de la ROM (0x2FFC00..0x2FFD40, fuera de SRAM):
     //    - 0x2FFC00 (hook en 0x008D22): salto seguro de zonas Debug via $A130E0..$A130E7 -> $00CBB8
     //    - 0x2FFC60 (hook en 0x00D250): recorte suave de camara para 16:9, 8:7 y 1:1 via $A130E8..$A130EB
@@ -1591,6 +1606,64 @@ void RomImage::applyLightCrusaderRuntimePatches() {
             patchWord16(0x012310U, 0x4EF9U);
             patchWord16(0x012312U, 0x001FU);
             patchWord16(0x012314U, 0xFF80U);
+        }
+    }
+
+    // 6b) Debug "Abrir todas las puertas" ($00A130DC != 0) en espacio libre 0x1FFFB0..0x1FFFF5:
+    //     - Hook 1 (0x00CF0A -> 0x1FFFB0): al cargar cada sala, todas las puertas cerradas/selladas/con llave
+    //       se inicializan ya abiertas (salto directo a 0x00CF10 -> bsr 0x00CEE8).
+    //     - Hook 2 (0x00CF52 -> 0x1FFFCC): si se activa estando ya en la sala o tras cerrarse una puerta de
+    //       emboscada/jefe, al tocarla envia el mensaje oficial #$28 / #$80 (0x004364) y la abre al instante.
+    if (data_.size() >= 0x200000U &&
+        read16(0x00CF0AU) == 0xB078U && read16(0x00CF0CU) == 0xF018U && read16(0x00CF0EU) == 0x6602U &&
+        read16(0x00CF52U) == 0x0C40U && read16(0x00CF54U) == 0x0005U && read16(0x00CF56U) == 0x6578U) {
+        bool freeB0 = true;
+        for (uint32_t a = 0x1FFFB0U; a < 0x1FFFF8U; ++a) {
+            if (data_[a] != 0xFFU && data_[a] != 0x00U) {
+                freeB0 = false;
+                break;
+            }
+        }
+        if (freeB0) {
+            static constexpr uint16_t kOpenDoorsInitStub[] = {
+                // 0x1FFFB0:
+                0x4A79U, 0x00A1U, 0x30DCU, // tst.w ($00A130DC).l
+                0x6606U,                   // bne.s +6  (0x1FFFBE -> open)
+                0xB078U, 0xF018U,          // cmp.w ($F018).w, d0
+                0x6606U,                   // bne.s +6  (0x1FFFC4 -> closed)
+                // open (0x1FFFBE):
+                0x4EF9U, 0x0000U, 0xCF10U, // jmp ($0000CF10).l
+                // closed (0x1FFFC4):
+                0x4EF9U, 0x0000U, 0xCF12U  // jmp ($0000CF12).l
+            };
+            for (size_t i = 0; i < sizeof(kOpenDoorsInitStub) / sizeof(kOpenDoorsInitStub[0]); ++i) {
+                patchWord16(0x1FFFB0U + static_cast<uint32_t>(i * 2U), kOpenDoorsInitStub[i]);
+            }
+            patchWord16(0x00CF0AU, 0x4EF9U);
+            patchWord16(0x00CF0CU, 0x001FU);
+            patchWord16(0x00CF0EU, 0xFFB0U);
+
+            static constexpr uint16_t kOpenDoorsTouchStub[] = {
+                // 0x1FFFCC:
+                0x0C40U, 0x0005U,          // cmpi.w #$0005, d0
+                0x641EU,                   // bcc.s +30 (0x1FFFF0 -> rts)
+                0x4A79U, 0x00A1U, 0x30DCU, // tst.w ($00A130DC).l
+                0x6710U,                   // beq.s +16 (0x1FFFEA -> locked)
+                0x323CU, 0x0028U,          // move.w #$0028, d1
+                0x343CU, 0x0080U,          // move.w #$0080, d2
+                0x4EF9U, 0x0000U, 0x4364U, // jmp ($00004364).l (abrir puerta)
+                0x4E71U,                   // nop (align 0x1FFFEA)
+                // locked (0x1FFFEA):
+                0x4EF9U, 0x0000U, 0xCFD0U, // jmp ($0000CFD0).l
+                // rts (0x1FFFF0):
+                0x4EF9U, 0x0000U, 0xCF58U  // jmp ($0000CF58).l
+            };
+            for (size_t i = 0; i < sizeof(kOpenDoorsTouchStub) / sizeof(kOpenDoorsTouchStub[0]); ++i) {
+                patchWord16(0x1FFFCCU + static_cast<uint32_t>(i * 2U), kOpenDoorsTouchStub[i]);
+            }
+            patchWord16(0x00CF52U, 0x4EF9U);
+            patchWord16(0x00CF54U, 0x001FU);
+            patchWord16(0x00CF56U, 0xFFCCU);
         }
     }
 

@@ -1,6 +1,6 @@
 # Estado del Proyecto — Sol, Luz y Leyenda (Trilogía RPG Mega Drive para Android)
 
-> Última actualización: **Fase 8U (en curso — verificación final del evento de rocas en `0C-00` para cerrar *The Story of Thor* al 100 % en `4:3`, `16:9`, `8:7` y `1:1`; *Soleil* y *Light Crusader* 100 % intactos)**: verificados OK en Fase 8T `07-01`, `07-02`, valle escalado `00-12` y fundido a blanco tras derrotar a Agito (`0C-15`). Corregido el warp Debug `0x10C00` para limpiar `flag 0x91 = 0` (`$FF0DCE bit 1`) y disparar al instante las 6 rocas cayendo en `0C-00`.
+> Última actualización: **Fase 8V (en curso — caída natural de rocas en `0C-00` desde el borde superior de `1:1`/`8:7` + opción Debug «Abrir todas las puertas» en *Light Crusader*; *Soleil* 100 % intacto)**: elevadas en memoria las 6 rocas de `0C-00` de `Z=224` a `Z=296` (`0x04E7D8..0x04E83C`, retirando el recorte `clipTopSprites`) para que caigan desde arriba del todo sin aparecer en el corte `4:3`, y añadida la opción Debug «Abrir todas las puertas» en *Light Crusader* (`$A130DC`, hooks `0x00CF0A`/`0x00CF52` → `0x1FFFB0..0x1FFFF5`, incluida también en `FULLCHEAT`).
 
 ## 1. ROMs locales analizadas (NUNCA suben a GitHub — bloqueadas en `.gitignore`)
 - **`rom_local/Soleil (Spain).md`**: `2 MB` (`GM MK-01182-00`, oct 1994), binario directo, Región `'E'` (PAL → motor a 60 Hz), 3 botones (`'J'`), SRAM `8 KB` (`0x200001–0x203FFF`), checksum `0x9878`.
@@ -725,7 +725,14 @@
   1. **Warp Debug `0x10C00` (`core/src/memory_bus.cpp`, `MainActivity.kt`):**
      - En `0x04E794`, `12 00 01 01 00 91 00 22` salta a las 6 rocas (`0x04E7C6`, que terminan marcando `0F 00 00 91`) cuando el flag global `0x91` (`$FF0DCE bit 1`) está a **`0`** (no a `1`). Limpiado `flag 0x91 = 0` en `0x10C00` para disparar las 6 rocas cayendo al instante.
   2. **APK Fase 8U (`NativeEngine.kt`, `build.gradle.kts`, `android-apk.yml`):**
-     - Títulos `Soleil 8U`, `Thor 8U`, `Light 8U` y artefacto `sol-luz-leyenda-fase8u-debug.apk` (`versionCode = 93`, `versionName = "0.9.20-fase8u"`).
+     - Títulos `Soleil 8U`, `Thor 8U`, `Light 8U` y artefacto `sol-luz-leyenda-fase8u-debug.apk` (`versionCode = 93`, `versionName = "0.9.20-fase8u"`, commit `7d6a1c1`). Evento de rocas activado OK; detectado que el recorte `clipTopSprites` las hacía aparecer en `mdY = 0` en lugar del borde superior de `1:1`/`8:7`.
+- **Fase 8V (en curso — rocas `0C-00` cayendo desde el borde superior real + «Abrir todas las puertas» en Debug de *Light Crusader*):**
+  1. ***The Story of Thor* — Altura Z elevada en memoria para las 6 rocas de `0C-00` (`core/src/rom.cpp`, `core/include/soleil/vdp.h`, `core/src/vdp.cpp`):**
+     - Parcheadas en memoria las 6 alturas iniciales `Z` del script `0x04E7CA..0x04E83C` (`0x04E7D8`, `0x04E7EC`, `0x04E800`, `0x04E814`, `0x04E828`, `0x04E83C`) de `0x00E0` (`224 px`) a `0x0128` (`296 px`) y retirado `clipTopSprites`: las rocas quedan totalmente fuera de pantalla en `1:1`/`8:7` antes de caer y entran limpiamente desde el borde superior real.
+  2. ***Light Crusader* — Opción Debug «Abrir todas las puertas» (`core/src/rom.cpp`, `memory_bus.h/cpp`, `engine.h/cpp`, `jni_bridge.cpp`, `NativeEngine.kt`, `MainActivity.kt`):**
+     - Registro virtual `$A130DC` + 2 trampolines en `0x1FFFB0..0x1FFFF5`: Hook 1 (`0x00CF0A`) abre todas las puertas cerradas/con llave/selladas al cargar la sala, y Hook 2 (`0x00CF52`) envía el mensaje oficial `#0x28 / #0x80` (`0x004364`) al tocar cualquier puerta cerrada/emboscada para abrirla al instante. Accesible como interruptor individual y dentro de `FULLCHEAT`.
+  3. **APK Fase 8V (`NativeEngine.kt`, `build.gradle.kts`, `android-apk.yml`):**
+     - Títulos `Soleil 8V`, `Thor 8V`, `Light 8V` y artefacto `sol-luz-leyenda-fase8v-debug.apk` (`versionCode = 94`, `versionName = "0.9.21-fase8v"`).
   5. **Decisiones guardadas para futuras fases de Fase 8 (acordadas con el usuario):**
      - **Sistema de logros offline — Opción C (Híbrida, estilo PS5/Switch):**
        - Basado en los retos/sets de RetroAchievements de *Soleil*, *The Story of Thor* y *Light Crusader*, traducidos al castellano y con *triggers* en C++ calibrados directamente sobre las direcciones RAM/SRAM reales de nuestras 3 ROMs europeas/españolas (pausándose automáticamente si hay trucos/Modo Dios activos).

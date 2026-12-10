@@ -12,8 +12,8 @@ android {
         applicationId = "com.toretto.soleilrecomp"
         minSdk = 26
         targetSdk = 35
-        versionCode = 93
-        versionName = "0.9.20-fase8u"
+        versionCode = 94
+        versionName = "0.9.21-fase8v"
 
         ndk {
             abiFilters += listOf("arm64-v8a", "armeabi-v7a")

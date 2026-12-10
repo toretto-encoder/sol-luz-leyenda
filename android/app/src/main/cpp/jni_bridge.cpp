@@ -203,6 +203,25 @@ Java_com_toretto_soleilrecomp_NativeEngine_nativeIsDebugNoIce(JNIEnv*, jobject, 
 }
 
 JNIEXPORT void JNICALL
+Java_com_toretto_soleilrecomp_NativeEngine_nativeSetDebugOpenDoors(
+    JNIEnv*,
+    jobject,
+    jlong handle,
+    jboolean enabled
+) {
+    auto* engine = fromHandle(handle);
+    if (engine != nullptr) {
+        engine->setDebugOpenDoors(enabled == JNI_TRUE);
+    }
+}
+
+JNIEXPORT jboolean JNICALL
+Java_com_toretto_soleilrecomp_NativeEngine_nativeIsDebugOpenDoors(JNIEnv*, jobject, jlong handle) {
+    auto* engine = fromHandle(handle);
+    return (engine != nullptr && engine->isDebugOpenDoors()) ? JNI_TRUE : JNI_FALSE;
+}
+
+JNIEXPORT void JNICALL
 Java_com_toretto_soleilrecomp_NativeEngine_nativeSetDebugOneShot(
     JNIEnv*,
     jobject,
