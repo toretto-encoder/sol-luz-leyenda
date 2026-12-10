@@ -2705,11 +2705,7 @@ class MainActivity : Activity() {
         )
 
         private val THOR_CURATED_ZONES = listOf(
-            SoleilWarpTarget(0x0701, "★ [8T] 07-01 — Cielo azul continuo sin estirado"),
-            SoleilWarpTarget(0x0702, "★ [8T] 07-02 — Cielo azul continuo sin estirado"),
-            SoleilWarpTarget(0x0012, "★ [8T] 00-12 — Valle escalado completo hasta arriba"),
-            SoleilWarpTarget(0x10C00, "★ [8T] 0C-00 — Evento rocas cayendo (llegada TP)"),
-            SoleilWarpTarget(0x0C15, "★ [8T] 0C-15 — Jefe Final Agito (12-21 BOSS, fundido blanco)")
+            SoleilWarpTarget(0x10C00, "★ [8U] 0C-00 — Evento rocas cayendo (flag 0x91=0)")
         )
     }
 }

@@ -1,6 +1,6 @@
 # Estado del Proyecto — Sol, Luz y Leyenda (Trilogía RPG Mega Drive para Android)
 
-> Última actualización: **Fase 8T (en curso — cierre de `1:1`/`8:7` en *The Story of Thor*; `4:3`, `16:9`, *Soleil* y *Light Crusader* 100 % intactos)**: verificados OK en Fase 8S `07-00`, `07-03`, `07-04`, `00-15`, `00-16`, `00-18` y `00-19`. En Fase 8T: extendido el cielo azul continuo sin estirado a `07-01` y `07-02`, escalado proporcional completo del valle de `00-12` (`[0..104) → [-offsetY..104)`) sin estirar 1 píxel, acceso Debug `0x10C00` con flags `0x91`/`0x6E` y spawn `(376, 176)` para activar el evento de rocas en `0C-00`, y acceso Debug corregido al jefe final real Agito (`0C-15`, `12-21 BOSS`).
+> Última actualización: **Fase 8U (en curso — verificación final del evento de rocas en `0C-00` para cerrar *The Story of Thor* al 100 % en `4:3`, `16:9`, `8:7` y `1:1`; *Soleil* y *Light Crusader* 100 % intactos)**: verificados OK en Fase 8T `07-01`, `07-02`, valle escalado `00-12` y fundido a blanco tras derrotar a Agito (`0C-15`). Corregido el warp Debug `0x10C00` para limpiar `flag 0x91 = 0` (`$FF0DCE bit 1`) y disparar al instante las 6 rocas cayendo en `0C-00`.
 
 ## 1. ROMs locales analizadas (NUNCA suben a GitHub — bloqueadas en `.gitignore`)
 - **`rom_local/Soleil (Spain).md`**: `2 MB` (`GM MK-01182-00`, oct 1994), binario directo, Región `'E'` (PAL → motor a 60 Hz), 3 botones (`'J'`), SRAM `8 KB` (`0x200001–0x203FFF`), checksum `0x9878`.
@@ -720,7 +720,12 @@
      - `0x10C00` (`★ [8T] 0C-00 — Evento rocas cayendo`): activa flags globales `0x91` (`$FF0DCE bit 1`) y `0x6E` (`$FF0DC9 bit 6`) y spawnea en `(376, 176)` justo bajo las 5 rocas (`x=298..456, z=224`).
      - `0x0C15` (`★ [8T] 0C-15 — Jefe Final Agito`, `12-21 BOSS`): corrige el acceso anterior (`0B-0F` era el jefe de los 3 ojos) para ir directo al combate final contra Agito.
   4. **APK Fase 8T (`NativeEngine.kt`, `build.gradle.kts`, `android-apk.yml`):**
-     - Títulos `Soleil 8T`, `Thor 8T`, `Light 8T` y artefacto `sol-luz-leyenda-fase8t-debug.apk` (`versionCode = 92`, `versionName = "0.9.19-fase8t"`).
+     - Títulos `Soleil 8T`, `Thor 8T`, `Light 8T` y artefacto `sol-luz-leyenda-fase8t-debug.apk` (`versionCode = 92`, `versionName = "0.9.19-fase8t"`, commit `96ce8db`). **Verificados OK en Android:** `07-01`, `07-02`, `00-12` y Agito (`0C-15`).
+- **Fase 8U (en curso — disparo exacto del evento de rocas en `0C-00` para verificación final):**
+  1. **Warp Debug `0x10C00` (`core/src/memory_bus.cpp`, `MainActivity.kt`):**
+     - En `0x04E794`, `12 00 01 01 00 91 00 22` salta a las 6 rocas (`0x04E7C6`, que terminan marcando `0F 00 00 91`) cuando el flag global `0x91` (`$FF0DCE bit 1`) está a **`0`** (no a `1`). Limpiado `flag 0x91 = 0` en `0x10C00` para disparar las 6 rocas cayendo al instante.
+  2. **APK Fase 8U (`NativeEngine.kt`, `build.gradle.kts`, `android-apk.yml`):**
+     - Títulos `Soleil 8U`, `Thor 8U`, `Light 8U` y artefacto `sol-luz-leyenda-fase8u-debug.apk` (`versionCode = 93`, `versionName = "0.9.20-fase8u"`).
   5. **Decisiones guardadas para futuras fases de Fase 8 (acordadas con el usuario):**
      - **Sistema de logros offline — Opción C (Híbrida, estilo PS5/Switch):**
        - Basado en los retos/sets de RetroAchievements de *Soleil*, *The Story of Thor* y *Light Crusader*, traducidos al castellano y con *triggers* en C++ calibrados directamente sobre las direcciones RAM/SRAM reales de nuestras 3 ROMs europeas/españolas (pausándose automáticamente si hay trucos/Modo Dios activos).
