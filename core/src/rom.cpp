@@ -1615,12 +1615,12 @@ void RomImage::applyLightCrusaderRuntimePatches() {
     //     - Hook 1 (0x00CEE4 -> 0x1FFFB0): intercepta cualquier msg #$28 (puzles, rayos, emboscadas,
     //       llaves, sellos) y redirige siempre a 0x00CEF6 (ABRIR).
     //     - Hook 2 (0x00CF0A -> 0x1FFFCE): al cargar cada sala, evita cerrar la puerta en 0x00CF10.
-    //     - Hook 3 (0x00CF52 -> 0x1FFFE8): al tocar una puerta ya cerrada (si se activo el cheat
+    //     - Hook 3 (0x00CF54 -> 0x1FFFE8): al tocar una puerta ya cerrada (si se activo el cheat
     //       dentro de la sala), salta a 0x00CEF6 y la abre al instante.
     if (data_.size() >= 0x200000U &&
         read16(0x00CEE4U) == 0x4A02U && read16(0x00CEE6U) == 0x6A0EU && read16(0x00CEE8U) == 0x006DU &&
         read16(0x00CF0AU) == 0xB078U && read16(0x00CF0CU) == 0xF018U && read16(0x00CF0EU) == 0x6602U &&
-        read16(0x00CF52U) == 0x0C40U && read16(0x00CF54U) == 0x0005U && read16(0x00CF56U) == 0x6578U) {
+        read16(0x00CF54U) == 0x0C40U && read16(0x00CF56U) == 0x0005U && read16(0x00CF58U) == 0x6578U) {
         bool freeB0 = true;
         for (uint32_t a = 0x1FFFB0U; a < 0x200000U; ++a) {
             if (data_[a] != 0xFFU && data_[a] != 0x00U) {
@@ -1649,11 +1649,11 @@ void RomImage::applyLightCrusaderRuntimePatches() {
                 // stay_open @ 0x1FFFE2:
                 0x4EF9U, 0x0000U, 0xCF12U, // jmp ($0000CF12).l
 
-                // Stub 3 @ 0x1FFFE8 (Hook 0x00CF52 — tocar puerta cerrada):
-                0x0C40U, 0x0005U,          // cmpi.w #$0005, d0
-                0x6410U,                   // bcc.s +16 (0x1FFFFE -> rts)
+                // Stub 3 @ 0x1FFFE8 (Hook 0x00CF54 — tocar puerta cerrada desde cualquier angulo):
                 0x4A79U, 0x00A1U, 0x30DCU, // tst.w ($00A130DC).l
-                0x66D2U,                   // bne.s -46 (0x1FFFC8 -> ABRIR PUERTA!)
+                0x66D8U,                   // bne.s -40 (0x1FFFC8 -> ABRIR PUERTA!)
+                0x0C40U, 0x0005U,          // cmpi.w #$0005, d0
+                0x6408U,                   // bcc.s +8  (0x1FFFFE -> rts)
                 0x4EF9U, 0x0000U, 0xCFD0U, // jmp ($0000CFD0).l (cerrada normal)
                 0x4E71U,                   // nop (0x1FFFFC)
                 0x4E75U                    // rts (0x1FFFFE)
@@ -1671,9 +1671,9 @@ void RomImage::applyLightCrusaderRuntimePatches() {
             patchWord16(0x00CF0CU, 0x001FU);
             patchWord16(0x00CF0EU, 0xFFCEU);
 
-            patchWord16(0x00CF52U, 0x4EF9U);
-            patchWord16(0x00CF54U, 0x001FU);
-            patchWord16(0x00CF56U, 0xFFE8U);
+            patchWord16(0x00CF54U, 0x4EF9U);
+            patchWord16(0x00CF56U, 0x001FU);
+            patchWord16(0x00CF58U, 0xFFE8U);
         }
     }
 
