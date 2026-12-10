@@ -2705,10 +2705,16 @@ class MainActivity : Activity() {
         )
 
         private val THOR_CURATED_ZONES = listOf(
-            SoleilWarpTarget(0x0107, "★ [8R] 01-07 — Santuario Dytto (puerta limpia abajo)"),
-            SoleilWarpTarget(0x0E04, "★ [8R] 0E-04 — Sala 3 libros (laterales oscuros + puerta)"),
-            SoleilWarpTarget(0x0207, "★ [8R] 02-07 — Cueva sello azul (desvanecido restaurado)"),
-            SoleilWarpTarget(0x0200, "★ [8R] 02-00 — Entrada Efreet (desvanecido restaurado)")
+            SoleilWarpTarget(0x0700, "★ [8S] 07-00 — Cielo azul continuo sin estirado"),
+            SoleilWarpTarget(0x0703, "★ [8S] 07-03 — Cielo azul continuo sin corte"),
+            SoleilWarpTarget(0x0704, "★ [8S] 07-04 — Jefe Serpiente (verde oscuro + sin mandíbula)"),
+            SoleilWarpTarget(0x0015, "★ [8S] 00-15 — Acantilado cielo azul continuo"),
+            SoleilWarpTarget(0x0016, "★ [8S] 00-16 — Acantilado 2 cielo azul continuo"),
+            SoleilWarpTarget(0x0018, "★ [8S] 00-18 — Cielo amanecer sin corte"),
+            SoleilWarpTarget(0x0019, "★ [8S] 00-19 — Cielo textura tramada continua"),
+            SoleilWarpTarget(0x0012, "★ [8S] 00-12 — Valle de fondo continuo arriba"),
+            SoleilWarpTarget(0x0C00, "★ [8S] 0C-00 — Rocas fuera de escena arriba"),
+            SoleilWarpTarget(0x0B0F, "★ [8S] 0B-0F — Jefe Final Agito (fundido a blanco)")
         )
     }
 }

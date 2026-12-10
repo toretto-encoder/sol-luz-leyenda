@@ -145,6 +145,10 @@ private:
         bool extend0C06Sides{false};
         bool openLeftPlaneB{false};
         bool openRightPlaneB{false};
+        bool openTopPlaneB{false};
+        bool clampTopPlaneB{false};
+        bool clampTopPlaneBTile{false};
+        bool clipTopSprites{false};
         bool solidLeft{false};
         bool solidRight{false};
         bool solidTop{false};

@@ -632,6 +632,22 @@ void Vdp::prepareThorFrameContext(const ThorMapContext& prevThorCtx) {
     // franjas negras, sin parpadeo y sin saltos bruscos.
     thorCtx_.extend0C06Sides = (roomId == 0x0C06U) && primary.active;
 
+    // Retoques verticales 1:1 y 8:7 (outH > 224; 4:3 y 16:9 100% intactos):
+    // - clampTopPlaneB: evita el envoltorio vertical de Plane B (wyB < 0 -> franja blanca/lisa/corte)
+    //   en los cielos exteriores 07-00, 07-03, 00-15, 00-16, 00-18, 00-19 y el valle de 00-12.
+    // - clampTopPlaneBTile: repite el tile de 8 px en 00-19 para continuar el tramado del cielo.
+    // - openTopPlaneB: en 07-00 y 07-03 elimina el estirado de almenas y el desvanecido superior,
+    //   dejando el cielo azul continuo hasta arriba del todo.
+    // - clipTopSprites: en 0C-00 oculta las rocas que esperan fuera de escena por encima de mdY = 0.
+    thorCtx_.clampTopPlaneB =
+        (roomId == 0x0700U) || (roomId == 0x0703U) ||
+        (roomId == 0x0015U) || (roomId == 0x0016U) ||
+        (roomId == 0x0018U) || (roomId == 0x0019U) ||
+        (roomId == 0x0012U);
+    thorCtx_.clampTopPlaneBTile = (roomId == 0x0019U);
+    thorCtx_.openTopPlaneB = (roomId == 0x0700U) || (roomId == 0x0703U);
+    thorCtx_.clipTopSprites = (roomId == 0x0C00U);
+
     // Detectar bordes abiertos donde Plane A es transparente y Plane B tiene fondo envolvente
     // real (ej. agua del foso a la izquierda en 0C-08 y a la derecha en 0C-0A): permitir que
     // Plane B continue a brillo completo hasta el borde real de 16:9 sin cortes ni oscurecerlo.
@@ -764,6 +780,22 @@ void Vdp::prepareThorFrameContext(const ThorMapContext& prevThorCtx) {
         thorCtx_.clampBottomNoFade = true;
         thorCtx_.bottomRepeatMinX = 136;
         thorCtx_.bottomRepeatMaxX = 184;
+    }
+    // Zona 07-04 (Jefe serpiente de piedra): en 1:1 y 8:7 expandir el fondo verde oscuro uniforme
+    // arriba y abajo sin desvanecidos y tapar el trozo de mandibula que asoma por debajo de mdY=224,
+    // manteniendo 4:3 y 16:9 (extendRightBay16) 100% intactos.
+    if (roomId == 0x0704U && thorCtx_.extendRightBay16) {
+        uint8_t r = 0, g = 0, b = 0;
+        sampleActiveLayerRgb(0, 4, r, g, b);
+        thorCtx_.oobUseSolidRgba = true;
+        thorCtx_.oobSolidRgba = static_cast<uint32_t>(r) |
+                                (static_cast<uint32_t>(g) << 8) |
+                                (static_cast<uint32_t>(b) << 16) |
+                                0xFF000000U;
+        thorCtx_.solidTop = true;
+        thorCtx_.solidBottom = true;
+        thorCtx_.viewMinY = std::max(thorCtx_.viewMinY, primary.baseCamY);
+        thorCtx_.viewMaxY = std::min(thorCtx_.viewMaxY, primary.baseCamY + 224);
     }
 
     // Ayuda visual sutil para salidas por el borde inferior (Opcion A — haz de luz calida en el
@@ -3457,7 +3489,7 @@ void Vdp::renderScanline(int mdY, uint8_t* rgbaOut, int outW, int outH) const {
     const bool thorFadeRight = useThorExt && !thorCtx_.openRightPlaneB && !thorCtx_.extendRightBay16 &&
                                !thorCtx_.solidRight && !thorCtx_.extend0C06Sides &&
                                ((thorPriOriginX + (renderW - 1 - offsetX)) >= thorCtx_.viewMaxX);
-    const bool thorFadeTop = useThorExt && !thorCtx_.solidTop &&
+    const bool thorFadeTop = useThorExt && !thorCtx_.solidTop && !(thorCtx_.openTopPlaneB && outH > 224) &&
                              ((thorPriBaseCamY - offsetY) < thorCtx_.viewMinY);
     const bool thorFadeBottom = useThorExt && !thorCtx_.solidBottom && !thorCtx_.clampBottomNoFade &&
                                 ((thorPriBaseCamY + (outH - 1 - offsetY)) >= thorCtx_.viewMaxY);
@@ -3472,7 +3504,9 @@ void Vdp::renderScanline(int mdY, uint8_t* rgbaOut, int outW, int outH) const {
         if (thorPriWorldY < thorCtx_.viewMinY) {
             thorLineOobY = true;
             const int distY = thorCtx_.viewMinY - thorPriWorldY;
-            if (thorCtx_.solidTop || distY > kThorFadeOut) {
+            if (thorCtx_.openTopPlaneB && outH > 224) {
+                thorSampleMdY = thorCtx_.viewMinY - thorPriBaseCamY;
+            } else if (thorCtx_.solidTop || distY > kThorFadeOut) {
                 thorLineHardOobY = true;
             } else {
                 thorSampleMdY = thorCtx_.viewMinY - thorPriBaseCamY;
@@ -3491,7 +3525,10 @@ void Vdp::renderScanline(int mdY, uint8_t* rgbaOut, int outW, int outH) const {
         }
     }
     const int thorSampleWorldYA = thorWorldYA + (thorSampleMdY - mdY);
-    const int thorSampleWorldYB = thorWorldYB + (thorSampleMdY - mdY);
+    int thorSampleWorldYB = thorWorldYB + (thorSampleMdY - mdY);
+    if (useThorExt && outH > 224 && thorCtx_.clampTopPlaneB && thorSampleWorldYB < 0) {
+        thorSampleWorldYB = thorCtx_.clampTopPlaneBTile ? (thorSampleWorldYB & 7) : 0;
+    }
 
     auto evalThorCol = [&](int mdX, bool isPlaneB, int& outSampleMdX) -> bool {
         if (thorLineHardOobY) {
@@ -3756,6 +3793,14 @@ void Vdp::renderScanline(int mdY, uint8_t* rgbaOut, int outW, int outH) const {
                                          : fixedVScrollB;
                 const int worldX = static_cast<int>(static_cast<uint32_t>(vramMdX - hScrollB) & planeWMask);
                 int worldY = static_cast<int>(static_cast<uint32_t>(vramMdY + vScrollB) & planeHMask);
+                if (useThorExt && outH > 224 && thorCtx_.clampTopPlaneB && vramMdY < 0) {
+                    const int wrappedVScrollB = vScrollB & static_cast<int>(planeHMask);
+                    const int signedVScrollB =
+                        (wrappedVScrollB >= (planeHPx - 64)) ? (wrappedVScrollB - planeHPx) : wrappedVScrollB;
+                    if (vramMdY + signedVScrollB < 0) {
+                        worldY = thorCtx_.clampTopPlaneBTile ? (vramMdY & 7) : 0;
+                    }
+                }
                 if (mapCtx_.clampPlaneBVertical) {
                     const int wrappedVScrollB = vScrollB & static_cast<int>(planeHMask);
                     const int relVScrollB = (wrappedVScrollB + mapCtx_.planeBSkyShiftY) & static_cast<int>(planeHMask);
@@ -3861,6 +3906,7 @@ void Vdp::renderScanline(int mdY, uint8_t* rgbaOut, int outW, int outH) const {
             int thorSampleMdX = mdX;
             if (useThorExt && (!inActiveArea || thorOobX)) {
                 if (thorCtx_.planeADisabled ||
+                    (thorCtx_.openTopPlaneB && outH > 224 && thorPriWorldY < thorCtx_.viewMinY) ||
                     (!thorCtx_.planeA.active && !thorCtx_.planeAStaticWrap && !thorCtx_.extendRightBay16) ||
                     !evalThorCol(mdX, false, thorSampleMdX)) {
                     continue;
@@ -4194,6 +4240,8 @@ void Vdp::renderScanline(int mdY, uint8_t* rgbaOut, int outW, int outH) const {
 
                 const bool isThorHudSpr = useThorExt && highPrio &&
                                           ((baseTile >= 0x0781U && baseTile <= 0x07A7U) || baseTile == 0x05C7U);
+                const bool skipThorTopSpr =
+                    useThorExt && outH > 224 && thorCtx_.clipTopSprites && mdY < 0 && !isThorHudSpr;
                 if (thorWidenHud && isThorHudSpr) {
                     sprX += (sprX < 160) ? -offsetX : offsetX;
                 }
@@ -4203,7 +4251,7 @@ void Vdp::renderScanline(int mdY, uint8_t* rgbaOut, int outW, int outH) const {
                 const int tileRow = sampleY >> 3;
                 const int fineY = sampleY & 7;
 
-                for (int sx = 0; sx < widthPx; ++sx) {
+                for (int sx = 0; !skipThorTopSpr && sx < widthPx; ++sx) {
                     if (spriteDots >= maxSpriteDots) {
                         break;
                     }
@@ -4283,11 +4331,34 @@ void Vdp::renderScanline(int mdY, uint8_t* rgbaOut, int outW, int outH) const {
                                 0xFF000000U;
     const uint32_t opaqueBlack = 0xFF000000U;
     const uint8_t thorOobSh = (shEnabled && !thorCtx_.oobHighPrio) ? 0U : 1U;
-    const uint32_t thorOobRgba = thorCtx_.oobUseSolidRgba
-                                     ? thorCtx_.oobSolidRgba
-                                     : (thorCtx_.oobUseDarkColor
-                                            ? cramRgba_[thorOobSh][thorCtx_.oobColorIdx & 0x3FU]
-                                            : opaqueBlack);
+    uint32_t thorOobRgba = thorCtx_.oobUseSolidRgba
+                               ? thorCtx_.oobSolidRgba
+                               : (thorCtx_.oobUseDarkColor
+                                      ? cramRgba_[thorOobSh][thorCtx_.oobColorIdx & 0x3FU]
+                                      : opaqueBlack);
+    // Durante fundidos a blanco en The Story of Thor (p. ej. al derrotar al jefe final Agito),
+    // toda la paleta de sprites/HUD (CRAM 49..63) sube desde negro hacia blanco puro: acompanar
+    // el color objetivo OOB al unisono evita la franja negra/degradado feo en 1:1, 8:7 y 16:9.
+    if (useThorExt) {
+        uint8_t whiteMinR = 255U;
+        uint8_t whiteMinG = 255U;
+        uint8_t whiteMinB = 255U;
+        for (int ci = 49; ci < 64; ++ci) {
+            const uint32_t c = cramRgba_[1][ci];
+            whiteMinR = std::min<uint8_t>(whiteMinR, static_cast<uint8_t>(c & 0xFFU));
+            whiteMinG = std::min<uint8_t>(whiteMinG, static_cast<uint8_t>((c >> 8) & 0xFFU));
+            whiteMinB = std::min<uint8_t>(whiteMinB, static_cast<uint8_t>((c >> 16) & 0xFFU));
+        }
+        if (std::min(whiteMinR, std::min(whiteMinG, whiteMinB)) >= 36U) {
+            const uint8_t orR = std::max<uint8_t>(static_cast<uint8_t>(thorOobRgba & 0xFFU), whiteMinR);
+            const uint8_t orG = std::max<uint8_t>(static_cast<uint8_t>((thorOobRgba >> 8) & 0xFFU), whiteMinG);
+            const uint8_t orB = std::max<uint8_t>(static_cast<uint8_t>((thorOobRgba >> 16) & 0xFFU), whiteMinB);
+            thorOobRgba = static_cast<uint32_t>(orR) |
+                          (static_cast<uint32_t>(orG) << 8) |
+                          (static_cast<uint32_t>(orB) << 16) |
+                          0xFF000000U;
+        }
+    }
     const bool thorAnyFade = thorFadeLeft || thorFadeRight || thorFadeTop || thorFadeBottom;
     const bool thorAnySolid = thorCtx_.solidLeft || thorCtx_.solidRight || thorCtx_.solidTop || thorCtx_.solidBottom;
     const bool checkFileSelectCorner = maskMenusTo43 && menuWallMode_ == MenuWallMode::FileSelectGrid &&

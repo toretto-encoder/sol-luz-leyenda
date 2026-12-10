@@ -1,6 +1,6 @@
 # Estado del Proyecto — Sol, Luz y Leyenda (Trilogía RPG Mega Drive para Android)
 
-> Última actualización: **Fase 8R (en curso — remate fino en `1:1`/`8:7` de `01-07` y `0E-04` y restauración del desvanecido suave en `02-07`/`02-00` en *The Story of Thor*; *Soleil* y *Light Crusader* 100 % intactos)**: en `01-07` (`x=128..191`) y `0E-04` (`x=136..183`) la repetición inferior de `8 px` se acota exclusivamente al ancho real de la puerta/pasillo central, rellenando los laterales inferiores con su color sólido exacto (eliminando las grietas repetidas en `01-07` y los bloques morados clonados en `0E-04`); `02-07` y `02-00` recuperan su desvanecido suave a morado oscuro (sin luz de salida).
+> Última actualización: **Fase 8S (en curso — retoques finales de `1:1`/`8:7` en *The Story of Thor*; `4:3`, `16:9`, *Soleil* y *Light Crusader* 100 % intactos)**: cielos continuos sin corte ni envoltorio en `07-00` (sin estirado ni desvanecido superior), `07-03`, `00-15`, `00-16`, `00-18`, `00-19` (textura tramada continua) y valle de `00-12`; jefe serpiente `07-04` con fondo verde oscuro uniforme arriba/abajo y mandíbula inferior oculta; rocas esperando en `0C-00` ocultas por encima de `mdY=0`; y fundido a blanco tras derrotar a Agito (`0B-0F`) limpio a pantalla completa sin degradado negro.
 
 ## 1. ROMs locales analizadas (NUNCA suben a GitHub — bloqueadas en `.gitignore`)
 - **`rom_local/Soleil (Spain).md`**: `2 MB` (`GM MK-01182-00`, oct 1994), binario directo, Región `'E'` (PAL → motor a 60 Hz), 3 botones (`'J'`), SRAM `8 KB` (`0x200001–0x203FFF`), checksum `0x9878`.
@@ -699,7 +699,20 @@
   2. ***The Story of Thor* — Restauración del desvanecido suave en `02-07` y `02-00` (`core/src/vdp.cpp`):**
      - Retirados los cortes bruscos y repetición de `02-07` y `02-00` para conservar su desvanecido suave a morado oscuro (sin luz de salida en `1:1`/`8:7`).
   3. **APK Fase 8R (`MainActivity.kt`, `NativeEngine.kt`, `build.gradle.kts`, `android-apk.yml`):**
-     - Títulos `Soleil 8R`, `Thor 8R`, `Light 8R` y artefacto `sol-luz-leyenda-fase8r-debug.apk` (`versionCode = 90`, `versionName = "0.9.17-fase8r"`).
+     - Títulos `Soleil 8R`, `Thor 8R`, `Light 8R` y artefacto `sol-luz-leyenda-fase8r-debug.apk` (`versionCode = 90`, `versionName = "0.9.17-fase8r"`, commit `5f44ce8`). **VERIFICADA OK EN ANDROID (`01-07`, `0E-04`, `02-07`, `02-00`).**
+- **Fase 8S (en curso — retoques finales de `1:1`/`8:7` y fundido a blanco en *The Story of Thor*; `4:3`, `16:9`, *Soleil* y *Light Crusader* 100 % intactos):**
+  1. **Cielos y valle continuos arriba sin corte en `1:1`/`8:7` (`core/include/soleil/vdp.h`, `core/src/vdp.cpp`):**
+     - Nuevo `clampTopPlaneB` (solo `outH > 224`) en WRAM y VRAM para **`07-00`**, **`07-03`**, **`00-15`**, **`00-16`**, **`00-18`**, **`00-19`** y **`00-12`**: evita el envoltorio vertical de Plane B (`wyB < 0`) hacia la franja inferior del mapa (blanca/morada/lisa/marrón), continuando el cielo azul/amanecer/valle hasta arriba del todo; en **`00-19`** (`clampTopPlaneBTile = true`) repite el tile de 8 px para conservar la textura tramada del cielo.
+     - Nuevo `openTopPlaneB` en **`07-00`** y **`07-03`** (solo `outH > 224`): desactiva el estirado de Plane A y el desvanecido superior a negro, dejando el cielo azul limpio hasta el borde superior.
+  2. **Jefe Serpiente de Piedra (`07-04`) en `1:1`/`8:7` (`core/src/vdp.cpp`):**
+     - Muestrea en vivo el verde oscuro de `(0, 4)`, activa `solidTop`/`solidBottom` sin desvanecidos y fija `[baseCamY .. baseCamY + 224)` para ocultar el trozo de mandíbula que asomaba en `mdY >= 236`, manteniendo `extendRightBay16` en `16:9` intacto.
+  3. **Rocas fuera de escena en `0C-00` (`core/include/soleil/vdp.h`, `core/src/vdp.cpp`):**
+     - `clipTopSprites` oculta los sprites no-HUD por encima de `mdY = 0` en `0C-00` solo en `1:1`/`8:7` (`outH > 224`), evitando ver las rocas esperando arriba antes de caer.
+  4. **Fundido a blanco limpio tras derrotar a Agito (`core/src/vdp.cpp`):**
+     - Detecta en vivo el ascenso simultáneo de los 3 canales RGB de la paleta de sprites/HUD (CRAM `49..63`, `min(R,G,B) >= 36`) para acompañar `thorOobRgba` hacia blanco puro al unísono con el fundido del juego, eliminando el degradado negro inferior.
+  5. **Accesos directos Debug `★ [8S]` y APK Fase 8S (`MainActivity.kt`, `NativeEngine.kt`, `build.gradle.kts`, `android-apk.yml`):**
+     - Reemplazados los accesos `★ [8R]` verificados por los 10 accesos `★ [8S]` (`07-00`, `07-03`, `07-04`, `00-15`, `00-16`, `00-18`, `00-19`, `00-12`, `0C-00`, `0B-0F`).
+     - Títulos `Soleil 8S`, `Thor 8S`, `Light 8S` y artefacto `sol-luz-leyenda-fase8s-debug.apk` (`versionCode = 91`, `versionName = "0.9.18-fase8s"`).
   5. **Decisiones guardadas para futuras fases de Fase 8 (acordadas con el usuario):**
      - **Sistema de logros offline — Opción C (Híbrida, estilo PS5/Switch):**
        - Basado en los retos/sets de RetroAchievements de *Soleil*, *The Story of Thor* y *Light Crusader*, traducidos al castellano y con *triggers* en C++ calibrados directamente sobre las direcciones RAM/SRAM reales de nuestras 3 ROMs europeas/españolas (pausándose automáticamente si hay trucos/Modo Dios activos).
@@ -708,6 +721,9 @@
        - Perfil local con el `@usuario` de Telegram del jugador y botón «Compartir logros» que genera una tarjeta visual PNG con su `@usuario`, progreso de los 3 juegos y medallas para compartir directamente por Telegram (sin servidores).
      - **Exportar / Importar progreso entre consolas (`.sllbackup`):**
        - Archivo único exportable/importable entre RG Rotate, Retroid Pocket Classic y Retroid Pocket DUO (por Telegram Mensajes Guardados, Drive, SD o USB) con las 3 partidas SRAM, futuros Save States, perfil `@usuario`, logros desbloqueados (con fusión inteligente para no perder logros) y sus miniaturas.
+     - **Diseño visual definitivo del Launcher y Menú en partida (*La Trinidad Dorada*) — APROBADO:**
+       - Fondo ilustrado épico de ruinas y rayos dorados (sin personajes con copyright) + **3 medallones esculpidos en piedra y oro** (Sol/ámbar para *Soleil*, Brazalete/rubí para *The Story of Thor*, Espada y Escudo/zafiro para *Light Crusader*) recortados exactamente al anillo dorado exterior sin borde negro (`512×512` PNG transparentes listos).
+       - **Distribución adaptativa:** en `16:9` 3 tarjetas verticales lado a lado; en `1:1`, `8:7` y `4:3` **Opción A (3 estandartes horizontales apilados)**. Paneles oscuros semitransparentes con bordes dorados limpios (sin esquinas interiores), aura dinámica del color de cada gema, texto de estado limpio (`ROM lista` sin tecnicismos como `60 Hz` / `127 sprites` / `HUD ES`) y menú superpuesto en partida (`Select`) con el mismo estilo grimorio.
 
 ## 3. Resumen del estado actual y hoja de ruta
 - **Launcher y juegos:** Pantalla **«Sol, Luz y Leyenda»** con *Soleil*, *The Story of Thor* y *Light Crusader* funcionando a 60 Hz, ROM y guardado SRAM independientes por juego (`soleil_save.srm`, `thor_save.srm`, `lightcrusader_save.srm`).
