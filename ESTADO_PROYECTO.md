@@ -1,6 +1,6 @@
 # Estado del Proyecto — Sol, Luz y Leyenda (Trilogía RPG Mega Drive para Android)
 
-> Última actualización: **Fase 8V (en curso — caída natural de rocas en `0C-00` desde el borde superior de `1:1`/`8:7` + opción Debug «Abrir todas las puertas» en *Light Crusader*; *Soleil* 100 % intacto)**: elevadas en memoria las 6 rocas de `0C-00` de `Z=224` a `Z=296` (`0x04E7D8..0x04E83C`, retirando el recorte `clipTopSprites`) para que caigan desde arriba del todo sin aparecer en el corte `4:3`, y añadida la opción Debug «Abrir todas las puertas» en *Light Crusader* (`$A130DC`, hooks `0x00CF0A`/`0x00CF52` → `0x1FFFB0..0x1FFFF5`, incluida también en `FULLCHEAT`).
+> Última actualización: **Fase 8W (en curso — *The Story of Thor* CERRADO DEFINITIVAMENTE AL 100 % en `4:3`, `16:9`, `8:7` y `1:1` + *Soleil* CERRADO AL 100 % + corrección de «Abrir todas las puertas» en *Light Crusader*)**: verificadas OK en Fase 8V las rocas de `0C-00` cayendo desde el borde superior real. Corregida la polaridad de «Abrir todas las puertas» en *Light Crusader* (`0x00CEF6` = abrir puerta, `0x00CEE8` = cerrar puerta) con 3 hooks (`0x00CEE4`, `0x00CF0A`, `0x00CF52` → `0x1FFFB0..0x1FFFFF`) para abrir al instante todas las puertas de puzles, rayos, enemigos, llaves y sellos.
 
 ## 1. ROMs locales analizadas (NUNCA suben a GitHub — bloqueadas en `.gitignore`)
 - **`rom_local/Soleil (Spain).md`**: `2 MB` (`GM MK-01182-00`, oct 1994), binario directo, Región `'E'` (PAL → motor a 60 Hz), 3 botones (`'J'`), SRAM `8 KB` (`0x200001–0x203FFF`), checksum `0x9878`.
@@ -732,7 +732,13 @@
   2. ***Light Crusader* — Opción Debug «Abrir todas las puertas» (`core/src/rom.cpp`, `memory_bus.h/cpp`, `engine.h/cpp`, `jni_bridge.cpp`, `NativeEngine.kt`, `MainActivity.kt`):**
      - Registro virtual `$A130DC` + 2 trampolines en `0x1FFFB0..0x1FFFF5`: Hook 1 (`0x00CF0A`) abre todas las puertas cerradas/con llave/selladas al cargar la sala, y Hook 2 (`0x00CF52`) envía el mensaje oficial `#0x28 / #0x80` (`0x004364`) al tocar cualquier puerta cerrada/emboscada para abrirla al instante. Accesible como interruptor individual y dentro de `FULLCHEAT`.
   3. **APK Fase 8V (`NativeEngine.kt`, `build.gradle.kts`, `android-apk.yml`):**
-     - Títulos `Soleil 8V`, `Thor 8V`, `Light 8V` y artefacto `sol-luz-leyenda-fase8v-debug.apk` (`versionCode = 94`, `versionName = "0.9.21-fase8v"`).
+     - Títulos `Soleil 8V`, `Thor 8V`, `Light 8V` y artefacto `sol-luz-leyenda-fase8v-debug.apk` (`versionCode = 94`, `versionName = "0.9.21-fase8v"`, commit `5947511`). **VERIFICADO OK EN ANDROID: *The Story of Thor* CERRADO DEFINITIVAMENTE AL 100 % en `4:3`, `16:9`, `8:7` y `1:1` y con su BSO remasterizada perfecta.**
+- **Fase 8W (en curso — corrección exacta de «Abrir todas las puertas» en *Light Crusader*; *Soleil* y *The Story of Thor* 100 % intactos):**
+  1. ***Light Crusader* — Polaridad real de abrir/cerrar puertas (`core/src/rom.cpp`):**
+     - En `0x00CEE4..0x00CF00`, `0x00CEE8` (`ori.w #$8000, $06(a5)`) **cierra** la puerta (sprite visible + colisión sólida) y `0x00CEF6` (`andi.w #$7FFF, $06(a5); clr.b $20(a5)`) la **abre** (invisible + pasable). En Fase 8V estaba invertido.
+     - Instalados 3 trampolines en `0x1FFFB0..0x1FFFFF` controlados por `$A130DC`: Hook 1 (`0x00CEE4`, `msg #$28`) redirige cualquier orden de cierre (rayos, puzles, emboscadas de enemigos, sellos, llaves) a `0x00CEF6` (abrir); Hook 2 (`0x00CF0A`) evita cerrar puertas al cargar la sala; Hook 3 (`0x00CF52`) abre al instante cualquier puerta ya cerrada al tocarla.
+  2. **APK Fase 8W (`NativeEngine.kt`, `build.gradle.kts`, `android-apk.yml`):**
+     - Títulos `Soleil 8W`, `Thor 8W`, `Light 8W` y artefacto `sol-luz-leyenda-fase8w-debug.apk` (`versionCode = 95`, `versionName = "0.9.22-fase8w"`).
   5. **Decisiones guardadas para futuras fases de Fase 8 (acordadas con el usuario):**
      - **Sistema de logros offline — Opción C (Híbrida, estilo PS5/Switch):**
        - Basado en los retos/sets de RetroAchievements de *Soleil*, *The Story of Thor* y *Light Crusader*, traducidos al castellano y con *triggers* en C++ calibrados directamente sobre las direcciones RAM/SRAM reales de nuestras 3 ROMs europeas/españolas (pausándose automáticamente si hay trucos/Modo Dios activos).
