@@ -44,8 +44,6 @@ public:
     bool isDebugNoWind() const;
     void setDebugNoIce(bool enabled);
     bool isDebugNoIce() const;
-    void setDebugOpenDoors(bool enabled);
-    bool isDebugOpenDoors() const;
     void setDebugOneShot(bool enabled);
     bool isDebugOneShot() const;
     void debugUnlockAll();
@@ -102,7 +100,6 @@ private:
     bool debugDoubleJump_{false};
     bool debugNoWind_{false};
     bool debugNoIce_{false};
-    bool debugOpenDoors_{false};
     bool debugOneShot_{false};
     std::vector<uint8_t> framebuffer_;
 

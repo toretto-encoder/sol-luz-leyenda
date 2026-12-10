@@ -1,6 +1,6 @@
 # Estado del Proyecto — Sol, Luz y Leyenda (Trilogía RPG Mega Drive para Android)
 
-> Última actualización: **Fase 8Z (en curso — *Soleil* y *The Story of Thor* CERRADOS DEFINITIVAMENTE AL 100 %; corregido Hook 1 de «Abrir todas las puertas» moviéndolo a `0x00CEF6` sin tocar `0x00CEE8`)**: en Fase 8Y, parchear `0x00CEE4..0x00CEE9` pisaba el destino `0x00CEE8` del `bsr.s` de `0x00CF10`, bloqueando incluso sin cheat. Movido Hook 1 a `0x00CEF6` (`026D 7FFF 0006`, verificado 0 saltos internos), dejando `0x00CEE4..0x00CEF5` 100 % intacto y el juego 100 % original cuando el cheat está OFF.
+> Última actualización: **Fase 8Z1 (en curso — *Soleil* y *The Story of Thor* CERRADOS DEFINITIVAMENTE AL 100 % en `4:3`, `16:9`, `8:7` y `1:1`; *Light Crusader* restaurado al 100 % limpio sin parches de puertas)**: retirado por completo el parche experimental «Abrir todas las puertas» (`6b` en `rom.cpp` y su toggle Debug) tras detectar que `0x00CF58` saltaba a `0x00CFD2` (no `0x00CFD0`), devolviendo *Light Crusader* exactamente a su estado estable y verificado de Fase 8M/8U. Para saltar salas cerradas al testear en `1:1` usar el selector Debug existente (`L2`/`R2` o **Elegir cualquier sala**).
 
 ## 1. ROMs locales analizadas (NUNCA suben a GitHub — bloqueadas en `.gitignore`)
 - **`rom_local/Soleil (Spain).md`**: `2 MB` (`GM MK-01182-00`, oct 1994), binario directo, Región `'E'` (PAL → motor a 60 Hz), 3 botones (`'J'`), SRAM `8 KB` (`0x200001–0x203FFF`), checksum `0x9878`.
@@ -750,7 +750,12 @@
 - **Fase 8Z (en curso — Hook 1 limpio en `0x00CEF6` sin pisar `0x00CEE8` en *Light Crusader*):**
   1. **`core/src/rom.cpp` (`0x1FFFA8..0x1FFFF7`):** movido Hook 1 a `0x00CEF6` (`026D 7FFF 0006`, verificado en ROM con 0 saltos internos), dejando `0x00CEE4..0x00CEF5` intacto: con cheat OFF el juego es 100 % idéntico al original; con cheat ON abre todas las puertas al instante.
   2. **APK Fase 8Z (`NativeEngine.kt`, `build.gradle.kts`, `android-apk.yml`):**
-     - Títulos `Soleil 8Z`, `Thor 8Z`, `Light 8Z` y artefacto `sol-luz-leyenda-fase8z-debug.apk` (`versionCode = 98`, `versionName = "0.9.25-fase8z"`).
+     - Títulos `Soleil 8Z`, `Thor 8Z`, `Light 8Z` y artefacto `sol-luz-leyenda-fase8z-debug.apk` (`versionCode = 98`, `versionName = "0.9.25-fase8z"`, commit `afe23c4`). Detectado salto a `0x00CFD0` en lugar de `0x00CFD2` en Hook 3 (`0x00CF54`).
+- **Fase 8Z1 (en curso — retirada completa del parche de puertas de *Light Crusader* para volver al 100 % limpio y estable):**
+  1. **Reversión total del parche `6b` (`core/src/rom.cpp`, `memory_bus.h/cpp`, `engine.h/cpp`, `jni_bridge.cpp`, `NativeEngine.kt`, `MainActivity.kt`):**
+     - *Light Crusader* vuelve bit a bit a su código verificado de Fase 8M/8U (cero parches sobre puertas), conservando íntegros todos los cierres de *Soleil* y *The Story of Thor* (`0C-00` rocas `Z=296`, cielos `07-00..07-03`, `00-12`, `00-15`, `00-16`, `00-18`, `00-19`, `07-04`, Agito).
+  2. **APK Fase 8Z1 (`NativeEngine.kt`, `build.gradle.kts`, `android-apk.yml`):**
+     - Títulos `Soleil 8Z1`, `Thor 8Z1`, `Light 8Z1` y artefacto `sol-luz-leyenda-fase8z1-debug.apk` (`versionCode = 99`, `versionName = "0.9.26-fase8z1"`).
   5. **Decisiones guardadas para futuras fases de Fase 8 (acordadas con el usuario):**
      - **Sistema de logros offline — Opción C (Híbrida, estilo PS5/Switch):**
        - Basado en los retos/sets de RetroAchievements de *Soleil*, *The Story of Thor* y *Light Crusader*, traducidos al castellano y con *triggers* en C++ calibrados directamente sobre las direcciones RAM/SRAM reales de nuestras 3 ROMs europeas/españolas (pausándose automáticamente si hay trucos/Modo Dios activos).

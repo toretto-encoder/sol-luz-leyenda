@@ -21,7 +21,7 @@ enum class GameSlot(
     SOLEIL(
         gameId = 1,
         title = "Soleil",
-        shortTitle = "Soleil 8Z",
+        shortTitle = "Soleil 8Z1",
         subtitle = "Nextech · 1994 · 4:3 / 16:9 / 8:7 / 1:1 · BSO .ogg",
         romFileName = "soleil_local_rom.bin",
         sramFileName = "soleil_save.srm",
@@ -30,7 +30,7 @@ enum class GameSlot(
     STORY_OF_THOR(
         gameId = 2,
         title = "The Story of Thor",
-        shortTitle = "Thor 8Z",
+        shortTitle = "Thor 8Z1",
         subtitle = "Ancient · 1994 · 6 botones · 4:3 / 16:9 / 8:7 / 1:1 · BSO .ogg",
         romFileName = "thor_local_rom.bin",
         sramFileName = "thor_save.srm",
@@ -39,7 +39,7 @@ enum class GameSlot(
     LIGHT_CRUSADER(
         gameId = 3,
         title = "Light Crusader",
-        shortTitle = "Light 8Z",
+        shortTitle = "Light 8Z1",
         subtitle = "Treasure · 1995 · 6 botones · 4:3 / 16:9 / 8:7 / 1:1 · BSO .ogg",
         romFileName = "lightcrusader_local_rom.bin",
         sramFileName = "lightcrusader_save.srm",
@@ -133,15 +133,6 @@ class NativeEngine {
 
     fun isDebugNoIce(): Boolean =
         if (nativeHandle != 0L) nativeIsDebugNoIce(nativeHandle) else false
-
-    fun setDebugOpenDoors(enabled: Boolean) {
-        if (nativeHandle != 0L) {
-            nativeSetDebugOpenDoors(nativeHandle, enabled)
-        }
-    }
-
-    fun isDebugOpenDoors(): Boolean =
-        if (nativeHandle != 0L) nativeIsDebugOpenDoors(nativeHandle) else false
 
     fun setDebugOneShot(enabled: Boolean) {
         if (nativeHandle != 0L) {
@@ -278,8 +269,6 @@ class NativeEngine {
     private external fun nativeIsDebugNoWind(handle: Long): Boolean
     private external fun nativeSetDebugNoIce(handle: Long, enabled: Boolean)
     private external fun nativeIsDebugNoIce(handle: Long): Boolean
-    private external fun nativeSetDebugOpenDoors(handle: Long, enabled: Boolean)
-    private external fun nativeIsDebugOpenDoors(handle: Long): Boolean
     private external fun nativeSetDebugOneShot(handle: Long, enabled: Boolean)
     private external fun nativeIsDebugOneShot(handle: Long): Boolean
     private external fun nativeDebugUnlockAll(handle: Long)

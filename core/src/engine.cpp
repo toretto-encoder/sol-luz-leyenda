@@ -47,7 +47,6 @@ bool Engine::loadRom(const uint8_t* data, size_t size, std::string& errorOut) {
     debugDoubleJump_ = false;
     debugNoWind_ = false;
     debugNoIce_ = false;
-    debugOpenDoors_ = false;
     debugOneShot_ = false;
     return true;
 }
@@ -62,7 +61,6 @@ void Engine::resetGame() {
     bus_.setLightCrusaderDoubleJump(debugDoubleJump_);
     bus_.setLightCrusaderNoWind(debugNoWind_);
     bus_.setLightCrusaderNoIce(debugNoIce_);
-    bus_.setLightCrusaderOpenDoors(debugOpenDoors_);
     bus_.setDebugOneShot(debugOneShot_);
     vdp_.reset();
     vdp_.setPalMode(false);
@@ -178,15 +176,6 @@ void Engine::setDebugNoIce(bool enabled) {
 
 bool Engine::isDebugNoIce() const {
     return debugNoIce_;
-}
-
-void Engine::setDebugOpenDoors(bool enabled) {
-    debugOpenDoors_ = enabled;
-    bus_.setLightCrusaderOpenDoors(enabled);
-}
-
-bool Engine::isDebugOpenDoors() const {
-    return debugOpenDoors_;
 }
 
 void Engine::setDebugOneShot(bool enabled) {

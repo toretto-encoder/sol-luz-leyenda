@@ -87,7 +87,6 @@ void MemoryBus::reset(bool clearSram) {
     lightCrusaderDoubleJump_ = false;
     lightCrusaderNoWind_ = false;
     lightCrusaderNoIce_ = false;
-    lightCrusaderOpenDoors_ = false;
     debugOneShot_ = false;
     lcDoubleJumpUsed_ = false;
     lcMapScreenLatch_ = 0;
@@ -383,10 +382,6 @@ void MemoryBus::setLightCrusaderNoWind(bool enabled) {
 
 void MemoryBus::setLightCrusaderNoIce(bool enabled) {
     lightCrusaderNoIce_ = enabled;
-}
-
-void MemoryBus::setLightCrusaderOpenDoors(bool enabled) {
-    lightCrusaderOpenDoors_ = enabled;
 }
 
 void MemoryBus::setDebugOneShot(bool enabled) {
@@ -813,13 +808,6 @@ uint8_t MemoryBus::read8(uint32_t address) const {
     }
     if (addr == 0xA11101U || addr == 0xA11200U || addr == 0xA11201U) {
         return 0x00U;
-    }
-
-    // 0xA130DC - 0xA130DD: Registro virtual Debug "Abrir todas las puertas" para Light Crusader
-    if (romGameId_ == GameId::LightCrusader && (addr == 0xA130DCU || addr == 0xA130DDU)) {
-        const uint16_t word = lightCrusaderOpenDoors_ ? 0x0001U : 0x0000U;
-        return (addr == 0xA130DCU) ? static_cast<uint8_t>(word >> 8)
-                                   : static_cast<uint8_t>(word & 0xFFU);
     }
 
     // 0xA130DE - 0xA130DF: Registro virtual universal One Shot (0 = off, 1 = activo) para los 3 juegos
