@@ -322,6 +322,20 @@ bool MemoryBus::warpThorRoom(int roomId) {
         thorWarpPending_ = true;
         return true;
     }
+    if (roomId == 0x10C00) {
+        // Acceso directo Debug al evento de rocas cayendo en 0C-00 (Territorio del Mal):
+        // El script 0x04E794 comprueba los flags globales 0x91 ($FF0DCE bit 1) y 0x6E ($FF0DC9 bit 6)
+        // y genera las 5 rocas en x=298..456, y=166..221, z=224. Spawnear en (376, 176) activa al instante
+        // el punto exacto de llegada por teletransporte bajo las rocas.
+        workRam_[0x0DCEU] |= 0x02U; // flag global 0x91 = 1
+        workRam_[0x0DC9U] |= 0x40U; // flag global 0x6E = 1
+        writeWramWord(0x16F2U, 0xFFFFU);
+        thorWarpRoomId_ = 0x0C00U;
+        thorWarpSpawnX_ = 376U;
+        thorWarpSpawnY_ = 176U;
+        thorWarpPending_ = true;
+        return true;
+    }
     RomImage::ThorZoneEntry entry{};
     if (!rom_->findThorZone(roomId, entry)) {
         return false;

@@ -148,6 +148,7 @@ private:
         bool openTopPlaneB{false};
         bool clampTopPlaneB{false};
         bool clampTopPlaneBTile{false};
+        bool stretchTopPlaneB0012{false};
         bool clipTopSprites{false};
         bool solidLeft{false};
         bool solidRight{false};

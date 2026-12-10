@@ -2705,16 +2705,11 @@ class MainActivity : Activity() {
         )
 
         private val THOR_CURATED_ZONES = listOf(
-            SoleilWarpTarget(0x0700, "★ [8S] 07-00 — Cielo azul continuo sin estirado"),
-            SoleilWarpTarget(0x0703, "★ [8S] 07-03 — Cielo azul continuo sin corte"),
-            SoleilWarpTarget(0x0704, "★ [8S] 07-04 — Jefe Serpiente (verde oscuro + sin mandíbula)"),
-            SoleilWarpTarget(0x0015, "★ [8S] 00-15 — Acantilado cielo azul continuo"),
-            SoleilWarpTarget(0x0016, "★ [8S] 00-16 — Acantilado 2 cielo azul continuo"),
-            SoleilWarpTarget(0x0018, "★ [8S] 00-18 — Cielo amanecer sin corte"),
-            SoleilWarpTarget(0x0019, "★ [8S] 00-19 — Cielo textura tramada continua"),
-            SoleilWarpTarget(0x0012, "★ [8S] 00-12 — Valle de fondo continuo arriba"),
-            SoleilWarpTarget(0x0C00, "★ [8S] 0C-00 — Rocas fuera de escena arriba"),
-            SoleilWarpTarget(0x0B0F, "★ [8S] 0B-0F — Jefe Final Agito (fundido a blanco)")
+            SoleilWarpTarget(0x0701, "★ [8T] 07-01 — Cielo azul continuo sin estirado"),
+            SoleilWarpTarget(0x0702, "★ [8T] 07-02 — Cielo azul continuo sin estirado"),
+            SoleilWarpTarget(0x0012, "★ [8T] 00-12 — Valle escalado completo hasta arriba"),
+            SoleilWarpTarget(0x10C00, "★ [8T] 0C-00 — Evento rocas cayendo (llegada TP)"),
+            SoleilWarpTarget(0x0C15, "★ [8T] 0C-15 — Jefe Final Agito (12-21 BOSS, fundido blanco)")
         )
     }
 }

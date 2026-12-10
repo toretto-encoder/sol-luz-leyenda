@@ -634,18 +634,21 @@ void Vdp::prepareThorFrameContext(const ThorMapContext& prevThorCtx) {
 
     // Retoques verticales 1:1 y 8:7 (outH > 224; 4:3 y 16:9 100% intactos):
     // - clampTopPlaneB: evita el envoltorio vertical de Plane B (wyB < 0 -> franja blanca/lisa/corte)
-    //   en los cielos exteriores 07-00, 07-03, 00-15, 00-16, 00-18, 00-19 y el valle de 00-12.
+    //   en los cielos exteriores 07-00..07-03, 00-15, 00-16, 00-18 y 00-19.
     // - clampTopPlaneBTile: repite el tile de 8 px en 00-19 para continuar el tramado del cielo.
-    // - openTopPlaneB: en 07-00 y 07-03 elimina el estirado de almenas y el desvanecido superior,
+    // - stretchTopPlaneB0012: en 00-12 escala proporcionalmente todo el valle de Plane B [0..104)
+    //   hasta el borde superior (-offsetY..104), evitando tanto el corte como estirar 1 solo pixel.
+    // - openTopPlaneB: en 07-00..07-03 elimina el estirado de almenas y el desvanecido superior,
     //   dejando el cielo azul continuo hasta arriba del todo.
     // - clipTopSprites: en 0C-00 oculta las rocas que esperan fuera de escena por encima de mdY = 0.
     thorCtx_.clampTopPlaneB =
-        (roomId == 0x0700U) || (roomId == 0x0703U) ||
+        (roomId == 0x0700U) || (roomId == 0x0701U) || (roomId == 0x0702U) || (roomId == 0x0703U) ||
         (roomId == 0x0015U) || (roomId == 0x0016U) ||
-        (roomId == 0x0018U) || (roomId == 0x0019U) ||
-        (roomId == 0x0012U);
+        (roomId == 0x0018U) || (roomId == 0x0019U);
     thorCtx_.clampTopPlaneBTile = (roomId == 0x0019U);
-    thorCtx_.openTopPlaneB = (roomId == 0x0700U) || (roomId == 0x0703U);
+    thorCtx_.stretchTopPlaneB0012 = (roomId == 0x0012U);
+    thorCtx_.openTopPlaneB =
+        (roomId == 0x0700U) || (roomId == 0x0701U) || (roomId == 0x0702U) || (roomId == 0x0703U);
     thorCtx_.clipTopSprites = (roomId == 0x0C00U);
 
     // Detectar bordes abiertos donde Plane A es transparente y Plane B tiene fondo envolvente
@@ -3526,8 +3529,15 @@ void Vdp::renderScanline(int mdY, uint8_t* rgbaOut, int outW, int outH) const {
     }
     const int thorSampleWorldYA = thorWorldYA + (thorSampleMdY - mdY);
     int thorSampleWorldYB = thorWorldYB + (thorSampleMdY - mdY);
-    if (useThorExt && outH > 224 && thorCtx_.clampTopPlaneB && thorSampleWorldYB < 0) {
-        thorSampleWorldYB = thorCtx_.clampTopPlaneBTile ? (thorSampleWorldYB & 7) : 0;
+    if (useThorExt && outH > 224) {
+        if (thorCtx_.stretchTopPlaneB0012 && offsetY > 0) {
+            constexpr int kAnchorY = 104;
+            if (thorSampleWorldYB < kAnchorY) {
+                thorSampleWorldYB = std::max(0, ((thorSampleWorldYB + offsetY) * kAnchorY) / (kAnchorY + offsetY));
+            }
+        } else if (thorCtx_.clampTopPlaneB && thorSampleWorldYB < 0) {
+            thorSampleWorldYB = thorCtx_.clampTopPlaneBTile ? (thorSampleWorldYB & 7) : 0;
+        }
     }
 
     auto evalThorCol = [&](int mdX, bool isPlaneB, int& outSampleMdX) -> bool {
@@ -3700,7 +3710,8 @@ void Vdp::renderScanline(int mdY, uint8_t* rgbaOut, int outW, int outH) const {
             int fineY = 0;
 
             if (useThorExt && thorCtx_.planeB.active &&
-                (!inActiveArea || thorOobX || mdX < 8 || mdX >= activeW - 8 || mdY < 8 || mdY >= 216)) {
+                (!inActiveArea || thorOobX || mdX < 8 || mdX >= activeW - 8 || mdY < 8 || mdY >= 216 ||
+                 (thorCtx_.stretchTopPlaneB0012 && outH > 224 && mdY < 104))) {
                 int wx = thorOriginXB + thorSampleMdX;
                 if (thorCtx_.extendRightBay16 && wx >= thorCtx_.viewMaxX) {
                     wx = thorCtx_.viewMaxX - 128 + ((wx - thorCtx_.viewMaxX) & 127);
@@ -3793,11 +3804,17 @@ void Vdp::renderScanline(int mdY, uint8_t* rgbaOut, int outW, int outH) const {
                                          : fixedVScrollB;
                 const int worldX = static_cast<int>(static_cast<uint32_t>(vramMdX - hScrollB) & planeWMask);
                 int worldY = static_cast<int>(static_cast<uint32_t>(vramMdY + vScrollB) & planeHMask);
-                if (useThorExt && outH > 224 && thorCtx_.clampTopPlaneB && vramMdY < 0) {
+                if (useThorExt && outH > 224 && (thorCtx_.stretchTopPlaneB0012 || thorCtx_.clampTopPlaneB)) {
                     const int wrappedVScrollB = vScrollB & static_cast<int>(planeHMask);
                     const int signedVScrollB =
                         (wrappedVScrollB >= (planeHPx - 64)) ? (wrappedVScrollB - planeHPx) : wrappedVScrollB;
-                    if (vramMdY + signedVScrollB < 0) {
+                    const int rawY = vramMdY + signedVScrollB;
+                    if (thorCtx_.stretchTopPlaneB0012 && offsetY > 0) {
+                        constexpr int kAnchorY = 104;
+                        if (rawY < kAnchorY) {
+                            worldY = std::max(0, ((rawY + offsetY) * kAnchorY) / (kAnchorY + offsetY));
+                        }
+                    } else if (thorCtx_.clampTopPlaneB && vramMdY < 0 && rawY < 0) {
                         worldY = thorCtx_.clampTopPlaneBTile ? (vramMdY & 7) : 0;
                     }
                 }

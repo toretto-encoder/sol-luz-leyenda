@@ -1,6 +1,6 @@
 # Estado del Proyecto — Sol, Luz y Leyenda (Trilogía RPG Mega Drive para Android)
 
-> Última actualización: **Fase 8S (en curso — retoques finales de `1:1`/`8:7` en *The Story of Thor*; `4:3`, `16:9`, *Soleil* y *Light Crusader* 100 % intactos)**: cielos continuos sin corte ni envoltorio en `07-00` (sin estirado ni desvanecido superior), `07-03`, `00-15`, `00-16`, `00-18`, `00-19` (textura tramada continua) y valle de `00-12`; jefe serpiente `07-04` con fondo verde oscuro uniforme arriba/abajo y mandíbula inferior oculta; rocas esperando en `0C-00` ocultas por encima de `mdY=0`; y fundido a blanco tras derrotar a Agito (`0B-0F`) limpio a pantalla completa sin degradado negro.
+> Última actualización: **Fase 8T (en curso — cierre de `1:1`/`8:7` en *The Story of Thor*; `4:3`, `16:9`, *Soleil* y *Light Crusader* 100 % intactos)**: verificados OK en Fase 8S `07-00`, `07-03`, `07-04`, `00-15`, `00-16`, `00-18` y `00-19`. En Fase 8T: extendido el cielo azul continuo sin estirado a `07-01` y `07-02`, escalado proporcional completo del valle de `00-12` (`[0..104) → [-offsetY..104)`) sin estirar 1 píxel, acceso Debug `0x10C00` con flags `0x91`/`0x6E` y spawn `(376, 176)` para activar el evento de rocas en `0C-00`, y acceso Debug corregido al jefe final real Agito (`0C-15`, `12-21 BOSS`).
 
 ## 1. ROMs locales analizadas (NUNCA suben a GitHub — bloqueadas en `.gitignore`)
 - **`rom_local/Soleil (Spain).md`**: `2 MB` (`GM MK-01182-00`, oct 1994), binario directo, Región `'E'` (PAL → motor a 60 Hz), 3 botones (`'J'`), SRAM `8 KB` (`0x200001–0x203FFF`), checksum `0x9878`.
@@ -712,7 +712,15 @@
      - Detecta en vivo el ascenso simultáneo de los 3 canales RGB de la paleta de sprites/HUD (CRAM `49..63`, `min(R,G,B) >= 36`) para acompañar `thorOobRgba` hacia blanco puro al unísono con el fundido del juego, eliminando el degradado negro inferior.
   5. **Accesos directos Debug `★ [8S]` y APK Fase 8S (`MainActivity.kt`, `NativeEngine.kt`, `build.gradle.kts`, `android-apk.yml`):**
      - Reemplazados los accesos `★ [8R]` verificados por los 10 accesos `★ [8S]` (`07-00`, `07-03`, `07-04`, `00-15`, `00-16`, `00-18`, `00-19`, `00-12`, `0C-00`, `0B-0F`).
-     - Títulos `Soleil 8S`, `Thor 8S`, `Light 8S` y artefacto `sol-luz-leyenda-fase8s-debug.apk` (`versionCode = 91`, `versionName = "0.9.18-fase8s"`).
+     - Títulos `Soleil 8S`, `Thor 8S`, `Light 8S` y artefacto `sol-luz-leyenda-fase8s-debug.apk` (`versionCode = 91`, `versionName = "0.9.18-fase8s"`, commit `d279466`). **Verificados OK en Android:** `07-00`, `07-03`, `07-04`, `00-15`, `00-16`, `00-18`, `00-19`.
+- **Fase 8T (en curso — pulido final de `07-01`/`07-02`, valle de `00-12` y accesos Debug exactos de `0C-00` y Agito `0C-15`):**
+  1. **`07-01` y `07-02` (`core/src/vdp.cpp`):** añadidos a `clampTopPlaneB` y `openTopPlaneB` igual que `07-00` y `07-03` (cielo azul continuo hasta arriba sin estirado ni desvanecido).
+  2. **`00-12` (`core/include/soleil/vdp.h`, `core/src/vdp.cpp`):** sustituido el estirado de la línea superior por escalado vertical proporcional completo (`stretchTopPlaneB0012`) de todo el valle de Plane B `[0..104)` hasta `[-offsetY..104)` solo en `1:1`/`8:7`.
+  3. **Accesos Debug exactos (`core/src/memory_bus.cpp`, `MainActivity.kt`):**
+     - `0x10C00` (`★ [8T] 0C-00 — Evento rocas cayendo`): activa flags globales `0x91` (`$FF0DCE bit 1`) y `0x6E` (`$FF0DC9 bit 6`) y spawnea en `(376, 176)` justo bajo las 5 rocas (`x=298..456, z=224`).
+     - `0x0C15` (`★ [8T] 0C-15 — Jefe Final Agito`, `12-21 BOSS`): corrige el acceso anterior (`0B-0F` era el jefe de los 3 ojos) para ir directo al combate final contra Agito.
+  4. **APK Fase 8T (`NativeEngine.kt`, `build.gradle.kts`, `android-apk.yml`):**
+     - Títulos `Soleil 8T`, `Thor 8T`, `Light 8T` y artefacto `sol-luz-leyenda-fase8t-debug.apk` (`versionCode = 92`, `versionName = "0.9.19-fase8t"`).
   5. **Decisiones guardadas para futuras fases de Fase 8 (acordadas con el usuario):**
      - **Sistema de logros offline — Opción C (Híbrida, estilo PS5/Switch):**
        - Basado en los retos/sets de RetroAchievements de *Soleil*, *The Story of Thor* y *Light Crusader*, traducidos al castellano y con *triggers* en C++ calibrados directamente sobre las direcciones RAM/SRAM reales de nuestras 3 ROMs europeas/españolas (pausándose automáticamente si hay trucos/Modo Dios activos).
