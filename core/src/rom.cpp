@@ -1673,39 +1673,48 @@ void RomImage::applyLightCrusaderRuntimePatches() {
         }
     }
 
-    // 6c) Hook 4 de "Abrir todas las puertas" ($00A130DC != 0) en espacio libre 0x1FFCC0..0x1FFCDF:
-    //     Intercepta 0x0138A8 (init del objeto puerta azul deslizante usado por rayos como P1-02,
-    //     bombas/explosiones, emboscadas de enemigos, interruptores y sellos): si $A130DC != 0
-    //     salta directo a 0x0138CA (oculta la barrera azul, limpia colision y la elimina al entrar).
-    //     Con $A130DC == 0 ejecuta exactamente el codigo original (bsr 0x0138FA; bcc 0x0138CA).
+    // 6c) Hook 4 de "Abrir todas las puertas" ($00A130DC != 0) en espacio libre 0x1FFCC0..0x1FFCF3:
+    //     Intercepta el generador oficial de objetos de sala (0x006F86) para NO generar las puertas
+    //     bloqueadoras: 0xB013 (34 puertas azules de rayos como P1-02, enemigos, llaves como P1-05),
+    //     0xB00C (77 puertas de rejas/explosiones/llaves), 0xB00D (10 compuertas selladas) y 0xB015
+    //     (61 controladores "Puerta blocada."), dejando libres todos los pasos 0xC000.
+    //     Con $A130DC == 0 ejecuta exactamente las instrucciones originales (andi.w #$7FFF,d1; move.w (a0)+,d6).
     if (data_.size() >= 0x200000U &&
-        read16(0x0138A8U) == 0x6100U && read16(0x0138AAU) == 0x0050U &&
-        read16(0x0138ACU) == 0x6400U && read16(0x0138AEU) == 0x001CU) {
+        read16(0x006F86U) == 0x0241U && read16(0x006F88U) == 0x7FFFU && read16(0x006F8AU) == 0x3C18U) {
         bool freeC0 = true;
-        for (uint32_t a = 0x1FFCC0U; a < 0x1FFCE0U; ++a) {
+        for (uint32_t a = 0x1FFCC0U; a < 0x1FFCF8U; ++a) {
             if (data_[a] != 0xFFU && data_[a] != 0x00U) {
                 freeC0 = false;
                 break;
             }
         }
         if (freeC0) {
-            static constexpr uint16_t kBlueDoorInitStub[] = {
-                // Stub 4 @ 0x1FFCC0 (Hook 0x0138A8 — todas las puertas azules al entrar en la sala):
+            static constexpr uint16_t kSpawnerSkipDoorsStub[] = {
+                // Stub 4 @ 0x1FFCC0 (Hook 0x006F86 — omitir puertas bloqueadoras al cargar sala):
                 0x4A79U, 0x00A1U, 0x30DCU, // tst.w ($00A130DC).l
-                0x660EU,                   // bne.s +14 (0x1FFCD6 -> ABRIR/ELIMINAR PUERTA AZUL!)
-                0x4EB9U, 0x0001U, 0x38FAU, // jsr ($000138FA).l (comprobacion original)
-                0x6406U,                   // bcc.s +6  (0x1FFCD6 -> ya abierta original)
-                0x4EF9U, 0x0001U, 0x38B0U, // jmp ($000138B0).l (cerrada original)
-                // open @ 0x1FFCD6:
-                0x4EF9U, 0x0001U, 0x38CAU  // jmp ($000138CA).l (oculta y elimina puerta azul!)
+                0x6718U,                   // beq.s +24 (0x1FFCE0 -> normal)
+                0x0C41U, 0xB013U,          // cmpi.w #$B013, d1 (puerta azul: rayos/enemigos/llaves)
+                0x671EU,                   // beq.s +30 (0x1FFCEC -> skip!)
+                0x0C41U, 0xB00CU,          // cmpi.w #$B00C, d1 (puerta rejas/explosion/llave)
+                0x6718U,                   // beq.s +24 (0x1FFCEC -> skip!)
+                0x0C41U, 0xB00DU,          // cmpi.w #$B00D, d1 (compuerta sellada)
+                0x6712U,                   // beq.s +18 (0x1FFCEC -> skip!)
+                0x0C41U, 0xB015U,          // cmpi.w #$B015, d1 (controlador "Puerta blocada.")
+                0x670CU,                   // beq.s +12 (0x1FFCEC -> skip!)
+                // normal @ 0x1FFCE0:
+                0x0241U, 0x7FFFU,          // andi.w #$7FFF, d1
+                0x3C18U,                   // move.w (a0)+, d6
+                0x4EF9U, 0x0000U, 0x6F8CU, // jmp ($00006F8C).l
+                // skip @ 0x1FFCEC:
+                0x5C88U,                   // addq.l #6, a0 (saltar w1, x, y)
+                0x4EF9U, 0x0000U, 0x6F7AU  // jmp ($00006F7A).l (siguiente objeto)
             };
-            for (size_t i = 0; i < sizeof(kBlueDoorInitStub) / sizeof(kBlueDoorInitStub[0]); ++i) {
-                patchWord16(0x1FFCC0U + static_cast<uint32_t>(i * 2U), kBlueDoorInitStub[i]);
+            for (size_t i = 0; i < sizeof(kSpawnerSkipDoorsStub) / sizeof(kSpawnerSkipDoorsStub[0]); ++i) {
+                patchWord16(0x1FFCC0U + static_cast<uint32_t>(i * 2U), kSpawnerSkipDoorsStub[i]);
             }
-            patchWord16(0x0138A8U, 0x4EF9U);
-            patchWord16(0x0138AAU, 0x001FU);
-            patchWord16(0x0138ACU, 0xFCC0U);
-            patchWord16(0x0138AEU, 0x4E71U);
+            patchWord16(0x006F86U, 0x4EF9U);
+            patchWord16(0x006F88U, 0x001FU);
+            patchWord16(0x006F8AU, 0xFCC0U);
         }
     }
 
