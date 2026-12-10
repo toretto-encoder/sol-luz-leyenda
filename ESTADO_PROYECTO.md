@@ -1,6 +1,6 @@
 # Estado del Proyecto — Sol, Luz y Leyenda (Trilogía RPG Mega Drive para Android)
 
-> Última actualización: **Fase 8Z3 (en curso — *Soleil* y *The Story of Thor* CERRADOS DEFINITIVAMENTE AL 100 %; añadido el comprobador maestro de puertas azules `0x01578E` a «Abrir todas las puertas» en *Light Crusader*)**: Fase 8Z2 confirmó que la sala de guardado funciona 100 % con/sin cheat y que `0x00CEF6`/`0x00CF0A` abren escaleras/pasadizos ocultos (cementerio). Añadido Hook 3 en `0x01578E` (`jsr 0x01B14A` → `0x0157D0`) que abre automáticamente todas las puertas azules de puzles/rayos (`P1-02`), enemigos, llaves y sellos (`P1-05` «Puerta blocada.»).
+> Última actualización: **Fase 8Z4 (en curso — *Soleil* y *The Story of Thor* CERRADOS DEFINITIVAMENTE AL 100 %; Hook 4 universal `0x0138A8` para puertas azules de rayos/bombas/puzles/enemigos en *Light Crusader*)**: verificadas OK en Fase 8Z3 las puertas blocadas (`P1-05`), escaleras ocultas y salida normal. Añadido Hook 4 en `0x0138A8 -> 0x1FFCC0` (init del propio objeto puerta azul deslizante) que elimina al entrar cualquier puerta azul de rayos (`P1-02`), explosiones/bombas, enemigos o interruptores cuando «Abrir todas las puertas» está activo (100 % original cuando está OFF).
 
 ## 1. ROMs locales analizadas (NUNCA suben a GitHub — bloqueadas en `.gitignore`)
 - **`rom_local/Soleil (Spain).md`**: `2 MB` (`GM MK-01182-00`, oct 1994), binario directo, Región `'E'` (PAL → motor a 60 Hz), 3 botones (`'J'`), SRAM `8 KB` (`0x200001–0x203FFF`), checksum `0x9878`.
@@ -763,7 +763,11 @@
 - **Fase 8Z3 (en curso — Hook 3 en `0x01578E` para puertas azules bloqueadas de *Light Crusader*):**
   1. **`core/src/rom.cpp` (`0x1FFFDC..0x1FFFF5`):** añadido Hook 3 sobre `0x01578E` (`jsr 0x01B14A`, verificado al byte): con cheat OFF ejecuta exactamente el comprobador original; con cheat ON (`$A130DC != 0`) salta a `0x0157D0` abriendo al instante cualquier puerta azul de rayos (`P1-02`), enemigos, llaves o sellos (`P1-05`).
   2. **APK Fase 8Z3 (`NativeEngine.kt`, `build.gradle.kts`, `android-apk.yml`):**
-     - Títulos `Soleil 8Z3`, `Thor 8Z3`, `Light 8Z3` y artefacto `sol-luz-leyenda-fase8z3-debug.apk` (`versionCode = 101`, `versionName = "0.9.28-fase8z3"`).
+     - Títulos `Soleil 8Z3`, `Thor 8Z3`, `Light 8Z3` y artefacto `sol-luz-leyenda-fase8z3-debug.apk` (`versionCode = 101`, `versionName = "0.9.28-fase8z3"`, commit `3fd2512`). Verificadas OK las puertas blocadas (`P1-05`); las puertas de rayos/bombas usan el objeto puerta azul `0x0138A4`.
+- **Fase 8Z4 (en curso — Hook 4 en `0x0138A8` sobre el objeto puerta azul deslizante de *Light Crusader*):**
+  1. **`core/src/rom.cpp` (`0x1FFCC0..0x1FFCDF`):** añadido Hook 4 verificado en `0x0138A8` (`bsr 0x0138FA; bcc 0x0138CA`): con cheat OFF ejecuta el original; con cheat ON (`$A130DC != 0`) salta directo a `0x0138CA` eliminando al instante cualquier puerta azul de rayos (`P1-02`), bombas/explosiones, enemigos o interruptores al entrar en la sala.
+  2. **APK Fase 8Z4 (`NativeEngine.kt`, `build.gradle.kts`, `android-apk.yml`):**
+     - Títulos `Soleil 8Z4`, `Thor 8Z4`, `Light 8Z4` y artefacto `sol-luz-leyenda-fase8z4-debug.apk` (`versionCode = 102`, `versionName = "0.9.29-fase8z4"`).
   5. **Decisiones guardadas para futuras fases de Fase 8 (acordadas con el usuario):**
      - **Sistema de logros offline — Opción C (Híbrida, estilo PS5/Switch):**
        - Basado en los retos/sets de RetroAchievements de *Soleil*, *The Story of Thor* y *Light Crusader*, traducidos al castellano y con *triggers* en C++ calibrados directamente sobre las direcciones RAM/SRAM reales de nuestras 3 ROMs europeas/españolas (pausándose automáticamente si hay trucos/Modo Dios activos).

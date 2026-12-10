@@ -1673,6 +1673,42 @@ void RomImage::applyLightCrusaderRuntimePatches() {
         }
     }
 
+    // 6c) Hook 4 de "Abrir todas las puertas" ($00A130DC != 0) en espacio libre 0x1FFCC0..0x1FFCDF:
+    //     Intercepta 0x0138A8 (init del objeto puerta azul deslizante usado por rayos como P1-02,
+    //     bombas/explosiones, emboscadas de enemigos, interruptores y sellos): si $A130DC != 0
+    //     salta directo a 0x0138CA (oculta la barrera azul, limpia colision y la elimina al entrar).
+    //     Con $A130DC == 0 ejecuta exactamente el codigo original (bsr 0x0138FA; bcc 0x0138CA).
+    if (data_.size() >= 0x200000U &&
+        read16(0x0138A8U) == 0x6100U && read16(0x0138AAU) == 0x0050U &&
+        read16(0x0138ACU) == 0x6400U && read16(0x0138AEU) == 0x001CU) {
+        bool freeC0 = true;
+        for (uint32_t a = 0x1FFCC0U; a < 0x1FFCE0U; ++a) {
+            if (data_[a] != 0xFFU && data_[a] != 0x00U) {
+                freeC0 = false;
+                break;
+            }
+        }
+        if (freeC0) {
+            static constexpr uint16_t kBlueDoorInitStub[] = {
+                // Stub 4 @ 0x1FFCC0 (Hook 0x0138A8 — todas las puertas azules al entrar en la sala):
+                0x4A79U, 0x00A1U, 0x30DCU, // tst.w ($00A130DC).l
+                0x660EU,                   // bne.s +14 (0x1FFCD6 -> ABRIR/ELIMINAR PUERTA AZUL!)
+                0x4EB9U, 0x0001U, 0x38FAU, // jsr ($000138FA).l (comprobacion original)
+                0x6406U,                   // bcc.s +6  (0x1FFCD6 -> ya abierta original)
+                0x4EF9U, 0x0001U, 0x38B0U, // jmp ($000138B0).l (cerrada original)
+                // open @ 0x1FFCD6:
+                0x4EF9U, 0x0001U, 0x38CAU  // jmp ($000138CA).l (oculta y elimina puerta azul!)
+            };
+            for (size_t i = 0; i < sizeof(kBlueDoorInitStub) / sizeof(kBlueDoorInitStub[0]); ++i) {
+                patchWord16(0x1FFCC0U + static_cast<uint32_t>(i * 2U), kBlueDoorInitStub[i]);
+            }
+            patchWord16(0x0138A8U, 0x4EF9U);
+            patchWord16(0x0138AAU, 0x001FU);
+            patchWord16(0x0138ACU, 0xFCC0U);
+            patchWord16(0x0138AEU, 0x4E71U);
+        }
+    }
+
     // 7) Correccion de auto-repeticion de cruceta en menus/inventario (0x001DFC -> 0x1FFD80):
     //    La rutina original no limpiaba ($EBA1).w al soltar la cruceta, por lo que al dar varias
     //    pulsaciones cortas en la misma direccion el contador ($EBA0).w seguia bajando hasta 0 y
