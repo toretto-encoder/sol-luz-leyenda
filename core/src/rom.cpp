@@ -1609,18 +1609,20 @@ void RomImage::applyLightCrusaderRuntimePatches() {
         }
     }
 
-    // 6b) Debug "Abrir todas las puertas" ($00A130DC != 0) en espacio libre 0x1FFFA8..0x1FFFDB:
-    //     Solo 2 hooks verificados (0x00CEE4..0x00CEF5 y 0x00CF54..0x00CFD2 quedan 100% intactos):
-    //     - Hook 1 (0x00CEF6 -> 0x1FFFA8): cuando $A130DC != 0, cualquier cierre de puerta
-    //       (spawn, puzles, rayos, emboscadas de enemigos, llaves o sellos) salta a 0x00CEE8 (ABRIR).
-    //     - Hook 2 (0x00CF0A -> 0x1FFFC2): al cargar cada sala, si $A130DC != 0 abre todas las
-    //       puertas en 0x00CF10 (bsr 0x00CEE8).
-    //     Con $A130DC == 0 (cheat OFF), ambos hooks ejecutan exactamente el codigo original.
+    // 6b) Debug "Abrir todas las puertas" ($00A130DC != 0) en espacio libre 0x1FFFA8..0x1FFFF5:
+    //     3 hooks verificados al byte contra la ROM (0x00CEE4..0x00CEF5 y 0x00CF54..0x00CFD2 100% intactos):
+    //     - Hook 1 (0x00CEF6 -> 0x1FFFA8): escaleras y pasadizos ocultos siempre abiertos.
+    //     - Hook 2 (0x00CF0A -> 0x1FFFC2): al cargar cada sala, abre pasadizos en 0x00CF10.
+    //     - Hook 3 (0x01578E -> 0x1FFFDC): comprobador maestro de puertas azules bloqueadas
+    //       (puzles de rayos como P1-02, salas de enemigos, llaves y sellos "Puerta blocada" como P1-05):
+    //       si $A130DC != 0 salta a 0x0157D0 (abre la puerta al instante sin pedir llave ni puzle).
+    //     Con $A130DC == 0 (cheat OFF), los 3 hooks ejecutan exactamente el codigo original.
     if (data_.size() >= 0x200000U &&
         read16(0x00CEF6U) == 0x026DU && read16(0x00CEF8U) == 0x7FFFU && read16(0x00CEFAU) == 0x0006U &&
-        read16(0x00CF0AU) == 0xB078U && read16(0x00CF0CU) == 0xF018U && read16(0x00CF0EU) == 0x6602U) {
+        read16(0x00CF0AU) == 0xB078U && read16(0x00CF0CU) == 0xF018U && read16(0x00CF0EU) == 0x6602U &&
+        read16(0x01578EU) == 0x4EB9U && read16(0x015790U) == 0x0001U && read16(0x015792U) == 0xB14AU) {
         bool freeA8 = true;
-        for (uint32_t a = 0x1FFFA8U; a < 0x1FFFE0U; ++a) {
+        for (uint32_t a = 0x1FFFA8U; a < 0x1FFFF8U; ++a) {
             if (data_[a] != 0xFFU && data_[a] != 0x00U) {
                 freeA8 = false;
                 break;
@@ -1628,15 +1630,15 @@ void RomImage::applyLightCrusaderRuntimePatches() {
         }
         if (freeA8) {
             static constexpr uint16_t kOpenDoorsStubs[] = {
-                // Stub 1 @ 0x1FFFA8 (Hook 0x00CEF6):
+                // Stub 1 @ 0x1FFFA8 (Hook 0x00CEF6 — escaleras/pasadizos):
                 0x4A79U, 0x00A1U, 0x30DCU, // tst.w ($00A130DC).l
                 0x660CU,                   // bne.s +12 (0x1FFFBC -> ABRIR!)
                 0x026DU, 0x7FFFU, 0x0006U, // andi.w #$7FFF, $0006(a5) (cierre original)
                 0x4EF9U, 0x0000U, 0xCEFCU, // jmp ($0000CEFC).l
                 // open @ 0x1FFFBC:
-                0x4EF9U, 0x0000U, 0xCEE8U, // jmp ($0000CEE8).l (ABRIR PUERTA!)
+                0x4EF9U, 0x0000U, 0xCEE8U, // jmp ($0000CEE8).l (ABRIR!)
 
-                // Stub 2 @ 0x1FFFC2 (Hook 0x00CF0A):
+                // Stub 2 @ 0x1FFFC2 (Hook 0x00CF0A — init pasadizos):
                 0x4A79U, 0x00A1U, 0x30DCU, // tst.w ($00A130DC).l
                 0x6606U,                   // bne.s +6  (0x1FFFD0 -> ABRIR!)
                 0xB078U, 0xF018U,          // cmp.w ($F018).w, d0
@@ -1644,7 +1646,15 @@ void RomImage::applyLightCrusaderRuntimePatches() {
                 // init_open @ 0x1FFFD0:
                 0x4EF9U, 0x0000U, 0xCF10U, // jmp ($0000CF10).l (bsr 0x00CEE8 -> ABRIR!)
                 // init_normal @ 0x1FFFD6:
-                0x4EF9U, 0x0000U, 0xCF12U  // jmp ($0000CF12).l
+                0x4EF9U, 0x0000U, 0xCF12U, // jmp ($0000CF12).l
+
+                // Stub 3 @ 0x1FFFDC (Hook 0x01578E — puertas azules de puzles/rayos/enemigos/llaves):
+                0x4A79U, 0x00A1U, 0x30DCU, // tst.w ($00A130DC).l
+                0x660CU,                   // bne.s +12 (0x1FFFF0 -> ABRIR PUERTA AZUL!)
+                0x4EB9U, 0x0001U, 0xB14AU, // jsr ($0001B14A).l (comprobacion original)
+                0x4EF9U, 0x0001U, 0x5794U, // jmp ($00015794).l (bcs.s rts original)
+                // blue_open @ 0x1FFFF0:
+                0x4EF9U, 0x0001U, 0x57D0U  // jmp ($000157D0).l (abrir puerta + C=0!)
             };
             for (size_t i = 0; i < sizeof(kOpenDoorsStubs) / sizeof(kOpenDoorsStubs[0]); ++i) {
                 patchWord16(0x1FFFA8U + static_cast<uint32_t>(i * 2U), kOpenDoorsStubs[i]);
@@ -1656,6 +1666,10 @@ void RomImage::applyLightCrusaderRuntimePatches() {
             patchWord16(0x00CF0AU, 0x4EF9U);
             patchWord16(0x00CF0CU, 0x001FU);
             patchWord16(0x00CF0EU, 0xFFC2U);
+
+            patchWord16(0x01578EU, 0x4EF9U);
+            patchWord16(0x015790U, 0x001FU);
+            patchWord16(0x015792U, 0xFFDCU);
         }
     }
 
