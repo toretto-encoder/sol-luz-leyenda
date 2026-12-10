@@ -1,6 +1,6 @@
 # Estado del Proyecto — Sol, Luz y Leyenda (Trilogía RPG Mega Drive para Android)
 
-> Última actualización: **Fase 8X (en curso — *Soleil* y *The Story of Thor* CERRADOS DEFINITIVAMENTE AL 100 % en `4:3`, `16:9`, `8:7` y `1:1`; corregida dirección exacta `0x00CF54` de «Abrir todas las puertas» en *Light Crusader*)**: en Fase 8W el guard comprobaba `0x00CF52` (`4440`) en lugar de `0x00CF54` (`0C40 0005 6578`), impidiendo instalar los 3 hooks. Corregido a `0x00CF54` para que los 3 trampolines (`0x00CEE4`, `0x00CF0A`, `0x00CF54` → `0x1FFFB0..0x1FFFFF`) se instalen y abran todas las puertas al instante.
+> Última actualización: **Fase 8Y (en curso — *Soleil* y *The Story of Thor* CERRADOS DEFINITIVAMENTE AL 100 % en `4:3`, `16:9`, `8:7` y `1:1`; polaridad real `0x00CEE8` = ABRIR restaurada en «Abrir todas las puertas» de *Light Crusader*)**: Fase 8X demostró que los 3 hooks ya se instalan y que `0x00CEE8` es abrir (`0x00CEF6` cerró la salida de la sala de guardado). Restaurada la polaridad a `0x00CEE8` (abrir) en `0x1FFFA8..0x1FFFFB`.
 
 ## 1. ROMs locales analizadas (NUNCA suben a GitHub — bloqueadas en `.gitignore`)
 - **`rom_local/Soleil (Spain).md`**: `2 MB` (`GM MK-01182-00`, oct 1994), binario directo, Región `'E'` (PAL → motor a 60 Hz), 3 botones (`'J'`), SRAM `8 KB` (`0x200001–0x203FFF`), checksum `0x9878`.
@@ -742,7 +742,11 @@
 - **Fase 8X (en curso — dirección exacta `0x00CF54` en «Abrir todas las puertas» de *Light Crusader*):**
   1. **`core/src/rom.cpp`:** corregido `0x00CF52` → `0x00CF54` (`0C40 0005 6578`) y comprobación de `$A130DC` antes de `cmpi.w #$0005, d0` para abrir cualquier puerta cerrada desde cualquier ángulo al tocarla, además de evitar que se cierren al entrar (`0x00CF0A`) o por puzles/enemigos (`0x00CEE4`).
   2. **APK Fase 8X (`NativeEngine.kt`, `build.gradle.kts`, `android-apk.yml`):**
-     - Títulos `Soleil 8X`, `Thor 8X`, `Light 8X` y artefacto `sol-luz-leyenda-fase8x-debug.apk` (`versionCode = 96`, `versionName = "0.9.23-fase8x"`).
+     - Títulos `Soleil 8X`, `Thor 8X`, `Light 8X` y artefacto `sol-luz-leyenda-fase8x-debug.apk` (`versionCode = 96`, `versionName = "0.9.23-fase8x"`, commit `6ab5219`). Confirmó que los 3 hooks ejecutan y que `0x00CEF6` cierra las puertas (bloqueando la sala de guardado) y `0x00CEE8` las abre.
+- **Fase 8Y (en curso — polaridad definitiva `0x00CEE8` = ABRIR en «Abrir todas las puertas» de *Light Crusader*):**
+  1. **`core/src/rom.cpp` (`0x1FFFA8..0x1FFFFB`):** restaurada la polaridad real (`0x00CEE8` = abrir puerta) en los 3 hooks (`0x00CEE4`, `0x00CF0A` y `0x00CF54` → `0x00CF62`).
+  2. **APK Fase 8Y (`NativeEngine.kt`, `build.gradle.kts`, `android-apk.yml`):**
+     - Títulos `Soleil 8Y`, `Thor 8Y`, `Light 8Y` y artefacto `sol-luz-leyenda-fase8y-debug.apk` (`versionCode = 97`, `versionName = "0.9.24-fase8y"`).
   5. **Decisiones guardadas para futuras fases de Fase 8 (acordadas con el usuario):**
      - **Sistema de logros offline — Opción C (Híbrida, estilo PS5/Switch):**
        - Basado en los retos/sets de RetroAchievements de *Soleil*, *The Story of Thor* y *Light Crusader*, traducidos al castellano y con *triggers* en C++ calibrados directamente sobre las direcciones RAM/SRAM reales de nuestras 3 ROMs europeas/españolas (pausándose automáticamente si hay trucos/Modo Dios activos).
