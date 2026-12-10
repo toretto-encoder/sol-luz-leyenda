@@ -1711,6 +1711,7 @@ class MainActivity : Activity() {
         var doubleJumpOn = false
         var noWindOn = false
         var noIceOn = false
+        var openDoorsOn = false
         var oneShotOn = false
         var curBgmId = 0
         viewportView.withEngineLock {
@@ -1718,13 +1719,14 @@ class MainActivity : Activity() {
             doubleJumpOn = engine.isDebugDoubleJump()
             noWindOn = engine.isDebugNoWind()
             noIceOn = engine.isDebugNoIce()
+            openDoorsOn = engine.isDebugOpenDoors()
             oneShotOn = engine.isDebugOneShot()
             curBgmId = engine.getCurrentBgmId()
         }
         val curBgmText = bsoPlayer.getTrackDisplayName(curBgmId)
-        val allCheatsOn = godMode && oneShotOn && doubleJumpOn && noWindOn && noIceOn
+        val allCheatsOn = godMode && oneShotOn && doubleJumpOn && noWindOn && noIceOn && openDoorsOn
         val items = arrayOf(
-            "★ FULLCHEAT (Dios + 1-Hit + 2xSalto + -Viento + -Hielo + Todo): ${if (allCheatsOn) "ACTIVO" else "ACTIVAR"}",
+            "★ FULLCHEAT (Dios + 1-Hit + 2xSalto + -Viento + -Hielo + Puertas + Todo): ${if (allCheatsOn) "ACTIVO" else "ACTIVAR"}",
             "★ [8H] Probador de pistas BSO (28 .ogg + 4 MD) [$curBgmText]",
             "Sin ralentizaciones (Turbo 68K): ${if (overclockOn) "ACTIVO" else "OFF (1x)"}",
             "Modo Dios (Invulnerable + Vida/Magia): ${if (godMode) "ACTIVO" else "OFF"}",
@@ -1732,6 +1734,7 @@ class MainActivity : Activity() {
             "Doble Salto (Cheat): ${if (doubleJumpOn) "ACTIVO" else "OFF"}",
             "Sin viento ni corrientes (Cheat): ${if (noWindOn) "ACTIVO" else "OFF"}",
             "Sin suelo de hielo (Cheat): ${if (noIceOn) "ACTIVO" else "OFF"}",
+            "Abrir todas las puertas (Debug): ${if (openDoorsOn) "ACTIVO" else "OFF"}",
             "Desbloquear todo (990 HP + 9999 Oro + Magias + Equipo)",
             "Velocidad rápida: ${ff}x (toca para cambiar)",
             "★ Saltar a zona destacada (BSO 8H y jefes)...",
@@ -1751,12 +1754,13 @@ class MainActivity : Activity() {
                             engine.setDebugDoubleJump(true)
                             engine.setDebugNoWind(true)
                             engine.setDebugNoIce(true)
+                            engine.setDebugOpenDoors(true)
                             engine.debugUnlockAll()
                         }
                         updateTitleWithRoom(curRoom)
                         Toast.makeText(
                             this,
-                            "FULLCHEAT ACTIVADO (Dios + One Shot + 2xSalto + -Viento + -Hielo + Todo).",
+                            "FULLCHEAT ACTIVADO (Dios + One Shot + 2xSalto + -Viento + -Hielo + Puertas + Todo).",
                             Toast.LENGTH_LONG
                         ).show()
                     }
@@ -1821,6 +1825,16 @@ class MainActivity : Activity() {
                         ).show()
                     }
                     8 -> {
+                        val nextDoors = !openDoorsOn
+                        viewportView.withEngineLock { engine.setDebugOpenDoors(nextDoors) }
+                        updateTitleWithRoom(curRoom)
+                        Toast.makeText(
+                            this,
+                            if (nextDoors) "Abrir todas las puertas ACTIVADO (entra en cualquier sala)." else "Puertas restauradas (original).",
+                            Toast.LENGTH_SHORT
+                        ).show()
+                    }
+                    9 -> {
                         viewportView.withEngineLock { engine.debugUnlockAll() }
                         Toast.makeText(
                             this,
@@ -1828,7 +1842,7 @@ class MainActivity : Activity() {
                             Toast.LENGTH_SHORT
                         ).show()
                     }
-                    9 -> {
+                    10 -> {
                         val nextFf = when (ff) {
                             1 -> 2
                             2 -> 3
@@ -1837,10 +1851,10 @@ class MainActivity : Activity() {
                         viewportView.fastForwardMultiplier = nextFf
                         Toast.makeText(this, "Velocidad: ${nextFf}x", Toast.LENGTH_SHORT).show()
                     }
-                    10 -> openLightCrusaderCuratedWarpMenu()
-                    11 -> stepLightCrusaderDebugRoom(-1, closeMenu = true)
-                    12 -> stepLightCrusaderDebugRoom(1, closeMenu = true)
-                    13 -> openLightCrusaderAllRoomsWarpMenu(curRoom)
+                    11 -> openLightCrusaderCuratedWarpMenu()
+                    12 -> stepLightCrusaderDebugRoom(-1, closeMenu = true)
+                    13 -> stepLightCrusaderDebugRoom(1, closeMenu = true)
+                    14 -> openLightCrusaderAllRoomsWarpMenu(curRoom)
                 }
             }
             .setNegativeButton("Cerrar", null)
@@ -2512,7 +2526,8 @@ class MainActivity : Activity() {
                     val dj = engine.isDebugDoubleJump()
                     val wind = engine.isDebugNoWind()
                     val ice = engine.isDebugNoIce()
-                    val activeCount = listOf(god, oneShot, dj, wind, ice).count { it }
+                    val doors = engine.isDebugOpenDoors()
+                    val activeCount = listOf(god, oneShot, dj, wind, ice, doors).count { it }
                     val cheatTag = when {
                         activeCount >= 2 -> " · FULLCHEAT"
                         god -> " · DIOS"
@@ -2520,6 +2535,7 @@ class MainActivity : Activity() {
                         dj -> " · 2xSALTO"
                         wind -> " · -VIENTO"
                         ice -> " · -HIELO"
+                        doors -> " · PUERTAS"
                         else -> ""
                     }
                     "${activeSlot.shortTitle} · ${formatLightCrusaderRoomId(roomId)}$cheatTag"

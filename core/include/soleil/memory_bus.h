@@ -66,6 +66,7 @@ public:
     void setLightCrusaderDoubleJump(bool enabled);
     void setLightCrusaderNoWind(bool enabled);
     void setLightCrusaderNoIce(bool enabled);
+    void setLightCrusaderOpenDoors(bool enabled);
     void setDebugOneShot(bool enabled);
     bool isLightCrusaderMapScreenActive() const;
     void onLightCrusaderFrame();
@@ -123,6 +124,7 @@ private:
     bool lightCrusaderDoubleJump_{false};
     bool lightCrusaderNoWind_{false};
     bool lightCrusaderNoIce_{false};
+    bool lightCrusaderOpenDoors_{false};
     bool debugOneShot_{false};
     bool lcDoubleJumpUsed_{false};
     uint8_t lcMapScreenLatch_{0};

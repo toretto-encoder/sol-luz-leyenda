@@ -1609,6 +1609,56 @@ void RomImage::applyLightCrusaderRuntimePatches() {
         }
     }
 
+    // 6b) Debug "Abrir todas las puertas" ($00A130DC != 0) en espacio libre 0x1FFFA8..0x1FFFDB:
+    //     Solo 2 hooks verificados (0x00CEE4..0x00CEF5 y 0x00CF54..0x00CFD2 quedan 100% intactos):
+    //     - Hook 1 (0x00CEF6 -> 0x1FFFA8): cuando $A130DC != 0, cualquier cierre de puerta
+    //       (spawn, puzles, rayos, emboscadas de enemigos, llaves o sellos) salta a 0x00CEE8 (ABRIR).
+    //     - Hook 2 (0x00CF0A -> 0x1FFFC2): al cargar cada sala, si $A130DC != 0 abre todas las
+    //       puertas en 0x00CF10 (bsr 0x00CEE8).
+    //     Con $A130DC == 0 (cheat OFF), ambos hooks ejecutan exactamente el codigo original.
+    if (data_.size() >= 0x200000U &&
+        read16(0x00CEF6U) == 0x026DU && read16(0x00CEF8U) == 0x7FFFU && read16(0x00CEFAU) == 0x0006U &&
+        read16(0x00CF0AU) == 0xB078U && read16(0x00CF0CU) == 0xF018U && read16(0x00CF0EU) == 0x6602U) {
+        bool freeA8 = true;
+        for (uint32_t a = 0x1FFFA8U; a < 0x1FFFE0U; ++a) {
+            if (data_[a] != 0xFFU && data_[a] != 0x00U) {
+                freeA8 = false;
+                break;
+            }
+        }
+        if (freeA8) {
+            static constexpr uint16_t kOpenDoorsStubs[] = {
+                // Stub 1 @ 0x1FFFA8 (Hook 0x00CEF6):
+                0x4A79U, 0x00A1U, 0x30DCU, // tst.w ($00A130DC).l
+                0x660CU,                   // bne.s +12 (0x1FFFBC -> ABRIR!)
+                0x026DU, 0x7FFFU, 0x0006U, // andi.w #$7FFF, $0006(a5) (cierre original)
+                0x4EF9U, 0x0000U, 0xCEFCU, // jmp ($0000CEFC).l
+                // open @ 0x1FFFBC:
+                0x4EF9U, 0x0000U, 0xCEE8U, // jmp ($0000CEE8).l (ABRIR PUERTA!)
+
+                // Stub 2 @ 0x1FFFC2 (Hook 0x00CF0A):
+                0x4A79U, 0x00A1U, 0x30DCU, // tst.w ($00A130DC).l
+                0x6606U,                   // bne.s +6  (0x1FFFD0 -> ABRIR!)
+                0xB078U, 0xF018U,          // cmp.w ($F018).w, d0
+                0x6606U,                   // bne.s +6  (0x1FFFD6 -> normal)
+                // init_open @ 0x1FFFD0:
+                0x4EF9U, 0x0000U, 0xCF10U, // jmp ($0000CF10).l (bsr 0x00CEE8 -> ABRIR!)
+                // init_normal @ 0x1FFFD6:
+                0x4EF9U, 0x0000U, 0xCF12U  // jmp ($0000CF12).l
+            };
+            for (size_t i = 0; i < sizeof(kOpenDoorsStubs) / sizeof(kOpenDoorsStubs[0]); ++i) {
+                patchWord16(0x1FFFA8U + static_cast<uint32_t>(i * 2U), kOpenDoorsStubs[i]);
+            }
+            patchWord16(0x00CEF6U, 0x4EF9U);
+            patchWord16(0x00CEF8U, 0x001FU);
+            patchWord16(0x00CEFAU, 0xFFA8U);
+
+            patchWord16(0x00CF0AU, 0x4EF9U);
+            patchWord16(0x00CF0CU, 0x001FU);
+            patchWord16(0x00CF0EU, 0xFFC2U);
+        }
+    }
+
     // 7) Correccion de auto-repeticion de cruceta en menus/inventario (0x001DFC -> 0x1FFD80):
     //    La rutina original no limpiaba ($EBA1).w al soltar la cruceta, por lo que al dar varias
     //    pulsaciones cortas en la misma direccion el contador ($EBA0).w seguia bajando hasta 0 y
