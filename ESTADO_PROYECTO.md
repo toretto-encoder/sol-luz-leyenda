@@ -1,6 +1,6 @@
 # Estado del Proyecto — Sol, Luz y Leyenda (Trilogía RPG Mega Drive para Android)
 
-> Última actualización: **Fase 9M3 — Save States cerrados al 100 % + Música épica propia en el Launcher (SUNO integrada con fundido suave y botón `♪ Música`) + Pastilla flotante de *Light Crusader* restringida solo a diálogos interactivos**. Motor gráfico/audio de los 3 juegos 100 % intacto. Siguiente en Fase 9: Filtros visuales (CRT/Scanlines/LCD) + Vibración háptica, Logros offline + Tarjeta Telegram, Exportar/Importar `.sllbackup`, Sección Cheats y retirada final de `DEBUG_TOOLS_ENABLED`.
+> Última actualización: **Fase 9M4 (commit `44570f5`) VERIFICADA AL 100 % EN ANDROID — Save States (5 ranuras + miniaturas + continuidad exacta de BSO remasterizada) + Música épica SUNO integrada en el Launcher (con fundido suave y botón `♪ Música`) + Pastilla flotante perfecta en los 3 juegos CERRADOS AL 100 %**. Motor gráfico/audio de los 3 juegos 100 % intacto. Siguiente paso inmediato: **Fase 9N — Filtros visuales (CRT / Scanlines / LCD) + Vibración háptica contextual opcional**, seguido de Logros offline + Tarjeta Telegram, Exportar/Importar `.sllbackup`, Sección Cheats y retirada final de `DEBUG_TOOLS_ENABLED`.
 
 ## 1. ROMs locales analizadas (NUNCA suben a GitHub — bloqueadas en `.gitignore`)
 - **`rom_local/Soleil (Spain).md`**: `2 MB` (`GM MK-01182-00`, oct 1994), binario directo, Región `'E'` (PAL → motor a 60 Hz), 3 botones (`'J'`), SRAM `8 KB` (`0x200001–0x203FFF`), checksum `0x9878`.
@@ -928,10 +928,10 @@
      - Retirados `$EB88`/`$EB8A` (que saltaban en cualquier diálogo normal de NPC) y conservado únicamente `$EBAA bit 6` (diálogos `SI / NO`, `¿Guardar?`, tiendas/elecciones).
   3. **APK Fase 9M3 (`NativeEngine.kt`, `build.gradle.kts`, `android-apk.yml`):**
      - Títulos `Soleil 9M3`, `Thor 9M3`, `Light 9M3` y artefacto `sol-luz-leyenda-fase9m3-debug.apk` (`versionCode = 118`, `versionName = "1.0.14-fase9m3"`, commit `e5c1526`). Música del Launcher verificada OK; `$EBAA bit 6` no cubría el bucle `SI/NO`.
-- **Fase 9M4 (en curso — Detección exacta por estado de máquina de los diálogos `SI/NO` y selectores en *Light Crusader*):**
+- **Fase 9M4 (commit `44570f5`, VERIFICADA AL 100 % EN ANDROID — Detección exacta por estado de máquina de los diálogos `SI/NO` y selectores en *Light Crusader*):**
   1. **`core/src/vdp.cpp`:** inspecciona el estado (`+0x08`) del objeto cuadro de texto activo (`$EB88`/`$EB8A`, tabla `0x007F94`): solo los estados `0x0E..0x12` (`SI / NO`) y `0x14..0x18` (selectores interactivos) muestran la pastilla `[Aceptar] · [Atrás]`, ocultándola al 100 % en diálogos normales de NPC (`0x00..0x0C`, `0x1A..0x20`).
   2. **APK Fase 9M4 (`NativeEngine.kt`, `build.gradle.kts`, `android-apk.yml`):**
-     - Títulos `Soleil 9M4`, `Thor 9M4`, `Light 9M4` y artefacto `sol-luz-leyenda-fase9m4-debug.apk` (`versionCode = 119`, `versionName = "1.0.15-fase9m4"`).
+     - Títulos `Soleil 9M4`, `Thor 9M4`, `Light 9M4` y artefacto `sol-luz-leyenda-fase9m4-debug.apk` (`versionCode = 119`, `versionName = "1.0.15-fase9m4"`, commit `44570f5`). **VERIFICADO OK AL 100 % EN ANDROID.**
 
 ## 3. Resumen del estado actual y hoja de ruta
 - **Launcher y juegos:** Pantalla **«Sol, Luz y Leyenda»** con *Soleil*, *The Story of Thor* y *Light Crusader* funcionando a 60 Hz, ROM y guardado SRAM independientes por juego (`soleil_save.srm`, `thor_save.srm`, `lightcrusader_save.srm`).
@@ -945,12 +945,12 @@
   - `4:3`, `16:9`, `8:7` y `1:1` reales verificados de principio a fin sin ningún fallo, transiciones limpias, HUD y menús/diálogos en castellano (incl. botones gráficos 4bpp `[ SI ]` / `[ NO ]`), doble pulsación en inventario eliminada, marcas **`S`**/`H` en el mapa, todos los jefes gigantes en Plane A corregidos (**Escorpión `P4-2C`**, **Masa `P5-2A`**, **Tanque `P5-38`** y **Dragón `P5-31`** con ventana directa sin envoltorio), 6 botones con accesos directos (`X` Mapa, `Y` Inventario, `Z` Magia), BSO remasterizada (28 `.ogg` + 4 MD, cero petardeo DAC) y Cheats verificados (**Doble Salto**, **Sin viento ni corrientes**, **Sin suelo de hielo** y **Abrir todas las puertas** en Debug).
   - **Regla estricta:** NO tocar ni regresar nada de *Light Crusader* en fases siguientes.
 - **Controles y rendimiento:** Hilo dedicado acoplado a VSync de 60 Hz, audio FM + PSG a 44.100 Hz estéreo, soporte físico y táctil de 3 y 6 botones (verificado en Retroid Pocket Classic `8:7`, Anbernic RG Rotate `1:1` y Retroid Pocket DUO `16:9`), remapeador `A/B/C` + `X/Y/Z/Mode`.
-- **Próximos pasos acordados (Fase 8 — Edición Definitiva «La Trinidad Dorada»):**
-  1. **Diseño visual definitivo del Launcher y Menú en partida (*La Trinidad Dorada*):** fondo ilustrado de ruinas/rayos dorados + los 3 medallones PNG transparentes ya preparados, tarjetas verticales en `16:9` y estandartes horizontales apilados en `1:1`/`8:7`/`4:3`, menú superpuesto estilo grimorio.
-  2. **Sistema propio de logros offline (Opción C Híbrida + capturas) + Perfil `@usuario` de Telegram + tarjeta PNG compartible.**
-  3. **Exportar / Importar progreso entre consolas (`.sllbackup`):** SRAM + Save States + perfil + logros con fusión inteligente + miniaturas.
-  4. **Save States, Filtros visuales (CRT/Scanlines/LCD), Vibración háptica contextual opcional, Remapeo independiente por juego y Sección oficial de Cheats.**
-  5. **Retirada final de `DEBUG_TOOLS_ENABLED`:** ocultar botón `Debug`, atajos `L2`/`R2` y sonda fija de *Light Crusader* al cerrar la edición definitiva.
+- **Próximos pasos acordados (recta final de Fase 9 — Edición Definitiva «La Trinidad Dorada»):**
+  - ✅ **Completados y verificados:** Diseño visual *La Trinidad Dorada* (Launcher adaptativo + Menú Grimorio + Controles globales y por juego + Mando Táctil Mega Drive + Pastilla flotante contextual + BSO navegable con mando, Fases 9A–9L), **Save States** con 5 ranuras/miniaturas/continuidad BSO (Fases 9M–9M2) y **Música propia SUNO en el Launcher** + pastilla exacta en diálogos interactivos de *Light Crusader* (Fases 9M3–9M4).
+  1. **Fase 9N — Filtros visuales (CRT / Scanlines / LCD) y Vibración háptica contextual opcional** (100 % en capa Android/render, sin tocar el motor de los 3 juegos).
+  2. **Fase 9O — Sistema propio de logros offline (Opción C Híbrida + capturas automáticas) + Perfil `@usuario` de Telegram + tarjeta PNG compartible.**
+  3. **Fase 9P — Exportar / Importar progreso entre consolas (`.sllbackup`):** SRAM + Save States (`.sllstate` + `.png` + `.meta`) + perfil + logros con fusión inteligente + miniaturas.
+  4. **Fase 9Q — Sección oficial de Cheats** (con aviso de que pausan logros) y **retirada final de `DEBUG_TOOLS_ENABLED`** (ocultar botón `Debug`, atajos `L2`/`R2` y sondas).
 
 ## 4. Notas técnicas
 - En este PC Windows no hay Java/C++/CMake locales; toda la compilación de APK ocurre en **GitHub Actions** (`ubuntu-latest`).
