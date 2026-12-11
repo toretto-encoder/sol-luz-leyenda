@@ -298,6 +298,64 @@ Java_com_toretto_soleilrecomp_NativeEngine_nativeGetAchievementTelemetry(
     return ok ? JNI_TRUE : JNI_FALSE;
 }
 
+JNIEXPORT void JNICALL
+Java_com_toretto_soleilrecomp_NativeEngine_nativeResetAchievementsSession(
+    JNIEnv*,
+    jobject,
+    jlong handle,
+    jint graceFrames
+) {
+    auto* engine = fromHandle(handle);
+    if (engine != nullptr) {
+        engine->resetAchievementsSession(static_cast<int>(graceFrames));
+    }
+}
+
+JNIEXPORT void JNICALL
+Java_com_toretto_soleilrecomp_NativeEngine_nativeSetUnlockedAchievementIds(
+    JNIEnv* env,
+    jobject,
+    jlong handle,
+    jintArray idsArray
+) {
+    auto* engine = fromHandle(handle);
+    if (engine == nullptr || idsArray == nullptr) {
+        return;
+    }
+    const jsize len = env->GetArrayLength(idsArray);
+    std::vector<int> ids;
+    if (len > 0) {
+        ids.resize(static_cast<size_t>(len));
+        jint* raw = env->GetIntArrayElements(idsArray, nullptr);
+        if (raw != nullptr) {
+            for (jsize i = 0; i < len; ++i) {
+                ids[static_cast<size_t>(i)] = static_cast<int>(raw[i]);
+            }
+            env->ReleaseIntArrayElements(idsArray, raw, JNI_ABORT);
+        }
+    }
+    engine->setUnlockedAchievementIds(ids);
+}
+
+JNIEXPORT jintArray JNICALL
+Java_com_toretto_soleilrecomp_NativeEngine_nativeDrainUnlockedAchievements(
+    JNIEnv* env,
+    jobject,
+    jlong handle
+) {
+    auto* engine = fromHandle(handle);
+    if (engine == nullptr) {
+        return env->NewIntArray(0);
+    }
+    const std::vector<int> newly = engine->drainUnlockedAchievements();
+    jintArray out = env->NewIntArray(static_cast<jsize>(newly.size()));
+    if (out != nullptr && !newly.empty()) {
+        std::vector<jint> tmp(newly.begin(), newly.end());
+        env->SetIntArrayRegion(out, 0, static_cast<jsize>(tmp.size()), tmp.data());
+    }
+    return out;
+}
+
 JNIEXPORT jintArray JNICALL
 Java_com_toretto_soleilrecomp_NativeEngine_nativeGetDebugZoneIds(JNIEnv* env, jobject, jlong handle) {
     auto* engine = fromHandle(handle);

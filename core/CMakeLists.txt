@@ -66,6 +66,7 @@ add_library(soleil_core STATIC
     src/psg.cpp
     src/audio.cpp
     src/cpu_68k.cpp
+    src/achievements.cpp
     src/engine.cpp
 )
 

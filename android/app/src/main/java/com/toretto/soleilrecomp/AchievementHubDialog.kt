@@ -39,11 +39,10 @@ import android.widget.Toast
 object AchievementHubDialog {
 
     private val FILTER_TABS: List<Pair<String, AchievementGame?>> = listOf(
-        "Todos" to null,
-        "Soleil" to AchievementGame.SOLEIL,
-        "Thor" to AchievementGame.STORY_OF_THOR,
-        "Light" to AchievementGame.LIGHT_CRUSADER,
-        "Trilogía" to AchievementGame.TRILOGY
+        "Todos (156)" to null,
+        "Soleil (79)" to AchievementGame.SOLEIL,
+        "Thor (33)" to AchievementGame.STORY_OF_THOR,
+        "Light (44)" to AchievementGame.LIGHT_CRUSADER
     )
 
     fun showHub(

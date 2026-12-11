@@ -345,6 +345,18 @@ bool Engine::getAchievementTelemetry(int32_t out[16]) const {
     return bus_.getAchievementTelemetry(out, vdp_.getInGameMenuHintMode() != 0);
 }
 
+void Engine::resetAchievementsSession(int graceFrames) {
+    achievements_.resetSession(graceFrames);
+}
+
+void Engine::setUnlockedAchievementIds(const std::vector<int>& ids) {
+    achievements_.setAlreadyUnlockedIds(ids);
+}
+
+std::vector<int> Engine::drainUnlockedAchievements() {
+    return achievements_.drainNewlyUnlocked();
+}
+
 void Engine::debugTriggerBgm(int trackId) {
     if (!rom_.isLoaded()) {
         return;
@@ -399,6 +411,10 @@ void Engine::stepAndRender() {
     ++frameCounter_;
     if (rom_.isLoaded()) {
         runMegaDriveFrame();
+        const bool cheatsActive = debugGodMode_ || debugDoubleJump_ || debugNoWind_ ||
+                                  debugNoIce_ || debugOpenDoors_ || debugOneShot_;
+        achievements_.setCheatsActive(cheatsActive);
+        achievements_.tickFrame(rom_.header().gameId, bus_, vdp_, audio_);
     } else {
         frameConfig_ = getFrameConfig(aspectMode_, true);
         resizeBufferIfNeeded();
@@ -754,6 +770,7 @@ bool Engine::loadState(const uint8_t* data, size_t size) {
     z80CycleAccum_ = savedZ80Accum;
 
     // Re-sincronizar parches de resolucion actual y flags activos del motor
+    achievements_.resetSession(90);
     updateRuntimePatches();
     bus_.setLightCrusaderGodMode(debugGodMode_);
     bus_.setLightCrusaderDoubleJump(debugDoubleJump_);

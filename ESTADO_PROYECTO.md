@@ -1,6 +1,6 @@
 # Estado del Proyecto — Sol, Luz y Leyenda (Trilogía RPG Mega Drive para Android)
 
-> Última actualización: **Fase 9O (en curso — Sistema propio de logros offline con capturas automáticas + Perfil `@usuario` de Telegram + Tarjeta PNG compartible)**. Motor gráfico/audio de los 3 juegos 100 % intacto. Siguientes fases: Exportar/Importar `.sllbackup` (9P), Sección Cheats y retirada final de `DEBUG_TOOLS_ENABLED` (9Q).
+> Última actualización: **Fase 9O2 (en curso — Los 156 logros oficiales de RetroAchievements traducidos al castellano + evaluador nativo C++ a 60 Hz + capturas automáticas + Perfil `@usuario` de Telegram + Tarjeta PNG compartible)**. Motor gráfico/audio de los 3 juegos 100 % intacto. Siguientes fases: Exportar/Importar `.sllbackup` (9P), Sección Cheats y retirada final de `DEBUG_TOOLS_ENABLED` (9Q).
 
 ## 1. ROMs locales analizadas (NUNCA suben a GitHub — bloqueadas en `.gitignore`)
 - **`rom_local/Soleil (Spain).md`**: `2 MB` (`GM MK-01182-00`, oct 1994), binario directo, Región `'E'` (PAL → motor a 60 Hz), 3 botones (`'J'`), SRAM `8 KB` (`0x200001–0x203FFF`), checksum `0x9878`.
@@ -1044,7 +1044,17 @@
      - Banner animado Grimorio al desbloquear cada logro sin robar foco ni bloquear entrada.
      - Añadidos al principio del menú **Debug** en los 3 juegos: **`★ [9O] Probar logro + captura automática`** y **`★ [9O] Reiniciar todos los logros`**.
   5. **APK Fase 9O (`NativeEngine.kt`, `build.gradle.kts`, `android-apk.yml`):**
-     - Títulos `Soleil 9O`, `Thor 9O`, `Light 9O` y artefacto `sol-luz-leyenda-fase9o-debug.apk` (`versionCode = 133`, `versionName = "1.0.29-fase9o"`).
+     - Títulos `Soleil 9O`, `Thor 9O`, `Light 9O` y artefacto `sol-luz-leyenda-fase9o-debug.apk` (`versionCode = 133`, `versionName = "1.0.29-fase9o"`, commit `d6e5d19`).
+- **Fase 9O2 (en curso — Reemplazo total por los 156 logros oficiales completos de RetroAchievements traducidos al castellano + evaluador nativo C++ a 60 Hz; motor gráfico/audio de los 3 juegos 100 % intacto):**
+  1. **Catálogo íntegro oficial de RetroAchievements traducido al castellano (`AchievementManager.kt`, `AchievementHubDialog.kt`):**
+     - ***Soleil* (*Crusader of Centy*):** los **79 logros oficiales** (452 pts, IDs `101..179`) con sus títulos, puntuaciones exactas y condiciones completas traducidas al castellano (habilidades, 15 animales, manzanas doradas, bolsas de dinero, circuitos, retos sin daño/sin animales/sin saltar, jefes y final).
+     - ***The Story of Thor* (*Beyond Oasis*):** los **33 logros oficiales** (405 pts, IDs `201..233`) traducidos al castellano (4 espíritus, 5 objetos clave, 4 insignias de 15 gemas, 5 armas secretas infinitas, Banquete Real, 1.001 enemigos, Maestría en armas, 10 retos de jefe sin daño/sin espíritus/solo daga y Rey del Rango).
+     - ***Light Crusader*:** los **44 logros oficiales** (290 pts, IDs `301..344`) traducidos al castellano (Pisos 1–6, los 15 jefes, 4 Orbes, 7 espadas, 4 armaduras, 4 guanteletes, Sextante, Cucharón, Torneo Goblin y Vida Máxima).
+     - **Total:** **156 logros oficiales · 1.147 puntos**, con pestañas `Todos (156)`, `Soleil (79)`, `Thor (33)` y `Light (44)`.
+  2. **Evaluador nativo C++ estrictamente de solo lectura a 60 Hz (`core/include/soleil/achievements.h`, `core/src/achievements.cpp`, `core/CMakeLists.txt`, `engine.h/cpp`, `jni_bridge.cpp`, `NativeEngine.kt`, `MainActivity.kt`):**
+     - Evalúa directamente en C++ los cambios de WRAM fotograma a fotograma (sin daño, sin espíritus, solo daga, sin saltar, sin lanzar espada, temporizadores, armas infinitas `0xFE`, bolsas/manzanas, pisos, equipo y jefes), drenando únicamente los IDs recién desbloqueados por JNI para disparar la captura automática y el banner Grimorio sin afectar los 60 fps.
+  3. **APK Fase 9O2 (`NativeEngine.kt`, `build.gradle.kts`, `android-apk.yml`):**
+     - Títulos `Soleil 9O2`, `Thor 9O2`, `Light 9O2` y artefacto `sol-luz-leyenda-fase9o2-debug.apk` (`versionCode = 134`, `versionName = "1.0.30-fase9o2"`).
 
 ## 3. Resumen del estado actual y hoja de ruta
 - **Launcher y juegos:** Pantalla **«Sol, Luz y Leyenda»** con *Soleil*, *The Story of Thor* y *Light Crusader* funcionando a 60 Hz, ROM y guardado SRAM independientes por juego (`soleil_save.srm`, `thor_save.srm`, `lightcrusader_save.srm`).

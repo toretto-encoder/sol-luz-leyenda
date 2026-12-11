@@ -1,5 +1,6 @@
 #pragma once
 
+#include "soleil/achievements.h"
 #include "soleil/aspect_ratio.h"
 #include "soleil/audio.h"
 #include "soleil/cpu_68k.h"
@@ -77,6 +78,9 @@ public:
     int getInGameMenuHintMode() const;
     uint64_t getHapticTelemetry() const;
     bool getAchievementTelemetry(int32_t out[16]) const;
+    void resetAchievementsSession(int graceFrames = 90);
+    void setUnlockedAchievementIds(const std::vector<int>& ids);
+    std::vector<int> drainUnlockedAchievements();
     void debugTriggerBgm(int trackId);
 
     void setAspectRatio(AspectRatioMode mode);
@@ -118,6 +122,7 @@ private:
     AudioSubsystem audio_;
     MemoryBus bus_;
     Cpu68k cpu_;
+    AchievementEvaluator achievements_;
 };
 
 } // namespace soleil

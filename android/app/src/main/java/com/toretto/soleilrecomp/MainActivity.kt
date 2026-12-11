@@ -212,23 +212,12 @@ class MainActivity : Activity() {
                     }
                 }
             }
-            if (frameTickCounter % 15 == 0 && viewportView.fastForwardMultiplier == 1) {
-                val (telemetryOk, cheatsActive) = viewportView.withEngineLock {
-                    val ok = engine.getAchievementTelemetry(achievementTelemetryBuf)
-                    val cheats = engine.isDebugGodMode() ||
-                        engine.isDebugOneShot() ||
-                        engine.isDebugDoubleJump() ||
-                        engine.isDebugNoWind() ||
-                        engine.isDebugNoIce() ||
-                        engine.isDebugOpenDoors()
-                    ok to cheats
+            if (frameTickCounter % 10 == 0 && viewportView.fastForwardMultiplier == 1) {
+                val newlyUnlocked = viewportView.withEngineLock {
+                    engine.drainUnlockedAchievements()
                 }
-                if (telemetryOk) {
-                    achievementManager.evaluateTelemetry(
-                        slot = activeSlot,
-                        t = achievementTelemetryBuf,
-                        cheatsActiveNow = cheatsActive
-                    ) {
+                if (newlyUnlocked.isNotEmpty()) {
+                    achievementManager.onNativeUnlockedIds(newlyUnlocked) {
                         viewportView.captureThumbnailBitmap(maxWidth = 426)
                     }
                 }
@@ -674,9 +663,10 @@ class MainActivity : Activity() {
             lastEngineBgmMuted = false
             hapticManager.resetContext()
             achievementManager.resetCheatTaint()
-            achievementManager.onSessionStartOrLoad(90)
             viewportView.withEngineLock {
                 engine.resetGame()
+                engine.setUnlockedAchievementIds(achievementManager.getUnlockedNumericIds())
+                engine.resetAchievementsSession(90)
             }
             viewportView.resetTiming()
             setFullscreen(true)
@@ -782,7 +772,10 @@ class MainActivity : Activity() {
             lastReportedRoomId = -2
             lastReportedBgmId = -2
             hapticManager.resetContext(suppressMs = 600L)
-            achievementManager.onSessionStartOrLoad(90)
+            viewportView.withEngineLock {
+                engine.setUnlockedAchievementIds(achievementManager.getUnlockedNumericIds())
+                engine.resetAchievementsSession(90)
+            }
             viewportView.resetTiming()
             setFullscreen(true)
             Toast.makeText(this, "Ranura $slotIndex cargada.", Toast.LENGTH_SHORT).show()
@@ -1467,7 +1460,10 @@ class MainActivity : Activity() {
         applyAutoAspectIfEnabled()
         showLauncher(false)
         achievementManager.resetCheatTaint()
-        achievementManager.onSessionStartOrLoad(90)
+        viewportView.withEngineLock {
+            engine.setUnlockedAchievementIds(achievementManager.getUnlockedNumericIds())
+            engine.resetAchievementsSession(90)
+        }
         viewportView.resetTiming()
         updateUiState()
         updateControlsVisibility()
@@ -1576,7 +1572,10 @@ class MainActivity : Activity() {
 
         showLauncher(false)
         achievementManager.resetCheatTaint()
-        achievementManager.onSessionStartOrLoad(90)
+        viewportView.withEngineLock {
+            engine.setUnlockedAchievementIds(achievementManager.getUnlockedNumericIds())
+            engine.resetAchievementsSession(90)
+        }
         viewportView.resetTiming()
         updateUiState()
         updateButtonStyles()
@@ -4235,6 +4234,10 @@ class MainActivity : Activity() {
             confirmLabel = "Borrar todo"
         ) {
             achievementManager.resetAllProgress()
+            viewportView.withEngineLock {
+                engine.setUnlockedAchievementIds(IntArray(0))
+                engine.resetAchievementsSession(30)
+            }
             updateButtonStyles()
             if (isLauncherVisible) {
                 refreshLauncherCards()
