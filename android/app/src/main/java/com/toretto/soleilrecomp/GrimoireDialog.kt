@@ -1,0 +1,536 @@
+package com.toretto.soleilrecomp
+
+import android.app.Activity
+import android.app.Dialog
+import android.graphics.Color
+import android.graphics.Typeface
+import android.graphics.drawable.ColorDrawable
+import android.os.Build
+import android.util.TypedValue
+import android.view.Gravity
+import android.view.InputDevice
+import android.view.KeyEvent
+import android.view.MotionEvent
+import android.view.View
+import android.view.Window
+import android.view.WindowInsets
+import android.view.WindowInsetsController
+import android.view.WindowManager
+import android.widget.Button
+import android.widget.LinearLayout
+import android.widget.ScrollView
+import android.widget.TextView
+
+/**
+ * Diálogos modales con estética Grimorio «La Trinidad Dorada»,
+ * pantalla completa inmersiva preservada y navegación completa con mando (cruceta/stick + A/B).
+ */
+object GrimoireDialog {
+
+    fun showList(
+        activity: Activity,
+        title: String,
+        subtitle: String? = null,
+        items: List<String>,
+        onSelected: (Int) -> Unit
+    ): Dialog {
+        val dialog = createBaseDialog(activity)
+        val card = buildCardContainer(activity)
+        addHeader(activity, card, title, subtitle)
+
+        val scroll = ScrollView(activity).apply {
+            isVerticalScrollBarEnabled = false
+        }
+        val listLayout = LinearLayout(activity).apply {
+            orientation = LinearLayout.VERTICAL
+        }
+
+        val rowButtons = mutableListOf<Button>()
+        var selectedIdx = 0
+
+        fun refreshRowSelection() {
+            rowButtons.forEachIndexed { idx, btn ->
+                val isSel = (idx == selectedIdx)
+                btn.background = TrinidadTheme.grimoireActionRowDrawable(
+                    activity,
+                    selected = isSel,
+                    accentHex = TrinidadTheme.GOLD_BRIGHT
+                )
+                btn.setTextColor(
+                    Color.parseColor(if (isSel) TrinidadTheme.GOLD_BRIGHT else TrinidadTheme.TEXT_IVORY)
+                )
+            }
+            if (selectedIdx in rowButtons.indices) {
+                val target = rowButtons[selectedIdx]
+                target.post {
+                    val rect = android.graphics.Rect(0, 0, target.width, target.height)
+                    target.requestRectangleOnScreen(rect, false)
+                }
+            }
+        }
+
+        items.forEachIndexed { idx, label ->
+            val btn = Button(activity).apply {
+                text = label
+                isAllCaps = false
+                gravity = Gravity.START or Gravity.CENTER_VERTICAL
+                setPadding(dp(activity, 12), dp(activity, 8), dp(activity, 12), dp(activity, 8))
+                setTextSize(TypedValue.COMPLEX_UNIT_SP, 12.5f)
+                setTypeface(typeface, Typeface.BOLD)
+                setOnClickListener {
+                    dialog.dismiss()
+                    onSelected(idx)
+                }
+            }
+            rowButtons.add(btn)
+            listLayout.addView(
+                btn,
+                LinearLayout.LayoutParams(
+                    LinearLayout.LayoutParams.MATCH_PARENT,
+                    LinearLayout.LayoutParams.WRAP_CONTENT
+                ).apply {
+                    bottomMargin = dp(activity, 5)
+                }
+            )
+        }
+
+        scroll.addView(listLayout)
+        val maxListHeight = (activity.resources.displayMetrics.heightPixels * 0.56f).toInt()
+        card.addView(
+            scroll,
+            LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT,
+                LinearLayout.LayoutParams.WRAP_CONTENT
+            ).apply {
+                if (items.size > 6) {
+                    height = maxListHeight
+                }
+            }
+        )
+
+        val closeBtn = Button(activity).apply {
+            text = "Cerrar"
+            isAllCaps = false
+            setTextColor(Color.parseColor(TrinidadTheme.GOLD_MUTED))
+            setTextSize(TypedValue.COMPLEX_UNIT_SP, 12.5f)
+            setTypeface(typeface, Typeface.BOLD)
+            background = TrinidadTheme.stoneButtonDrawable(activity, radiusDp = 10f)
+            setOnClickListener { dialog.dismiss() }
+        }
+        card.addView(
+            closeBtn,
+            LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, dp(activity, 36)).apply {
+                topMargin = dp(activity, 8)
+            }
+        )
+
+        refreshRowSelection()
+        dialog.setContentView(wrapCard(activity, card))
+
+        var lastAxisDir = 0
+        dialog.setOnKeyListener { _, keyCode, event ->
+            if (event.action != KeyEvent.ACTION_DOWN || event.repeatCount != 0) return@setOnKeyListener false
+            when (keyCode) {
+                KeyEvent.KEYCODE_DPAD_UP, KeyEvent.KEYCODE_W -> {
+                    if (rowButtons.isNotEmpty()) {
+                        selectedIdx = (selectedIdx - 1 + rowButtons.size) % rowButtons.size
+                        refreshRowSelection()
+                    }
+                    true
+                }
+                KeyEvent.KEYCODE_DPAD_DOWN, KeyEvent.KEYCODE_S -> {
+                    if (rowButtons.isNotEmpty()) {
+                        selectedIdx = (selectedIdx + 1) % rowButtons.size
+                        refreshRowSelection()
+                    }
+                    true
+                }
+                KeyEvent.KEYCODE_BUTTON_A,
+                KeyEvent.KEYCODE_BUTTON_START,
+                KeyEvent.KEYCODE_ENTER,
+                KeyEvent.KEYCODE_DPAD_CENTER -> {
+                    if (selectedIdx in rowButtons.indices) {
+                        dialog.dismiss()
+                        onSelected(selectedIdx)
+                    }
+                    true
+                }
+                KeyEvent.KEYCODE_BUTTON_B, KeyEvent.KEYCODE_BACK -> {
+                    dialog.dismiss()
+                    true
+                }
+                else -> false
+            }
+        }
+
+        card.setOnGenericMotionListener { _, event ->
+            if ((event.source and InputDevice.SOURCE_JOYSTICK) == InputDevice.SOURCE_JOYSTICK &&
+                event.action == MotionEvent.ACTION_MOVE &&
+                rowButtons.isNotEmpty()
+            ) {
+                val y = event.getAxisValue(MotionEvent.AXIS_Y)
+                val hatY = event.getAxisValue(MotionEvent.AXIS_HAT_Y)
+                val dir = when {
+                    y < -0.5f || hatY < -0.5f -> -1
+                    y > 0.5f || hatY > 0.5f -> 1
+                    else -> 0
+                }
+                if (dir != 0 && dir != lastAxisDir) {
+                    selectedIdx = (selectedIdx + dir + rowButtons.size) % rowButtons.size
+                    refreshRowSelection()
+                }
+                lastAxisDir = dir
+                true
+            } else {
+                false
+            }
+        }
+
+        showImmersive(dialog)
+        return dialog
+    }
+
+    fun showCaptureButton(
+        activity: Activity,
+        title: String,
+        message: String,
+        onCaptured: (Int) -> Unit
+    ): Dialog {
+        val dialog = createBaseDialog(activity)
+        val card = buildCardContainer(activity)
+        addHeader(activity, card, title, null)
+
+        val msgView = TextView(activity).apply {
+            text = message
+            gravity = Gravity.CENTER
+            setTextColor(Color.parseColor(TrinidadTheme.TEXT_IVORY))
+            setTextSize(TypedValue.COMPLEX_UNIT_SP, 13.5f)
+            setPadding(dp(activity, 6), dp(activity, 10), dp(activity, 6), dp(activity, 14))
+        }
+        card.addView(msgView)
+
+        val cancelBtn = Button(activity).apply {
+            text = "Cancelar"
+            isAllCaps = false
+            setTextColor(Color.parseColor(TrinidadTheme.GOLD_MUTED))
+            setTextSize(TypedValue.COMPLEX_UNIT_SP, 12.5f)
+            setTypeface(typeface, Typeface.BOLD)
+            background = TrinidadTheme.stoneButtonDrawable(activity, radiusDp = 10f)
+            setOnClickListener { dialog.dismiss() }
+        }
+        card.addView(
+            cancelBtn,
+            LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, dp(activity, 36))
+        )
+
+        dialog.setContentView(wrapCard(activity, card))
+        dialog.setOnKeyListener { dlg, keyCode, event ->
+            if (event.action != KeyEvent.ACTION_DOWN || event.repeatCount != 0) {
+                return@setOnKeyListener false
+            }
+            if (keyCode == KeyEvent.KEYCODE_BACK) {
+                dlg.dismiss()
+                return@setOnKeyListener true
+            }
+            if (keyCode == KeyEvent.KEYCODE_DPAD_UP ||
+                keyCode == KeyEvent.KEYCODE_DPAD_DOWN ||
+                keyCode == KeyEvent.KEYCODE_DPAD_LEFT ||
+                keyCode == KeyEvent.KEYCODE_DPAD_RIGHT ||
+                keyCode == KeyEvent.KEYCODE_VOLUME_UP ||
+                keyCode == KeyEvent.KEYCODE_VOLUME_DOWN
+            ) {
+                return@setOnKeyListener false
+            }
+            dlg.dismiss()
+            onCaptured(keyCode)
+            true
+        }
+
+        showImmersive(dialog)
+        return dialog
+    }
+
+    fun showConfirm(
+        activity: Activity,
+        title: String,
+        message: String,
+        confirmLabel: String,
+        onConfirm: () -> Unit
+    ): Dialog {
+        val dialog = createBaseDialog(activity)
+        val card = buildCardContainer(activity)
+        addHeader(activity, card, title, null)
+
+        val msgView = TextView(activity).apply {
+            text = message
+            gravity = Gravity.CENTER
+            setTextColor(Color.parseColor(TrinidadTheme.TEXT_IVORY))
+            setTextSize(TypedValue.COMPLEX_UNIT_SP, 13f)
+            setPadding(dp(activity, 4), dp(activity, 8), dp(activity, 4), dp(activity, 14))
+        }
+        card.addView(msgView)
+
+        var confirmSelected = true
+        val cancelBtn = Button(activity).apply {
+            text = "Cancelar"
+            isAllCaps = false
+            setTextSize(TypedValue.COMPLEX_UNIT_SP, 12.5f)
+            setTypeface(typeface, Typeface.BOLD)
+            setOnClickListener { dialog.dismiss() }
+        }
+        val okBtn = Button(activity).apply {
+            text = confirmLabel
+            isAllCaps = false
+            setTextSize(TypedValue.COMPLEX_UNIT_SP, 12.5f)
+            setTypeface(typeface, Typeface.BOLD)
+            setOnClickListener {
+                dialog.dismiss()
+                onConfirm()
+            }
+        }
+
+        fun refreshBtns() {
+            if (confirmSelected) {
+                okBtn.background = TrinidadTheme.goldSelectedButtonDrawable(activity, radiusDp = 10f)
+                okBtn.setTextColor(Color.parseColor("#1A1205"))
+                cancelBtn.background = TrinidadTheme.stoneButtonDrawable(activity, radiusDp = 10f)
+                cancelBtn.setTextColor(Color.parseColor(TrinidadTheme.TEXT_IVORY))
+            } else {
+                okBtn.background = TrinidadTheme.stoneButtonDrawable(activity, radiusDp = 10f)
+                okBtn.setTextColor(Color.parseColor(TrinidadTheme.GOLD_BRIGHT))
+                cancelBtn.background = TrinidadTheme.goldSelectedButtonDrawable(activity, radiusDp = 10f)
+                cancelBtn.setTextColor(Color.parseColor("#1A1205"))
+            }
+        }
+        refreshBtns()
+
+        val row = LinearLayout(activity).apply {
+            orientation = LinearLayout.HORIZONTAL
+        }
+        row.addView(
+            cancelBtn,
+            LinearLayout.LayoutParams(0, dp(activity, 38), 1f).apply { marginEnd = dp(activity, 6) }
+        )
+        row.addView(
+            okBtn,
+            LinearLayout.LayoutParams(0, dp(activity, 38), 1f)
+        )
+        card.addView(row)
+
+        dialog.setContentView(wrapCard(activity, card))
+        dialog.setOnKeyListener { _, keyCode, event ->
+            if (event.action != KeyEvent.ACTION_DOWN || event.repeatCount != 0) return@setOnKeyListener false
+            when (keyCode) {
+                KeyEvent.KEYCODE_DPAD_LEFT, KeyEvent.KEYCODE_DPAD_RIGHT -> {
+                    confirmSelected = !confirmSelected
+                    refreshBtns()
+                    true
+                }
+                KeyEvent.KEYCODE_BUTTON_A, KeyEvent.KEYCODE_BUTTON_START, KeyEvent.KEYCODE_ENTER -> {
+                    dialog.dismiss()
+                    if (confirmSelected) onConfirm()
+                    true
+                }
+                KeyEvent.KEYCODE_BUTTON_B, KeyEvent.KEYCODE_BACK -> {
+                    dialog.dismiss()
+                    true
+                }
+                else -> false
+            }
+        }
+
+        showImmersive(dialog)
+        return dialog
+    }
+
+    fun showCustom(
+        activity: Activity,
+        title: String,
+        content: View,
+        positiveLabel: String? = null,
+        onPositive: (() -> Unit)? = null,
+        neutralLabel: String? = null,
+        onNeutral: (() -> Unit)? = null
+    ): Dialog {
+        val dialog = createBaseDialog(activity)
+        val card = buildCardContainer(activity)
+        addHeader(activity, card, title, null)
+
+        val scroll = ScrollView(activity).apply { isVerticalScrollBarEnabled = false }
+        scroll.addView(content)
+        card.addView(
+            scroll,
+            LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT,
+                LinearLayout.LayoutParams.WRAP_CONTENT
+            )
+        )
+
+        val btnRow = LinearLayout(activity).apply {
+            orientation = LinearLayout.HORIZONTAL
+            setPadding(0, dp(activity, 10), 0, 0)
+        }
+        if (neutralLabel != null && onNeutral != null) {
+            val neutralBtn = Button(activity).apply {
+                text = neutralLabel
+                isAllCaps = false
+                setTextColor(Color.parseColor("#FCA5A5"))
+                setTextSize(TypedValue.COMPLEX_UNIT_SP, 11.5f)
+                setTypeface(typeface, Typeface.BOLD)
+                background = TrinidadTheme.stoneButtonDrawable(
+                    activity,
+                    topHex = "#4C1D24",
+                    bottomHex = "#2D1015",
+                    borderHex = "#B85A5A",
+                    radiusDp = 9f
+                )
+                setOnClickListener {
+                    dialog.dismiss()
+                    onNeutral()
+                }
+            }
+            btnRow.addView(
+                neutralBtn,
+                LinearLayout.LayoutParams(0, dp(activity, 36), 1f).apply { marginEnd = dp(activity, 5) }
+            )
+        }
+        if (positiveLabel != null && onPositive != null) {
+            val posBtn = Button(activity).apply {
+                text = positiveLabel
+                isAllCaps = false
+                setTextColor(Color.parseColor("#1A1205"))
+                setTextSize(TypedValue.COMPLEX_UNIT_SP, 11.5f)
+                setTypeface(typeface, Typeface.BOLD)
+                background = TrinidadTheme.goldSelectedButtonDrawable(activity, radiusDp = 9f)
+                setOnClickListener {
+                    dialog.dismiss()
+                    onPositive()
+                }
+            }
+            btnRow.addView(
+                posBtn,
+                LinearLayout.LayoutParams(0, dp(activity, 36), 1.2f).apply { marginEnd = dp(activity, 5) }
+            )
+        }
+        val closeBtn = Button(activity).apply {
+            text = "Cerrar"
+            isAllCaps = false
+            setTextColor(Color.parseColor(TrinidadTheme.TEXT_IVORY))
+            setTextSize(TypedValue.COMPLEX_UNIT_SP, 11.5f)
+            setTypeface(typeface, Typeface.BOLD)
+            background = TrinidadTheme.stoneButtonDrawable(activity, radiusDp = 9f)
+            setOnClickListener { dialog.dismiss() }
+        }
+        btnRow.addView(
+            closeBtn,
+            LinearLayout.LayoutParams(0, dp(activity, 36), 0.8f)
+        )
+        card.addView(btnRow)
+
+        dialog.setContentView(wrapCard(activity, card))
+        dialog.setOnKeyListener { _, keyCode, event ->
+            if (event.action == KeyEvent.ACTION_DOWN && event.repeatCount == 0 &&
+                (keyCode == KeyEvent.KEYCODE_BUTTON_B || keyCode == KeyEvent.KEYCODE_BACK)
+            ) {
+                dialog.dismiss()
+                true
+            } else {
+                false
+            }
+        }
+        showImmersive(dialog)
+        return dialog
+    }
+
+    private fun createBaseDialog(activity: Activity): Dialog {
+        return Dialog(activity).apply {
+            requestWindowFeature(Window.FEATURE_NO_TITLE)
+            window?.setBackgroundDrawable(ColorDrawable(Color.TRANSPARENT))
+            setCanceledOnTouchOutside(true)
+        }
+    }
+
+    private fun buildCardContainer(activity: Activity): LinearLayout {
+        return LinearLayout(activity).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(activity, 16), dp(activity, 14), dp(activity, 16), dp(activity, 14))
+            background = TrinidadTheme.grimoirePanelDrawable(activity, GameSlot.SOLEIL)
+        }
+    }
+
+    private fun wrapCard(activity: Activity, card: LinearLayout): LinearLayout {
+        val widthPx = minOf(dp(activity, 430), (activity.resources.displayMetrics.widthPixels * 0.90f).toInt())
+        return LinearLayout(activity).apply {
+            gravity = Gravity.CENTER
+            addView(card, LinearLayout.LayoutParams(widthPx, LinearLayout.LayoutParams.WRAP_CONTENT))
+        }
+    }
+
+    private fun addHeader(activity: Activity, card: LinearLayout, title: String, subtitle: String?) {
+        val titleView = TextView(activity).apply {
+            text = title
+            gravity = Gravity.CENTER
+            setTextColor(Color.parseColor(TrinidadTheme.GOLD_BRIGHT))
+            setTextSize(TypedValue.COMPLEX_UNIT_SP, 15.5f)
+            typeface = Typeface.create(Typeface.SERIF, Typeface.BOLD)
+            setShadowLayer(4f, 0f, 1.5f, Color.parseColor("#CC000000"))
+        }
+        card.addView(titleView)
+
+        if (!subtitle.isNullOrBlank()) {
+            val subView = TextView(activity).apply {
+                text = subtitle
+                gravity = Gravity.CENTER
+                setTextColor(Color.parseColor(TrinidadTheme.GOLD_MUTED))
+                setTextSize(TypedValue.COMPLEX_UNIT_SP, 11f)
+                setPadding(0, dp(activity, 2), 0, 0)
+            }
+            card.addView(subView)
+        }
+
+        val divider = View(activity).apply {
+            background = TrinidadTheme.ornamentDivider(activity)
+        }
+        card.addView(
+            divider,
+            LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, dp(activity, 2)).apply {
+                topMargin = dp(activity, 8)
+                bottomMargin = dp(activity, 10)
+            }
+        )
+    }
+
+    @Suppress("DEPRECATION")
+    private fun showImmersive(dialog: Dialog) {
+        val w = dialog.window
+        w?.setFlags(
+            WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE,
+            WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE
+        )
+        dialog.show()
+        if (w != null) {
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+                w.insetsController?.hide(WindowInsets.Type.statusBars() or WindowInsets.Type.navigationBars())
+                w.insetsController?.systemBarsBehavior =
+                    WindowInsetsController.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
+            } else {
+                w.decorView.systemUiVisibility = (
+                    View.SYSTEM_UI_FLAG_IMMERSIVE_STICKY
+                        or View.SYSTEM_UI_FLAG_FULLSCREEN
+                        or View.SYSTEM_UI_FLAG_HIDE_NAVIGATION
+                        or View.SYSTEM_UI_FLAG_LAYOUT_STABLE
+                        or View.SYSTEM_UI_FLAG_LAYOUT_FULLSCREEN
+                        or View.SYSTEM_UI_FLAG_LAYOUT_HIDE_NAVIGATION
+                    )
+            }
+            w.clearFlags(WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE)
+        }
+    }
+
+    private fun dp(activity: Activity, value: Int): Int =
+        TypedValue.applyDimension(
+            TypedValue.COMPLEX_UNIT_DIP,
+            value.toFloat(),
+            activity.resources.displayMetrics
+        ).toInt()
+}

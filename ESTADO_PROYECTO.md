@@ -1,6 +1,6 @@
 # Estado del Proyecto — Sol, Luz y Leyenda (Trilogía RPG Mega Drive para Android)
 
-> Última actualización: **Fase 9B — Edición Definitiva («La Trinidad Dorada»): Fullscreen real, auto-resolución multi-pantalla, Menú Grimorio centrado, Continuar partida, Controles globales + por acción y BSO en Launcher** (en pruebas en Android; **motor C++ de los 3 juegos 100 % intacto**).
+> Última actualización: **Fase 9C — Edición Definitiva («La Trinidad Dorada»): Diálogos Grimorio, navegación 100 % con mando en Launcher/Grimorio, asistente único A-B-C-X-Y-Z, acciones corregidas por juego y mando táctil estilo Mega Drive real** (en pruebas en Android; **motor C++ de los 3 juegos 100 % intacto**).
 
 ## 1. ROMs locales analizadas (NUNCA suben a GitHub — bloqueadas en `.gitignore`)
 - **`rom_local/Soleil (Spain).md`**: `2 MB` (`GM MK-01182-00`, oct 1994), binario directo, Región `'E'` (PAL → motor a 60 Hz), 3 botones (`'J'`), SRAM `8 KB` (`0x200001–0x203FFF`), checksum `0x9878`.
@@ -807,7 +807,20 @@
      - Botón **`Controles`** en el pie del Launcher para mapear globalmente `A/B/C/X/Y/Z/Mode/Start/Menú` compartido por los 3 juegos; dentro del Grimorio de cada juego, **`Controles del juego`** permite reasignar cada acción concreta (`Espada`, `Saltar`, `Magia`, `Mapa`, `Inventario`, etc.) de forma independiente por juego.
      - Botón **`BSO` / `BSO♪`** añadido junto a `ROM` en cada tarjeta del Launcher para configurar carpetas `.ogg` y volumen por juego directamente sin entrar en partida.
   5. **APK Fase 9B (`NativeEngine.kt`, `build.gradle.kts`, `android-apk.yml`):**
-     - Títulos `Soleil 9B`, `Thor 9B`, `Light 9B` y artefacto `sol-luz-leyenda-fase9b-debug.apk` (`versionCode = 105`, `versionName = "1.0.1-fase9b"`).
+     - Títulos `Soleil 9B`, `Thor 9B`, `Light 9B` y artefacto `sol-luz-leyenda-fase9b-debug.apk` (`versionCode = 105`, `versionName = "1.0.1-fase9b"`, commit `5f5bd70`).
+- **Fase 9C (en curso — Estética Grimorio total, navegación 100 % con mando, acciones exactas y mando táctil Mega Drive; motor C++ 100 % intacto):**
+  1. **Diálogos estilo Grimorio «La Trinidad Dorada» (`GrimoireDialog.kt`, `MainActivity.kt`):**
+     - Sustituidos todos los diálogos grises de Android (Controles globales, Controles por juego, Capturar botón físico, BSO Híbrida y Confirmar reinicio) por modales Grimorio oscuros con borde dorado, título en serif, fullscreen inmersivo preservado y navegación completa con cruceta/stick + `A`/`B`.
+  2. **Navegación 100 % con mando físico en Launcher y Menú Grimorio (`MainActivity.kt`):**
+     - En el Launcher se puede navegar con cruceta/stick entre `▶ Continuar partida`, los 3 juegos (`A`/`Start` Jugar, `X` ROM, `Y` BSO) y el pie (`Controles` y `Salir de la app`).
+     - En el Menú Grimorio en partida se navegan todos los botones con cruceta/stick + `A`/`Start` (y `B`/`Select` para reanudar) con resaltado dorado instantáneo.
+  3. **Asistente único `A → B → C → X → Y → Z` y acciones exactas por juego (`MainActivity.kt`):**
+     - Unificado el asistente global en una sola opción de 6 pasos (`Paso 1/6..6/6`).
+     - Corregidas al 100 % las acciones reales por juego: *Soleil* (`A` Habilidad Animal 1, `B` Espada / Acción / Hablar, `C` Saltar / Habilidad Animal 2), *The Story of Thor* (`X` Objetos, `Y` Armas, `Z` Mapa, `A` Espíritu, `B` Atacar/Hablar/Coger, `C` Saltar) y *Light Crusader* (`A` Espada, `B` Usar/Acción/Magia, `C` Saltar, `X` Mapa, `Y` Inventario, `Z` Magia).
+  4. **Controles táctiles estilo mando real de Mega Drive (`TouchControlsView.kt`):**
+     - Cruceta circular con aro cóncavo y 4 flechas triangulares grabadas, botones `A/B/C` negros brillantes en arco abajo, `X/Y/Z` gris plata más pequeños en arco arriba (6 botones), botón `START` azul-lavanda con etiqueta superior y `MODE` discreto.
+  5. **APK Fase 9C (`NativeEngine.kt`, `build.gradle.kts`, `android-apk.yml`):**
+     - Títulos `Soleil 9C`, `Thor 9C`, `Light 9C` y artefacto `sol-luz-leyenda-fase9c-debug.apk` (`versionCode = 106`, `versionName = "1.0.2-fase9c"`).
 
 ## 3. Resumen del estado actual y hoja de ruta
 - **Launcher y juegos:** Pantalla **«Sol, Luz y Leyenda»** con *Soleil*, *The Story of Thor* y *Light Crusader* funcionando a 60 Hz, ROM y guardado SRAM independientes por juego (`soleil_save.srm`, `thor_save.srm`, `lightcrusader_save.srm`).
