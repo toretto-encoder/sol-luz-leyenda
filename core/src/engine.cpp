@@ -335,6 +335,16 @@ uint64_t Engine::getHapticTelemetry() const {
     return bus_.getHapticTelemetry(vdp_.getInGameMenuHintMode() != 0);
 }
 
+bool Engine::getAchievementTelemetry(int32_t out[16]) const {
+    if (!rom_.isLoaded()) {
+        for (int i = 0; i < 16; ++i) {
+            out[i] = 0;
+        }
+        return false;
+    }
+    return bus_.getAchievementTelemetry(out, vdp_.getInGameMenuHintMode() != 0);
+}
+
 void Engine::debugTriggerBgm(int trackId) {
     if (!rom_.isLoaded()) {
         return;

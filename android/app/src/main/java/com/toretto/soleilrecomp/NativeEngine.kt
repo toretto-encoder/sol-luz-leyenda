@@ -21,7 +21,7 @@ enum class GameSlot(
     SOLEIL(
         gameId = 1,
         title = "Soleil",
-        shortTitle = "Soleil 9N13",
+        shortTitle = "Soleil 9O",
         subtitle = "Nextech · 1994",
         romFileName = "soleil_local_rom.bin",
         sramFileName = "soleil_save.srm",
@@ -30,7 +30,7 @@ enum class GameSlot(
     STORY_OF_THOR(
         gameId = 2,
         title = "The Story of Thor",
-        shortTitle = "Thor 9N13",
+        shortTitle = "Thor 9O",
         subtitle = "Ancient · 1994",
         romFileName = "thor_local_rom.bin",
         sramFileName = "thor_save.srm",
@@ -39,7 +39,7 @@ enum class GameSlot(
     LIGHT_CRUSADER(
         gameId = 3,
         title = "Light Crusader",
-        shortTitle = "Light 9N13",
+        shortTitle = "Light 9O",
         subtitle = "Treasure · 1995",
         romFileName = "lightcrusader_local_rom.bin",
         sramFileName = "lightcrusader_save.srm",
@@ -230,6 +230,13 @@ class NativeEngine {
     fun getHapticTelemetry(): Long =
         if (nativeHandle != 0L) nativeGetHapticTelemetry(nativeHandle) else 0L
 
+    fun getAchievementTelemetry(out: IntArray): Boolean =
+        if (nativeHandle != 0L && out.size >= 16) {
+            nativeGetAchievementTelemetry(nativeHandle, out)
+        } else {
+            false
+        }
+
     fun debugTriggerBgm(trackId: Int) {
         if (nativeHandle != 0L) {
             nativeDebugTriggerBgm(nativeHandle, trackId)
@@ -315,6 +322,7 @@ class NativeEngine {
     private external fun nativeGetBgmFadeGain(handle: Long): Float
     private external fun nativeGetInGameMenuHintMode(handle: Long): Int
     private external fun nativeGetHapticTelemetry(handle: Long): Long
+    private external fun nativeGetAchievementTelemetry(handle: Long, out: IntArray): Boolean
     private external fun nativeDebugTriggerBgm(handle: Long, trackId: Int)
     private external fun nativeSetAspectRatio(handle: Long, mode: Int)
     private external fun nativeGetFrameWidth(handle: Long): Int

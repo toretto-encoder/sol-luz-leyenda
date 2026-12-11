@@ -698,6 +698,131 @@ uint64_t MemoryBus::getHapticTelemetry(bool inGameMenuActive) const {
     }
 }
 
+bool MemoryBus::getAchievementTelemetry(int32_t out[16], bool inGameMenuActive) const {
+    for (int i = 0; i < 16; ++i) {
+        out[i] = 0;
+    }
+    if (rom_ == nullptr || !rom_->isLoaded() || inGameMenuActive) {
+        return false;
+    }
+
+    const int bgmId = (audio_ != nullptr) ? audio_->currentBgmId() : 0;
+
+    switch (rom_->header().gameId) {
+        case GameId::Soleil: {
+            const uint16_t maxHp = readWramWord(0xFE60U);
+            const uint16_t curHp = readWramWord(0xFE62U);
+            const uint16_t roomId = readWramWord(0xFE76U);
+            if (maxHp < 8U || maxHp > 0x0040U || curHp > maxHp || roomId > 0x008CU) {
+                return false;
+            }
+            const uint16_t gold = readWramWord(0xFE66U);
+            const uint32_t rawInv =
+                (static_cast<uint32_t>(readWramWord(0xFE6AU)) << 16) |
+                static_cast<uint32_t>(readWramWord(0xFE6CU));
+            const uint32_t animalsMask = (rawInv >> 5) & 0x7FFFU; // 15 animales reales (bits 5..19)
+
+            int32_t flags = 0;
+            if ((workRam_[0xC506U] & 0x02U) != 0U) flags |= (1 << 0); // flag 0x31: Patoso derrotado
+            if ((workRam_[0xC51AU] & 0x08U) != 0U) flags |= (1 << 1); // flag 0xD3: Maestro Marioneta derrotado
+            if ((workRam_[0xC519U] & 0x80U) != 0U) flags |= (1 << 2); // flag 0xCF: Pasado
+            if ((workRam_[0xC50FU] & 0x20U) != 0U) flags |= (1 << 3); // flag 0x7D: Entiende animales/humanos
+
+            out[0] = 1;
+            out[1] = 1; // Soleil
+            out[2] = static_cast<int32_t>(roomId);
+            out[3] = bgmId;
+            out[4] = static_cast<int32_t>(curHp);
+            out[5] = static_cast<int32_t>(maxHp);
+            out[6] = static_cast<int32_t>(gold);
+            out[7] = static_cast<int32_t>(animalsMask);
+            out[8] = flags;
+            return true;
+        }
+        case GameId::StoryOfThor: {
+            const uint16_t state = readWramWord(0x10AEU);
+            if (state != 0x0008U && state != 0x000CU) {
+                return false;
+            }
+            const uint16_t maxHp = readWramWord(0x1A70U);
+            if (maxHp < 0x0040U || maxHp > 0x03E7U) {
+                return false;
+            }
+            const uint16_t curHp = readWramWord(0x1A72U);
+            const uint16_t maxSp = readWramWord(0x1A74U);
+            const uint16_t curSp = (maxSp >= 0x0020U && maxSp <= 0x03E7U) ? readWramWord(0x1A76U) : 0U;
+            const uint16_t roomId = readWramWord(0x0E40U);
+            const int32_t spiritsMask = static_cast<int32_t>(workRam_[0x0D7AU] & 0x0FU);
+            int32_t totalGems = 0;
+            for (uint16_t addr = 0x0DB6U; addr <= 0x0DBAU; ++addr) {
+                totalGems += static_cast<int32_t>(workRam_[addr]);
+            }
+            int32_t weaponsCount = 0;
+            for (int i = 0; i < 7; ++i) {
+                const uint16_t w = readWramWord(static_cast<uint16_t>(0x0D82U + i * 2));
+                if ((w & 0xFF00U) != 0U && (w & 0x00FFU) != 0U) {
+                    ++weaponsCount;
+                }
+            }
+
+            out[0] = 1;
+            out[1] = 2; // StoryOfThor
+            out[2] = static_cast<int32_t>(roomId);
+            out[3] = bgmId;
+            out[4] = static_cast<int32_t>(curHp);
+            out[5] = static_cast<int32_t>(maxHp);
+            out[6] = static_cast<int32_t>(curSp);
+            out[7] = spiritsMask;
+            out[8] = totalGems;
+            out[9] = weaponsCount;
+            out[10] = static_cast<int32_t>(state);
+            return true;
+        }
+        case GameId::LightCrusader: {
+            const uint16_t mainMode = readWramWord(0xEA04U);
+            if (mainMode != 0x001CU && mainMode != 0x0020U) {
+                return false;
+            }
+            const uint16_t roomId = readWramWord(0xF016U);
+            const int32_t floor = static_cast<int32_t>((roomId >> 8) & 0xFFU);
+            if (floor > 6) {
+                return false;
+            }
+            const uint16_t maxHp = static_cast<uint16_t>(
+                std::max<int>(100, static_cast<int>(workRam_[0xEB00U]) * 10));
+            uint16_t curHp = readWramWord(0xF010U);
+            const uint16_t gold = readWramWord(0xF028U);
+
+            int32_t magicMask = 0;
+            if (workRam_[0xF130U] > 0U) magicMask |= (1 << 0);
+            if (workRam_[0xF131U] > 0U) magicMask |= (1 << 1);
+            if (workRam_[0xF132U] > 0U) magicMask |= (1 << 2);
+            if (workRam_[0xF133U] > 0U) magicMask |= (1 << 3);
+
+            const int32_t equipMask =
+                static_cast<int32_t>(workRam_[0xF134U]) |
+                (static_cast<int32_t>(workRam_[0xF135U]) << 8) |
+                (static_cast<int32_t>(workRam_[0xF136U]) << 16) |
+                (static_cast<int32_t>(workRam_[0xF137U] & 0x7FU) << 24);
+
+            out[0] = 1;
+            out[1] = 3; // LightCrusader
+            out[2] = static_cast<int32_t>(roomId);
+            out[3] = bgmId;
+            out[4] = static_cast<int32_t>(curHp);
+            out[5] = static_cast<int32_t>(maxHp);
+            out[6] = static_cast<int32_t>(gold);
+            out[7] = magicMask;
+            out[8] = equipMask;
+            out[9] = floor;
+            out[10] = static_cast<int32_t>(mainMode);
+            return true;
+        }
+        default:
+            return false;
+    }
+}
+
 uint16_t MemoryBus::readWramWord(uint16_t addr) const {
     const uint16_t aligned = static_cast<uint16_t>(addr & 0xFFFEU);
     return static_cast<uint16_t>((static_cast<uint16_t>(workRam_[aligned]) << 8) |

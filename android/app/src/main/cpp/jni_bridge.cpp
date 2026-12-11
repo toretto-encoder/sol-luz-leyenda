@@ -277,6 +277,27 @@ Java_com_toretto_soleilrecomp_NativeEngine_nativeGetHapticTelemetry(JNIEnv*, job
     return engine != nullptr ? static_cast<jlong>(engine->getHapticTelemetry()) : 0L;
 }
 
+JNIEXPORT jboolean JNICALL
+Java_com_toretto_soleilrecomp_NativeEngine_nativeGetAchievementTelemetry(
+    JNIEnv* env,
+    jobject,
+    jlong handle,
+    jintArray outArray
+) {
+    auto* engine = fromHandle(handle);
+    if (engine == nullptr || outArray == nullptr || env->GetArrayLength(outArray) < 16) {
+        return JNI_FALSE;
+    }
+    int32_t buf[16]{};
+    const bool ok = engine->getAchievementTelemetry(buf);
+    jint tmp[16];
+    for (int i = 0; i < 16; ++i) {
+        tmp[i] = static_cast<jint>(buf[i]);
+    }
+    env->SetIntArrayRegion(outArray, 0, 16, tmp);
+    return ok ? JNI_TRUE : JNI_FALSE;
+}
+
 JNIEXPORT jintArray JNICALL
 Java_com_toretto_soleilrecomp_NativeEngine_nativeGetDebugZoneIds(JNIEnv* env, jobject, jlong handle) {
     auto* engine = fromHandle(handle);

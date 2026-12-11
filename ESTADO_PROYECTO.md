@@ -1,6 +1,6 @@
 # Estado del Proyecto — Sol, Luz y Leyenda (Trilogía RPG Mega Drive para Android)
 
-> Última actualización: **Fase 9N CERRADA AL 100 % (commit `ced8ffe`, verificada en Android)**. Filtros visuales OpenGL ES 2.0 (7 modos por juego) + vibración háptica contextual calibrada para los 3 juegos + 60 fps fluidos en Retroid Pocket Classic, RG Rotate y Retroid Pocket DUO. Motor gráfico/audio de los 3 juegos 100 % intacto. Siguiente fase lista para arrancar: **Fase 9O — Sistema propio de logros offline + Perfil `@usuario` Telegram + tarjeta PNG compartible**, seguido de Exportar/Importar `.sllbackup` (9P), Sección Cheats y retirada final de `DEBUG_TOOLS_ENABLED` (9Q).
+> Última actualización: **Fase 9O (en curso — Sistema propio de logros offline con capturas automáticas + Perfil `@usuario` de Telegram + Tarjeta PNG compartible)**. Motor gráfico/audio de los 3 juegos 100 % intacto. Siguientes fases: Exportar/Importar `.sllbackup` (9P), Sección Cheats y retirada final de `DEBUG_TOOLS_ENABLED` (9Q).
 
 ## 1. ROMs locales analizadas (NUNCA suben a GitHub — bloqueadas en `.gitignore`)
 - **`rom_local/Soleil (Spain).md`**: `2 MB` (`GM MK-01182-00`, oct 1994), binario directo, Región `'E'` (PAL → motor a 60 Hz), 3 botones (`'J'`), SRAM `8 KB` (`0x200001–0x203FFF`), checksum `0x9878`.
@@ -1029,6 +1029,22 @@
   1. **`core/src/audio.cpp`:** verificados en la ROM de *Soleil* los SFX exactos de salto (`0x54` en `0x008DE0` / `0x0096E8`) y aterrizaje (`0x56` en `0x009C3C`) y añadidos a la lista negra de vibración de *Soleil*.
   2. **APK Fase 9N13 (`NativeEngine.kt`, `build.gradle.kts`, `android-apk.yml`):**
      - Títulos `Soleil 9N13`, `Thor 9N13`, `Light 9N13` y artefacto `sol-luz-leyenda-fase9n13-debug.apk` (`versionCode = 132`, `versionName = "1.0.28-fase9n13"`). Confirmada OK por el usuario: **Fase 9N completa y cerrada**.
+- **Fase 9O (en curso — Sistema propio de logros offline con capturas automáticas + Perfil `@usuario` de Telegram + Tarjeta PNG compartible; motor gráfico/audio de los 3 juegos 100 % intacto):**
+  1. **Telemetría de logros estrictamente de solo lectura (`memory_bus.h/cpp`, `engine.h/cpp`, `jni_bridge.cpp`, `NativeEngine.kt`):**
+     - `getAchievementTelemetry()` expone 16 enteros de solo lectura desde WRAM de los 3 juegos (sala actual, vida/manzanas, oro/Malis, animales de *Soleil*, flags de jefes/tiempo, espíritus/gemas/armas de *Thor*, plantas/magias/equipo de *Light Crusader*) solo durante gameplay activo, sin afectar los 60 fps.
+  2. **Catálogo híbrido de 40 logros (1000 pts) + capturas automáticas (`AchievementManager.kt`):**
+     - 12 logros en *Soleil* (300 pts), 12 en *The Story of Thor* (300 pts), 12 en *Light Crusader* (300 pts) y 4 logros meta de *La Trinidad Dorada* (100 pts, incluido Platino).
+     - Persistencia atómica en `filesDir/achievements/progress.json` + captura automática del fotograma exacto en `filesDir/achievements/shots/<id>.png` guardada en segundo plano sin tirones.
+     - Protección anti-trucos (pausados si hay Modo Dios/Cheats activos) y periodo de gracia al cargar ROM o Save State.
+  3. **Perfil `@usuario` de Telegram + Tarjeta PNG compartible HD (`AchievementCardGenerator.kt`, `ShareCardProvider.kt`, `AndroidManifest.xml`):**
+     - Editor de perfil `@usuario` (normalizado automáticamente) y generador de tarjeta PNG `1200×675` con estética *La Trinidad Dorada*, medallones de los 3 juegos, barras de progreso, rango y hasta 4 capturas automáticas recientes.
+     - Compartición directa con Telegram u otras apps mediante `ShareCardProvider` (sin dependencias externas) y guardado directo en `Pictures/SolLuzYLeyenda/`.
+  4. **Interfaz Grimorio de Logros + Banner Toast + Prueba instantánea en Debug (`AchievementHubDialog.kt`, `MainActivity.kt`):**
+     - Accesible desde **`🏆 X/40`** en el pie del Launcher y desde **`🏆 Logros`** en el Menú Grimorio en partida, 100 % navegable con mando y táctil, con pestañas por juego, visor ampliado de captura automática, editor de perfil y vista previa de tarjeta PNG.
+     - Banner animado Grimorio al desbloquear cada logro sin robar foco ni bloquear entrada.
+     - Añadidos al principio del menú **Debug** en los 3 juegos: **`★ [9O] Probar logro + captura automática`** y **`★ [9O] Reiniciar todos los logros`**.
+  5. **APK Fase 9O (`NativeEngine.kt`, `build.gradle.kts`, `android-apk.yml`):**
+     - Títulos `Soleil 9O`, `Thor 9O`, `Light 9O` y artefacto `sol-luz-leyenda-fase9o-debug.apk` (`versionCode = 133`, `versionName = "1.0.29-fase9o"`).
 
 ## 3. Resumen del estado actual y hoja de ruta
 - **Launcher y juegos:** Pantalla **«Sol, Luz y Leyenda»** con *Soleil*, *The Story of Thor* y *Light Crusader* funcionando a 60 Hz, ROM y guardado SRAM independientes por juego (`soleil_save.srm`, `thor_save.srm`, `lightcrusader_save.srm`).

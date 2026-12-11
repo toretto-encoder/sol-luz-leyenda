@@ -39,6 +39,7 @@ class MainActivity : Activity() {
     private lateinit var launcherMusicPlayer: LauncherMusicPlayer
     private lateinit var saveStateManager: SaveStateManager
     private lateinit var hapticManager: HapticFeedbackManager
+    private lateinit var achievementManager: AchievementManager
 
     private lateinit var rootFrame: FrameLayout
     private lateinit var gameRootLayout: FrameLayout
@@ -61,12 +62,19 @@ class MainActivity : Activity() {
     private lateinit var bsoButton: Button
     private lateinit var returnLauncherButton: Button
     private lateinit var aspectMenuButton: Button
+    private lateinit var achievementsMenuButton: Button
     private lateinit var filterMenuButton: Button
     private lateinit var hapticMenuButton: Button
     private lateinit var continueSessionButton: Button
     private lateinit var globalControlsButton: Button
+    private lateinit var launcherAchievementsButton: Button
     private lateinit var launcherMusicButton: Button
     private lateinit var launcherExitButton: Button
+    private lateinit var achievementBannerView: LinearLayout
+    private lateinit var achievementBannerTitle: TextView
+    private lateinit var achievementBannerSub: TextView
+    private val achievementTelemetryBuf = IntArray(16)
+    private var hideBannerRunnable: Runnable? = null
 
     private val launcherCards = mutableMapOf<GameSlot, LauncherCardViews>()
 
@@ -149,6 +157,16 @@ class MainActivity : Activity() {
         saveStateManager = SaveStateManager(this)
         launcherMusicPlayer = LauncherMusicPlayer(this)
         hapticManager = HapticFeedbackManager(this)
+        achievementManager = AchievementManager(this)
+        achievementManager.setOnAchievementUnlockedListener { def, _ ->
+            runOnUiThread {
+                showAchievementBanner(def)
+                updateButtonStyles()
+                if (isLauncherVisible) {
+                    refreshLauncherCards()
+                }
+            }
+        }
         loadButtonBindings()
         showTouchControls = !hasPhysicalGamepad()
 
@@ -191,6 +209,27 @@ class MainActivity : Activity() {
                     lastReportedBgmId = curBgm
                     runOnUiThread {
                         updateTitleWithRoom(curRoom)
+                    }
+                }
+            }
+            if (frameTickCounter % 15 == 0 && viewportView.fastForwardMultiplier == 1) {
+                val (telemetryOk, cheatsActive) = viewportView.withEngineLock {
+                    val ok = engine.getAchievementTelemetry(achievementTelemetryBuf)
+                    val cheats = engine.isDebugGodMode() ||
+                        engine.isDebugOneShot() ||
+                        engine.isDebugDoubleJump() ||
+                        engine.isDebugNoWind() ||
+                        engine.isDebugNoIce() ||
+                        engine.isDebugOpenDoors()
+                    ok to cheats
+                }
+                if (telemetryOk) {
+                    achievementManager.evaluateTelemetry(
+                        slot = activeSlot,
+                        t = achievementTelemetryBuf,
+                        cheatsActiveNow = cheatsActive
+                    ) {
+                        viewportView.captureThumbnailBitmap(maxWidth = 426)
                     }
                 }
             }
@@ -435,10 +474,18 @@ class MainActivity : Activity() {
         row1.addView(gameControlsButton, grimoireHalfBtnParams(isLeft = true))
         row1.addView(bsoButton, grimoireHalfBtnParams(isLeft = false))
 
-        // Fila 2: Relación de aspecto (submenú)
+        // Fila 2: Relación de aspecto | Logros
         aspectMenuButton = createGrimoireButton("Pantalla: Auto", TrinidadTheme.GOLD_BRIGHT) {
             openAspectRatioMenu()
         }
+        achievementsMenuButton = createGrimoireButton("🏆 Logros", "#F5D06B") {
+            openAchievementsHub(AchievementGame.fromSlot(activeSlot))
+        }
+        val row2 = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+        }
+        row2.addView(aspectMenuButton, grimoireHalfBtnParams(isLeft = true))
+        row2.addView(achievementsMenuButton, grimoireHalfBtnParams(isLeft = false))
 
         // Fila 2b: Filtro visual (CRT / Scanlines / LCD) | Vibración háptica
         filterMenuButton = createGrimoireButton("Filtro: Nítido", "#FDE68A") {
@@ -522,8 +569,8 @@ class MainActivity : Activity() {
             }
         )
         grimoireCard.addView(
-            aspectMenuButton,
-            LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, dp(38)).apply {
+            row2,
+            LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT).apply {
                 bottomMargin = dp(6)
             }
         )
@@ -569,6 +616,49 @@ class MainActivity : Activity() {
                 FrameLayout.LayoutParams.MATCH_PARENT
             )
         )
+
+        // Banner flotante Grimorio al desbloquear un logro (no roba foco ni bloquea entrada)
+        achievementBannerTitle = TextView(this).apply {
+            setTextColor(Color.parseColor(TrinidadTheme.GOLD_BRIGHT))
+            setTextSize(TypedValue.COMPLEX_UNIT_SP, 12.5f)
+            typeface = Typeface.create(Typeface.SERIF, Typeface.BOLD)
+            gravity = Gravity.CENTER
+            maxLines = 1
+        }
+        achievementBannerSub = TextView(this).apply {
+            setTextColor(Color.parseColor(TrinidadTheme.TEXT_IVORY))
+            setTextSize(TypedValue.COMPLEX_UNIT_SP, 10.5f)
+            gravity = Gravity.CENTER
+            maxLines = 1
+        }
+        achievementBannerView = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            gravity = Gravity.CENTER
+            setPadding(dp(14), dp(7), dp(14), dp(7))
+            background = GradientDrawable(
+                GradientDrawable.Orientation.TOP_BOTTOM,
+                intArrayOf(Color.parseColor("#EE161E31"), Color.parseColor("#F20A0F1C"))
+            ).apply {
+                cornerRadius = dp(12).toFloat()
+                setStroke(dp(2), Color.parseColor(TrinidadTheme.GOLD_BRIGHT))
+            }
+            visibility = View.GONE
+            isClickable = false
+            isFocusable = false
+            elevation = dp(12).toFloat()
+            addView(achievementBannerTitle)
+            addView(achievementBannerSub)
+        }
+        layout.addView(
+            achievementBannerView,
+            FrameLayout.LayoutParams(
+                FrameLayout.LayoutParams.WRAP_CONTENT,
+                FrameLayout.LayoutParams.WRAP_CONTENT,
+                Gravity.TOP or Gravity.CENTER_HORIZONTAL
+            ).apply {
+                topMargin = dp(12)
+            }
+        )
         return layout
     }
 
@@ -583,6 +673,8 @@ class MainActivity : Activity() {
             bsoPlayer.stopPlayback()
             lastEngineBgmMuted = false
             hapticManager.resetContext()
+            achievementManager.resetCheatTaint()
+            achievementManager.onSessionStartOrLoad(90)
             viewportView.withEngineLock {
                 engine.resetGame()
             }
@@ -690,6 +782,7 @@ class MainActivity : Activity() {
             lastReportedRoomId = -2
             lastReportedBgmId = -2
             hapticManager.resetContext(suppressMs = 600L)
+            achievementManager.onSessionStartOrLoad(90)
             viewportView.resetTiming()
             setFullscreen(true)
             Toast.makeText(this, "Ranura $slotIndex cargada.", Toast.LENGTH_SHORT).show()
@@ -856,6 +949,16 @@ class MainActivity : Activity() {
             setOnClickListener { openButtonRemapMenu() }
         }
 
+        launcherAchievementsButton = Button(this).apply {
+            text = "🏆 Logros"
+            isAllCaps = false
+            setTextSize(TypedValue.COMPLEX_UNIT_SP, 12f)
+            setTypeface(typeface, Typeface.BOLD)
+            setPadding(dp(if (wide) 14 else 10), 0, dp(if (wide) 14 else 10), 0)
+            disableSystemHighlight(this)
+            setOnClickListener { openAchievementsHub(null) }
+        }
+
         launcherMusicButton = Button(this).apply {
             text = if (launcherMusicPlayer.isEnabled) "♪ Música" else "♪ Silencio"
             isAllCaps = false
@@ -886,7 +989,16 @@ class MainActivity : Activity() {
                 LinearLayout.LayoutParams.WRAP_CONTENT,
                 dp(34)
             ).apply {
-                marginEnd = dp(8)
+                marginEnd = dp(6)
+            }
+        )
+        footerRow.addView(
+            launcherAchievementsButton,
+            LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.WRAP_CONTENT,
+                dp(34)
+            ).apply {
+                marginEnd = dp(6)
             }
         )
         footerRow.addView(
@@ -895,7 +1007,7 @@ class MainActivity : Activity() {
                 LinearLayout.LayoutParams.WRAP_CONTENT,
                 dp(34)
             ).apply {
-                marginEnd = dp(8)
+                marginEnd = dp(6)
             }
         )
         footerRow.addView(
@@ -1201,7 +1313,25 @@ class MainActivity : Activity() {
             Color.parseColor(if (ctrlFocused) "#1A1205" else TrinidadTheme.GOLD_BRIGHT)
         )
 
-        val musicFocused = (launcherFocusZone == LAUNCHER_ZONE_FOOTER && launcherFooterIndex == 1)
+        val achFocused = (launcherFocusZone == LAUNCHER_ZONE_FOOTER && launcherFooterIndex == 1)
+        val achSum = achievementManager.getSummary(null)
+        launcherAchievementsButton.text = "🏆 ${achSum.unlockedCount}/${achSum.totalCount}"
+        launcherAchievementsButton.background = if (achFocused) {
+            TrinidadTheme.goldSelectedButtonDrawable(this, radiusDp = 10f)
+        } else {
+            TrinidadTheme.stoneButtonDrawable(
+                this,
+                topHex = "#242B3E",
+                bottomHex = "#141926",
+                borderHex = TrinidadTheme.GOLD_MID,
+                radiusDp = 10f
+            )
+        }
+        launcherAchievementsButton.setTextColor(
+            Color.parseColor(if (achFocused) "#1A1205" else TrinidadTheme.GOLD_BRIGHT)
+        )
+
+        val musicFocused = (launcherFocusZone == LAUNCHER_ZONE_FOOTER && launcherFooterIndex == 2)
         val musicOn = launcherMusicPlayer.isEnabled
         launcherMusicButton.text = if (musicOn) "♪ Música" else "♪ Silencio"
         launcherMusicButton.background = if (musicFocused) {
@@ -1225,7 +1355,7 @@ class MainActivity : Activity() {
             )
         )
 
-        val exitFocused = (launcherFocusZone == LAUNCHER_ZONE_FOOTER && launcherFooterIndex == 2)
+        val exitFocused = (launcherFocusZone == LAUNCHER_ZONE_FOOTER && launcherFooterIndex == 3)
         launcherExitButton.background = if (exitFocused) {
             TrinidadTheme.stoneButtonDrawable(
                 this,
@@ -1336,6 +1466,8 @@ class MainActivity : Activity() {
         syncBsoMuteImmediate()
         applyAutoAspectIfEnabled()
         showLauncher(false)
+        achievementManager.resetCheatTaint()
+        achievementManager.onSessionStartOrLoad(90)
         viewportView.resetTiming()
         updateUiState()
         updateControlsVisibility()
@@ -1443,6 +1575,8 @@ class MainActivity : Activity() {
         }
 
         showLauncher(false)
+        achievementManager.resetCheatTaint()
+        achievementManager.onSessionStartOrLoad(90)
         viewportView.resetTiming()
         updateUiState()
         updateButtonStyles()
@@ -1582,7 +1716,7 @@ class MainActivity : Activity() {
                     selectedLauncherIndex = (selectedLauncherIndex + dx + slots.size) % slots.size
                 }
                 LAUNCHER_ZONE_FOOTER -> {
-                    launcherFooterIndex = (launcherFooterIndex + dx + 3) % 3
+                    launcherFooterIndex = (launcherFooterIndex + dx + 4) % 4
                 }
             }
         }
@@ -1597,7 +1731,8 @@ class MainActivity : Activity() {
             LAUNCHER_ZONE_FOOTER -> {
                 when (launcherFooterIndex) {
                     0 -> openButtonRemapMenu()
-                    1 -> {
+                    1 -> openAchievementsHub(null)
+                    2 -> {
                         launcherMusicPlayer.toggleEnabled()
                         refreshLauncherCards()
                     }
@@ -1613,7 +1748,7 @@ class MainActivity : Activity() {
         rows.add(listOf(saveStatesButton))
         val row1 = listOf(gameControlsButton, bsoButton).filter { it.visibility == View.VISIBLE }
         if (row1.isNotEmpty()) rows.add(row1)
-        rows.add(listOf(aspectMenuButton))
+        rows.add(listOf(aspectMenuButton, achievementsMenuButton))
         rows.add(listOf(filterMenuButton, hapticMenuButton))
         val row3 = if (DEBUG_TOOLS_ENABLED) {
             listOf(resetButton, debugButton).filter { it.visibility == View.VISIBLE }
@@ -1644,6 +1779,7 @@ class MainActivity : Activity() {
         saveStatesButton.background = TrinidadTheme.grimoireActionRowDrawable(this, selected = false)
         gameControlsButton.background = TrinidadTheme.grimoireActionRowDrawable(this, selected = false)
         aspectMenuButton.background = TrinidadTheme.grimoireActionRowDrawable(this, selected = false)
+        achievementsMenuButton.background = TrinidadTheme.grimoireActionRowDrawable(this, selected = false)
         filterMenuButton.background = TrinidadTheme.grimoireActionRowDrawable(this, selected = false)
         hapticMenuButton.background = TrinidadTheme.grimoireActionRowDrawable(this, selected = false)
         resetButton.background = TrinidadTheme.grimoireActionRowDrawable(this, selected = false)
@@ -2548,6 +2684,8 @@ class MainActivity : Activity() {
         val curBgmText = bsoPlayer.getTrackDisplayName(curBgmId)
         val allCheatsOn = godMode && oneShotOn
         val items = arrayOf(
+            "★ [9O] Probar logro + captura automática",
+            "★ [9O] Reiniciar todos los logros",
             "★ FULLCHEAT (Dios + One Shot + Todo): ${if (allCheatsOn) "ACTIVO" else "ACTIVAR"}",
             "★ [8G] Probador de pistas BSO (26 pistas) [$curBgmText]",
             "Sin ralentizaciones (Turbo 68K): ${if (overclockOn) "ACTIVO" else "OFF (1x)"}",
@@ -2564,7 +2702,16 @@ class MainActivity : Activity() {
         AlertDialog.Builder(this)
             .setTitle("Modo Depuración · Soleil ($roomHex)")
             .setItems(items) { _, which ->
-                when (which) {
+                if (which == 0) {
+                    debugTestUnlockAchievement()
+                    return@setItems
+                }
+                if (which == 1) {
+                    confirmResetAchievements()
+                    return@setItems
+                }
+                val adjWhich = which - 2
+                when (adjWhich) {
                     0 -> {
                         viewportView.withEngineLock {
                             engine.setDebugGodMode(true)
@@ -2636,7 +2783,7 @@ class MainActivity : Activity() {
                     9 -> openSoleilCuratedWarpMenu()
                     10 -> openSoleilAllRoomsWarpMenu(curRoom)
                 }
-                if (which == 0 || which in 2..6) {
+                if (adjWhich == 0 || adjWhich in 2..6) {
                     setFullscreen(true)
                 }
             }
@@ -2737,6 +2884,8 @@ class MainActivity : Activity() {
         val curBgmText = bsoPlayer.getTrackDisplayName(curBgmId)
         val allCheatsOn = godMode && oneShotOn
         val items = arrayOf(
+            "★ [9O] Probar logro + captura automática",
+            "★ [9O] Reiniciar todos los logros",
             "★ FULLCHEAT (Dios + One Shot + Todo): ${if (allCheatsOn) "ACTIVO" else "ACTIVAR"}",
             "★ [8G] Probador de pistas BSO (30 .ogg + 4 MD) [$curBgmText]",
             "Sin ralentizaciones (Turbo 68K): ${if (overclockOn) "ACTIVO" else "OFF (1x)"}",
@@ -2753,7 +2902,16 @@ class MainActivity : Activity() {
         AlertDialog.Builder(this)
             .setTitle("Modo Depuración · Thor ($zoneTag)")
             .setItems(items) { _, which ->
-                when (which) {
+                if (which == 0) {
+                    debugTestUnlockAchievement()
+                    return@setItems
+                }
+                if (which == 1) {
+                    confirmResetAchievements()
+                    return@setItems
+                }
+                val adjWhich = which - 2
+                when (adjWhich) {
                     0 -> {
                         viewportView.withEngineLock {
                             engine.setDebugGodMode(true)
@@ -2819,7 +2977,7 @@ class MainActivity : Activity() {
                     9 -> openThorCuratedWarpMenu()
                     10 -> openThorAllZonesWarpMenu(curRoom)
                 }
-                if (which == 0 || which in 2..6) {
+                if (adjWhich == 0 || adjWhich in 2..6) {
                     setFullscreen(true)
                 }
             }
@@ -2951,6 +3109,8 @@ class MainActivity : Activity() {
         val curBgmText = bsoPlayer.getTrackDisplayName(curBgmId)
         val allCheatsOn = godMode && oneShotOn && doubleJumpOn && noWindOn && noIceOn && openDoorsOn
         val items = arrayOf(
+            "★ [9O] Probar logro + captura automática",
+            "★ [9O] Reiniciar todos los logros",
             "★ FULLCHEAT (Dios + 1-Hit + 2xSalto + -Viento + -Hielo + Puertas + Todo): ${if (allCheatsOn) "ACTIVO" else "ACTIVAR"}",
             "★ [8H] Probador de pistas BSO (28 .ogg + 4 MD) [$curBgmText]",
             "Sin ralentizaciones (Turbo 68K): ${if (overclockOn) "ACTIVO" else "OFF (1x)"}",
@@ -2971,7 +3131,16 @@ class MainActivity : Activity() {
         AlertDialog.Builder(this)
             .setTitle("Modo Depuración · Light Crusader ($roomTag)")
             .setItems(items) { _, which ->
-                when (which) {
+                if (which == 0) {
+                    debugTestUnlockAchievement()
+                    return@setItems
+                }
+                if (which == 1) {
+                    confirmResetAchievements()
+                    return@setItems
+                }
+                val adjWhich = which - 2
+                when (adjWhich) {
                     0 -> {
                         viewportView.withEngineLock {
                             engine.setDebugGodMode(true)
@@ -3081,7 +3250,7 @@ class MainActivity : Activity() {
                     13 -> stepLightCrusaderDebugRoom(1, closeMenu = true)
                     14 -> openLightCrusaderAllRoomsWarpMenu(curRoom)
                 }
-                if (which == 0 || which in 2..10) {
+                if (adjWhich == 0 || adjWhich in 2..10) {
                     setFullscreen(true)
                 }
             }
@@ -3997,6 +4166,81 @@ class MainActivity : Activity() {
         }
         filterMenuButton.text = "Filtro: ${activeVisualFilter.shortLabel}"
         hapticMenuButton.text = "Vibración: ${activeHapticIntensity.shortLabel}"
+        val achSum = achievementManager.getSummary(null)
+        achievementsMenuButton.text = "🏆 Logros (${achSum.unlockedCount}/${achSum.totalCount})"
+    }
+
+    private fun openAchievementsHub(initialGame: AchievementGame? = null) {
+        AchievementHubDialog.showHub(
+            activity = this,
+            manager = achievementManager,
+            initialFilter = initialGame
+        ) {
+            updateButtonStyles()
+            if (isLauncherVisible) {
+                refreshLauncherCards()
+            } else if (!isFullscreen) {
+                refreshGrimoireFocusVisuals()
+            }
+        }
+    }
+
+    private fun showAchievementBanner(def: AchievementDef) {
+        hideBannerRunnable?.let { achievementBannerView.removeCallbacks(it) }
+        achievementBannerTitle.text = "${def.tier.icon} ¡LOGRO DESBLOQUEADO!  +${def.points} pts"
+        achievementBannerSub.text = "${def.title} · ${def.game.shortLabel}"
+        achievementBannerView.background = GradientDrawable(
+            GradientDrawable.Orientation.TOP_BOTTOM,
+            intArrayOf(Color.parseColor("#F0182238"), Color.parseColor("#F50B101D"))
+        ).apply {
+            cornerRadius = dp(12).toFloat()
+            setStroke(dp(2), Color.parseColor(def.tier.borderHex))
+        }
+        achievementBannerView.visibility = View.VISIBLE
+        achievementBannerView.alpha = 0f
+        achievementBannerView.translationY = -dp(60).toFloat()
+        achievementBannerView.animate()
+            .alpha(1f)
+            .translationY(0f)
+            .setDuration(260L)
+            .start()
+
+        val hideTask = Runnable {
+            achievementBannerView.animate()
+                .alpha(0f)
+                .translationY(-dp(60).toFloat())
+                .setDuration(260L)
+                .withEndAction { achievementBannerView.visibility = View.GONE }
+                .start()
+        }
+        hideBannerRunnable = hideTask
+        achievementBannerView.postDelayed(hideTask, 3800L)
+    }
+
+    private fun debugTestUnlockAchievement() {
+        val unlocked = achievementManager.debugUnlockNextForGame(activeSlot) {
+            viewportView.captureThumbnailBitmap(maxWidth = 426)
+        }
+        setFullscreen(true)
+        if (unlocked == null) {
+            Toast.makeText(this, "No hay logros disponibles para probar.", Toast.LENGTH_SHORT).show()
+        }
+    }
+
+    private fun confirmResetAchievements() {
+        GrimoireDialog.showConfirm(
+            activity = this,
+            title = "Reiniciar logros",
+            message = "¿Seguro que quieres borrar todos los logros y capturas automáticas guardadas?",
+            confirmLabel = "Borrar todo"
+        ) {
+            achievementManager.resetAllProgress()
+            updateButtonStyles()
+            if (isLauncherVisible) {
+                refreshLauncherCards()
+            }
+            Toast.makeText(this, "Logros y capturas reiniciados.", Toast.LENGTH_SHORT).show()
+        }
     }
 
     private fun createGrimoireButton(

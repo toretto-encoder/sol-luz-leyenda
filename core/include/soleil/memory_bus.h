@@ -80,6 +80,7 @@ public:
 
     int getCurrentRoomId() const;
     uint64_t getHapticTelemetry(bool inGameMenuActive) const;
+    bool getAchievementTelemetry(int32_t out[16], bool inGameMenuActive) const;
 
     // Acceso de solo lectura a la RAM principal del 68000 (64 KB) para extension de mapa
     const std::array<uint8_t, 65536>& workRam() const;

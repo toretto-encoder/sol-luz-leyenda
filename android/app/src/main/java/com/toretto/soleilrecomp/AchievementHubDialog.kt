@@ -1,0 +1,871 @@
+package com.toretto.soleilrecomp
+
+import android.app.Activity
+import android.app.Dialog
+import android.graphics.Bitmap
+import android.graphics.Color
+import android.graphics.Typeface
+import android.graphics.drawable.ColorDrawable
+import android.graphics.drawable.GradientDrawable
+import android.os.Build
+import android.text.InputType
+import android.text.TextUtils
+import android.util.TypedValue
+import android.view.Gravity
+import android.view.InputDevice
+import android.view.KeyEvent
+import android.view.MotionEvent
+import android.view.View
+import android.view.Window
+import android.view.WindowInsets
+import android.view.WindowInsetsController
+import android.view.WindowManager
+import android.widget.Button
+import android.widget.EditText
+import android.widget.FrameLayout
+import android.widget.ImageView
+import android.widget.LinearLayout
+import android.widget.ScrollView
+import android.widget.TextView
+import android.widget.Toast
+
+/**
+ * Interfaz Grimorio «La Trinidad Dorada» para:
+ * - Hub de logros offline con pestañas por juego y capturas automáticas
+ * - Visor ampliado de captura automática de cada logro
+ * - Editor de perfil @usuario de Telegram
+ * - Vista previa y exportación/compartición de Tarjeta PNG
+ */
+object AchievementHubDialog {
+
+    private val FILTER_TABS: List<Pair<String, AchievementGame?>> = listOf(
+        "Todos" to null,
+        "Soleil" to AchievementGame.SOLEIL,
+        "Thor" to AchievementGame.STORY_OF_THOR,
+        "Light" to AchievementGame.LIGHT_CRUSADER,
+        "Trilogía" to AchievementGame.TRILOGY
+    )
+
+    fun showHub(
+        activity: Activity,
+        manager: AchievementManager,
+        initialFilter: AchievementGame? = null,
+        onDismiss: () -> Unit = {}
+    ): Dialog {
+        val dialog = createBaseDialog(activity)
+        val dm = activity.resources.displayMetrics
+        val card = buildCardContainer(activity, maxWidthDp = 620)
+
+        var currentTabIdx = FILTER_TABS.indexOfFirst { it.second == initialFilter }.coerceAtLeast(0)
+        // Zona de foco: 0 = botones superiores (0=Perfil, 1=Tarjeta, 2=Cerrar), 1 = pestañas (0..4), 2 = lista de logros
+        var focusZone = 2
+        var topBtnIdx = 0
+        var listRowIdx = 0
+
+        val titleTv = TextView(activity).apply {
+            text = "🏆 LOGROS · LA TRINIDAD DORADA"
+            setTextColor(Color.parseColor(TrinidadTheme.GOLD_BRIGHT))
+            setTextSize(TypedValue.COMPLEX_UNIT_SP, 15.5f)
+            typeface = Typeface.create(Typeface.SERIF, Typeface.BOLD)
+            gravity = Gravity.CENTER
+        }
+        val subtitleTv = TextView(activity).apply {
+            setTextColor(Color.parseColor(TrinidadTheme.TEXT_MUTED))
+            setTextSize(TypedValue.COMPLEX_UNIT_SP, 11.5f)
+            gravity = Gravity.CENTER
+        }
+
+        fun refreshHeaderText() {
+            val profile = manager.getProfile()
+            val summary = manager.getSummary(null)
+            val cheatTag = if (manager.isSessionCheatsTainted()) " · (Trucos activos: pausados)" else ""
+            subtitleTv.text = "${profile.displayHandle()} · ${summary.unlockedCount}/${summary.totalCount} logros · " +
+                "${summary.earnedPoints}/${summary.totalPoints} pts · ${summary.rankTitle}$cheatTag"
+        }
+        refreshHeaderText()
+
+        card.addView(titleTv, LinearLayout.LayoutParams(
+            LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT
+        ))
+        card.addView(subtitleTv, LinearLayout.LayoutParams(
+            LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT
+        ).apply { topMargin = dp(activity, 2) })
+        card.addView(View(activity).apply {
+            background = TrinidadTheme.ornamentDivider(activity)
+        }, LinearLayout.LayoutParams(
+            LinearLayout.LayoutParams.MATCH_PARENT, dp(activity, 2)
+        ).apply { topMargin = dp(activity, 7); bottomMargin = dp(activity, 7) })
+
+        // Fila de botones superiores: Perfil @ | Tarjeta PNG | Cerrar
+        val topRow = LinearLayout(activity).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER
+        }
+        val profileBtn = makeCompactButton(activity, "Perfil @")
+        val cardBtn = makeCompactButton(activity, "Tarjeta PNG")
+        val closeBtn = makeCompactButton(activity, "Cerrar")
+        val topButtons = listOf(profileBtn, cardBtn, closeBtn)
+
+        topButtons.forEachIndexed { idx, btn ->
+            topRow.addView(btn, LinearLayout.LayoutParams(0, dp(activity, 34), 1f).apply {
+                if (idx > 0) leftMargin = dp(activity, 6)
+            })
+        }
+        card.addView(topRow, LinearLayout.LayoutParams(
+            LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT
+        ).apply { bottomMargin = dp(activity, 7) })
+
+        // Fila de pestañas de filtro
+        val tabRow = LinearLayout(activity).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER
+        }
+        val tabButtons = FILTER_TABS.mapIndexed { idx, (label, _) ->
+            Button(activity).apply {
+                text = label
+                isAllCaps = false
+                setTextSize(TypedValue.COMPLEX_UNIT_SP, 10.5f)
+                setTypeface(typeface, Typeface.BOLD)
+                setPadding(dp(activity, 4), dp(activity, 3), dp(activity, 4), dp(activity, 3))
+                minHeight = 0
+                minimumHeight = 0
+                minWidth = 0
+                minimumWidth = 0
+                singleLine = true
+                disableSystemHighlight(this)
+            }.also { btn ->
+                tabRow.addView(btn, LinearLayout.LayoutParams(0, dp(activity, 30), 1f).apply {
+                    if (idx > 0) leftMargin = dp(activity, 4)
+                })
+            }
+        }
+        card.addView(tabRow, LinearLayout.LayoutParams(
+            LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT
+        ).apply { bottomMargin = dp(activity, 7) })
+
+        // Lista desplazable de logros
+        val scroll = ScrollView(activity).apply {
+            isVerticalScrollBarEnabled = false
+            disableSystemHighlight(this)
+        }
+        val listContainer = LinearLayout(activity).apply {
+            orientation = LinearLayout.VERTICAL
+        }
+        scroll.addView(listContainer)
+        val availH = (dm.heightPixels - dp(activity, 210)).coerceIn(dp(activity, 140), (dm.heightPixels * 0.56f).toInt())
+        card.addView(scroll, LinearLayout.LayoutParams(
+            LinearLayout.LayoutParams.MATCH_PARENT, availH
+        ))
+
+        val loadedThumbs = mutableListOf<Bitmap>()
+        var displayedDefs: List<AchievementDef> = emptyList()
+        val rowViews = mutableListOf<LinearLayout>()
+
+        fun recycleThumbs() {
+            loadedThumbs.forEach { if (!it.isRecycled) it.recycle() }
+            loadedThumbs.clear()
+        }
+
+        fun refreshFocusVisuals() {
+            // Botones superiores
+            topButtons.forEachIndexed { idx, btn ->
+                val sel = (focusZone == 0 && topBtnIdx == idx)
+                if (idx == 2) {
+                    btn.background = if (sel) {
+                        TrinidadTheme.stoneButtonDrawable(activity, "#991B1B", "#6B1418", TrinidadTheme.GOLD_BRIGHT, 9f)
+                    } else {
+                        TrinidadTheme.stoneButtonDrawable(activity, "#5A1A20", "#380E12", "#B85A5A", 9f)
+                    }
+                    btn.setTextColor(Color.parseColor(if (sel) "#FFFFFF" else "#FDE2E2"))
+                } else {
+                    btn.background = if (sel) {
+                        TrinidadTheme.goldSelectedButtonDrawable(activity, 9f)
+                    } else {
+                        TrinidadTheme.stoneButtonDrawable(activity, "#232C42", "#141A29", TrinidadTheme.GOLD_BORDER_IDLE, 9f)
+                    }
+                    btn.setTextColor(Color.parseColor(if (sel) "#1A1205" else TrinidadTheme.TEXT_IVORY))
+                }
+            }
+
+            // Pestañas
+            tabButtons.forEachIndexed { idx, btn ->
+                val isCurrent = (idx == currentTabIdx)
+                val isFocused = (focusZone == 1 && idx == currentTabIdx)
+                btn.background = when {
+                    isFocused -> TrinidadTheme.goldSelectedButtonDrawable(activity, 8f)
+                    isCurrent -> TrinidadTheme.stoneButtonDrawable(activity, "#2D3854", "#1B2338", TrinidadTheme.GOLD_MID, 8f)
+                    else -> TrinidadTheme.stoneButtonDrawable(activity, "#161C2B", "#101521", "#44B8924A", 8f)
+                }
+                btn.setTextColor(
+                    Color.parseColor(
+                        when {
+                            isFocused -> "#1A1205"
+                            isCurrent -> TrinidadTheme.GOLD_BRIGHT
+                            else -> TrinidadTheme.TEXT_MUTED
+                        }
+                    )
+                )
+            }
+
+            // Filas de logros
+            rowViews.forEachIndexed { idx, row ->
+                val def = displayedDefs.getOrNull(idx) ?: return@forEachIndexed
+                val unlocked = manager.isUnlocked(def.id)
+                val sel = (focusZone == 2 && listRowIdx == idx)
+                row.background = TrinidadTheme.grimoireActionRowDrawable(
+                    activity,
+                    selected = sel,
+                    accentHex = if (sel) TrinidadTheme.GOLD_BRIGHT else if (unlocked) def.game.accentHex else TrinidadTheme.GOLD_BORDER_IDLE
+                )
+            }
+            if (focusZone == 2 && listRowIdx in rowViews.indices) {
+                val target = rowViews[listRowIdx]
+                target.post {
+                    target.requestRectangleOnScreen(android.graphics.Rect(0, 0, target.width, target.height), false)
+                }
+            }
+        }
+
+        fun rebuildList(resetScroll: Boolean = true) {
+            recycleThumbs()
+            listContainer.removeAllViews()
+            rowViews.clear()
+
+            val filterGame = FILTER_TABS[currentTabIdx].second
+            val rawList = if (filterGame == null) manager.getAllDefs() else manager.getDefsForGame(filterGame)
+            // Mostrar primero los desbloqueados en el filtro global o mantener orden natural dentro de cada juego
+            displayedDefs = if (filterGame == null) {
+                rawList.sortedByDescending { manager.isUnlocked(it.id) }
+            } else {
+                rawList
+            }
+            if (listRowIdx >= displayedDefs.size) {
+                listRowIdx = (displayedDefs.size - 1).coerceAtLeast(0)
+            }
+
+            displayedDefs.forEachIndexed { idx, def ->
+                val unlock = manager.getUnlock(def.id)
+                val unlocked = unlock != null
+                val row = LinearLayout(activity).apply {
+                    orientation = LinearLayout.HORIZONTAL
+                    gravity = Gravity.CENTER_VERTICAL
+                    setPadding(dp(activity, 8), dp(activity, 6), dp(activity, 8), dp(activity, 6))
+                    isClickable = true
+                    isFocusable = false
+                    disableSystemHighlight(this)
+                    alpha = if (unlocked) 1f else 0.72f
+                    setOnClickListener {
+                        focusZone = 2
+                        listRowIdx = idx
+                        refreshFocusVisuals()
+                        showAchievementDetail(activity, manager, def)
+                    }
+                }
+
+                // Miniatura de captura automática o icono de trofeo
+                val thumbBox = FrameLayout(activity).apply {
+                    background = GradientDrawable().apply {
+                        setColor(Color.parseColor("#0B0F1A"))
+                        cornerRadius = dp(activity, 7).toFloat()
+                        setStroke(dp(activity, 1), Color.parseColor(if (unlocked) def.tier.borderHex else "#44B8924A"))
+                    }
+                    clipToOutline = true
+                }
+                val thumbBmp = if (unlocked) manager.loadScreenshotBitmap(def.id) else null
+                if (thumbBmp != null) {
+                    loadedThumbs.add(thumbBmp)
+                    thumbBox.addView(ImageView(activity).apply {
+                        setImageBitmap(thumbBmp)
+                        scaleType = ImageView.ScaleType.CENTER_CROP
+                    }, FrameLayout.LayoutParams(FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT))
+                } else {
+                    thumbBox.addView(TextView(activity).apply {
+                        text = if (unlocked) def.tier.icon else "🔒"
+                        setTextSize(TypedValue.COMPLEX_UNIT_SP, 17f)
+                        gravity = Gravity.CENTER
+                    }, FrameLayout.LayoutParams(FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT))
+                }
+                row.addView(thumbBox, LinearLayout.LayoutParams(dp(activity, 66), dp(activity, 40)).apply {
+                    rightMargin = dp(activity, 9)
+                })
+
+                // Textos centrales
+                val textCol = LinearLayout(activity).apply { orientation = LinearLayout.VERTICAL }
+                val titleLine = TextView(activity).apply {
+                    text = "${def.tier.icon} ${def.title}"
+                    setTextColor(Color.parseColor(if (unlocked) TrinidadTheme.GOLD_BRIGHT else TrinidadTheme.TEXT_IVORY))
+                    setTextSize(TypedValue.COMPLEX_UNIT_SP, 12.2f)
+                    setTypeface(typeface, Typeface.BOLD)
+                    maxLines = 1
+                    ellipsize = TextUtils.TruncateAt.END
+                }
+                val descLine = TextView(activity).apply {
+                    text = def.description
+                    setTextColor(Color.parseColor(TrinidadTheme.TEXT_MUTED))
+                    setTextSize(TypedValue.COMPLEX_UNIT_SP, 10.5f)
+                    maxLines = 2
+                    ellipsize = TextUtils.TruncateAt.END
+                }
+                val metaLine = TextView(activity).apply {
+                    text = if (unlocked && unlock != null) {
+                        "${def.game.shortLabel} · ${def.tier.label} · +${def.points} pts · ${unlock.formattedDate()}"
+                    } else {
+                        "${def.game.shortLabel} · ${def.tier.label} · ${def.points} pts · Bloqueado"
+                    }
+                    setTextColor(Color.parseColor(if (unlocked) TrinidadTheme.STATUS_READY else "#8B8478"))
+                    setTextSize(TypedValue.COMPLEX_UNIT_SP, 9.5f)
+                    maxLines = 1
+                    ellipsize = TextUtils.TruncateAt.END
+                }
+                textCol.addView(titleLine)
+                textCol.addView(descLine)
+                textCol.addView(metaLine)
+
+                row.addView(textCol, LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f))
+                rowViews.add(row)
+                listContainer.addView(row, LinearLayout.LayoutParams(
+                    LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT
+                ).apply { bottomMargin = dp(activity, 5) })
+            }
+
+            if (resetScroll) {
+                scroll.post { scroll.scrollTo(0, 0) }
+            }
+            refreshFocusVisuals()
+        }
+
+        profileBtn.setOnClickListener {
+            showProfileEditor(activity, manager) {
+                refreshHeaderText()
+            }
+        }
+        cardBtn.setOnClickListener {
+            showCardPreview(activity, manager)
+        }
+        closeBtn.setOnClickListener { dialog.dismiss() }
+
+        tabButtons.forEachIndexed { idx, btn ->
+            btn.setOnClickListener {
+                currentTabIdx = idx
+                listRowIdx = 0
+                focusZone = 1
+                rebuildList(resetScroll = true)
+            }
+        }
+
+        rebuildList(resetScroll = true)
+
+        dialog.setOnDismissListener {
+            recycleThumbs()
+            onDismiss()
+        }
+
+        dialog.setContentView(wrapInOverlay(activity, card))
+
+        var lastStickNavMs = 0L
+        fun moveVertical(dy: Int) {
+            when (focusZone) {
+                0 -> if (dy > 0) focusZone = 1
+                1 -> {
+                    if (dy < 0) focusZone = 0
+                    else if (dy > 0 && rowViews.isNotEmpty()) focusZone = 2
+                }
+                2 -> {
+                    if (dy < 0) {
+                        if (listRowIdx > 0) listRowIdx-- else focusZone = 1
+                    } else if (dy > 0) {
+                        if (listRowIdx < rowViews.lastIndex) listRowIdx++
+                    }
+                }
+            }
+            refreshFocusVisuals()
+        }
+
+        fun moveHorizontal(dx: Int) {
+            when (focusZone) {
+                0 -> {
+                    topBtnIdx = (topBtnIdx + dx + topButtons.size) % topButtons.size
+                    refreshFocusVisuals()
+                }
+                1 -> {
+                    currentTabIdx = (currentTabIdx + dx + FILTER_TABS.size) % FILTER_TABS.size
+                    listRowIdx = 0
+                    rebuildList(resetScroll = true)
+                }
+                2 -> {
+                    // Izquierda/Derecha en lista también permite cambiar rápidamente de pestaña
+                    currentTabIdx = (currentTabIdx + dx + FILTER_TABS.size) % FILTER_TABS.size
+                    listRowIdx = 0
+                    rebuildList(resetScroll = true)
+                }
+            }
+        }
+
+        fun activateFocused() {
+            when (focusZone) {
+                0 -> topButtons[topBtnIdx].performClick()
+                1 -> if (rowViews.isNotEmpty()) {
+                    focusZone = 2
+                    refreshFocusVisuals()
+                }
+                2 -> {
+                    val def = displayedDefs.getOrNull(listRowIdx) ?: return
+                    showAchievementDetail(activity, manager, def)
+                }
+            }
+        }
+
+        dialog.setOnKeyListener { _, keyCode, event ->
+            if (event.action != KeyEvent.ACTION_DOWN) return@setOnKeyListener false
+            when (keyCode) {
+                KeyEvent.KEYCODE_DPAD_UP -> { moveVertical(-1); true }
+                KeyEvent.KEYCODE_DPAD_DOWN -> { moveVertical(1); true }
+                KeyEvent.KEYCODE_DPAD_LEFT -> { moveHorizontal(-1); true }
+                KeyEvent.KEYCODE_DPAD_RIGHT -> { moveHorizontal(1); true }
+                KeyEvent.KEYCODE_BUTTON_L1 -> {
+                    currentTabIdx = (currentTabIdx - 1 + FILTER_TABS.size) % FILTER_TABS.size
+                    listRowIdx = 0
+                    rebuildList(resetScroll = true)
+                    true
+                }
+                KeyEvent.KEYCODE_BUTTON_R1 -> {
+                    currentTabIdx = (currentTabIdx + 1) % FILTER_TABS.size
+                    listRowIdx = 0
+                    rebuildList(resetScroll = true)
+                    true
+                }
+                KeyEvent.KEYCODE_BUTTON_A, KeyEvent.KEYCODE_DPAD_CENTER, KeyEvent.KEYCODE_ENTER -> {
+                    activateFocused()
+                    true
+                }
+                KeyEvent.KEYCODE_BUTTON_B, KeyEvent.KEYCODE_BACK, KeyEvent.KEYCODE_ESCAPE -> {
+                    dialog.dismiss()
+                    true
+                }
+                else -> false
+            }
+        }
+
+        dialog.window?.decorView?.setOnGenericMotionListener { _, event ->
+            if (event.action == MotionEvent.ACTION_MOVE &&
+                (event.source and InputDevice.SOURCE_JOYSTICK) == InputDevice.SOURCE_JOYSTICK
+            ) {
+                val now = System.currentTimeMillis()
+                if (now - lastStickNavMs >= 165L) {
+                    val ay = event.getAxisValue(MotionEvent.AXIS_Y)
+                    val ax = event.getAxisValue(MotionEvent.AXIS_X)
+                    val hy = event.getAxisValue(MotionEvent.AXIS_HAT_Y)
+                    val hx = event.getAxisValue(MotionEvent.AXIS_HAT_X)
+                    val dy = when {
+                        ay < -0.55f || hy < -0.55f -> -1
+                        ay > 0.55f || hy > 0.55f -> 1
+                        else -> 0
+                    }
+                    val dx = when {
+                        ax < -0.55f || hx < -0.55f -> -1
+                        ax > 0.55f || hx > 0.55f -> 1
+                        else -> 0
+                    }
+                    if (dy != 0) {
+                        lastStickNavMs = now
+                        moveVertical(dy)
+                        return@setOnGenericMotionListener true
+                    }
+                    if (dx != 0) {
+                        lastStickNavMs = now
+                        moveHorizontal(dx)
+                        return@setOnGenericMotionListener true
+                    }
+                }
+            }
+            false
+        }
+
+        showImmersive(dialog)
+        return dialog
+    }
+
+    fun showAchievementDetail(
+        activity: Activity,
+        manager: AchievementManager,
+        def: AchievementDef
+    ): Dialog {
+        val dialog = createBaseDialog(activity)
+        val card = buildCardContainer(activity, maxWidthDp = 480)
+        val unlock = manager.getUnlock(def.id)
+        val unlocked = unlock != null
+
+        card.addView(TextView(activity).apply {
+            text = "${def.tier.icon} ${def.title}"
+            setTextColor(Color.parseColor(TrinidadTheme.GOLD_BRIGHT))
+            setTextSize(TypedValue.COMPLEX_UNIT_SP, 15.5f)
+            typeface = Typeface.create(Typeface.SERIF, Typeface.BOLD)
+            gravity = Gravity.CENTER
+        })
+        card.addView(TextView(activity).apply {
+            text = "${def.game.label} · ${def.tier.label} · ${def.points} pts"
+            setTextColor(Color.parseColor(def.game.accentHex))
+            setTextSize(TypedValue.COMPLEX_UNIT_SP, 11.5f)
+            gravity = Gravity.CENTER
+        }, LinearLayout.LayoutParams(
+            LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT
+        ).apply { topMargin = dp(activity, 2); bottomMargin = dp(activity, 8) })
+
+        val shotBmp = if (unlocked) manager.loadScreenshotBitmap(def.id) else null
+        val shotContainer = FrameLayout(activity).apply {
+            background = GradientDrawable().apply {
+                setColor(Color.parseColor("#080B12"))
+                cornerRadius = dp(activity, 10).toFloat()
+                setStroke(dp(activity, 2), Color.parseColor(if (unlocked) def.tier.borderHex else "#44B8924A"))
+            }
+            clipToOutline = true
+        }
+        val shotH = (activity.resources.displayMetrics.heightPixels * 0.34f).toInt().coerceIn(dp(activity, 120), dp(activity, 220))
+        if (shotBmp != null) {
+            shotContainer.addView(ImageView(activity).apply {
+                setImageBitmap(shotBmp)
+                scaleType = ImageView.ScaleType.FIT_CENTER
+            }, FrameLayout.LayoutParams(FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT))
+        } else {
+            shotContainer.addView(TextView(activity).apply {
+                text = if (unlocked) "${def.tier.icon}\nDesbloqueado sin captura" else "🔒\nLogro aún bloqueado"
+                setTextColor(Color.parseColor(TrinidadTheme.TEXT_MUTED))
+                setTextSize(TypedValue.COMPLEX_UNIT_SP, 13f)
+                gravity = Gravity.CENTER
+            }, FrameLayout.LayoutParams(FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT))
+        }
+        card.addView(shotContainer, LinearLayout.LayoutParams(
+            LinearLayout.LayoutParams.MATCH_PARENT, shotH
+        ).apply { bottomMargin = dp(activity, 10) })
+
+        card.addView(TextView(activity).apply {
+            text = def.description
+            setTextColor(Color.parseColor(TrinidadTheme.TEXT_IVORY))
+            setTextSize(TypedValue.COMPLEX_UNIT_SP, 13f)
+            gravity = Gravity.CENTER
+        }, LinearLayout.LayoutParams(
+            LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT
+        ).apply { bottomMargin = dp(activity, 6) })
+
+        card.addView(TextView(activity).apply {
+            text = if (unlocked && unlock != null) "Desbloqueado el ${unlock.formattedDate()}" else "Sigue jugando sin trucos para desbloquearlo"
+            setTextColor(Color.parseColor(if (unlocked) TrinidadTheme.STATUS_READY else TrinidadTheme.TEXT_MUTED))
+            setTextSize(TypedValue.COMPLEX_UNIT_SP, 11f)
+            gravity = Gravity.CENTER
+        }, LinearLayout.LayoutParams(
+            LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT
+        ).apply { bottomMargin = dp(activity, 10) })
+
+        val closeBtn = makeCompactButton(activity, "Cerrar").apply {
+            background = TrinidadTheme.stoneButtonDrawable(activity, "#991B1B", "#6B1418", TrinidadTheme.GOLD_BRIGHT, 10f)
+            setTextColor(Color.WHITE)
+            setOnClickListener { dialog.dismiss() }
+        }
+        card.addView(closeBtn, LinearLayout.LayoutParams(
+            LinearLayout.LayoutParams.MATCH_PARENT, dp(activity, 38)
+        ))
+
+        dialog.setOnDismissListener {
+            if (shotBmp != null && !shotBmp.isRecycled) shotBmp.recycle()
+        }
+        dialog.setContentView(wrapInOverlay(activity, card))
+        dialog.setOnKeyListener { _, keyCode, event ->
+            if (event.action == KeyEvent.ACTION_DOWN &&
+                (keyCode == KeyEvent.KEYCODE_BUTTON_B || keyCode == KeyEvent.KEYCODE_BUTTON_A ||
+                    keyCode == KeyEvent.KEYCODE_BACK || keyCode == KeyEvent.KEYCODE_ENTER)
+            ) {
+                dialog.dismiss()
+                true
+            } else {
+                false
+            }
+        }
+        showImmersive(dialog)
+        return dialog
+    }
+
+    fun showProfileEditor(
+        activity: Activity,
+        manager: AchievementManager,
+        onSaved: () -> Unit
+    ): Dialog {
+        val dialog = createBaseDialog(activity)
+        // Permitir teclado en pantalla al editar @usuario
+        dialog.window?.clearFlags(WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE)
+        dialog.window?.setSoftInputMode(WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE)
+
+        val card = buildCardContainer(activity, maxWidthDp = 420)
+        card.addView(TextView(activity).apply {
+            text = "PERFIL DE TELEGRAM"
+            setTextColor(Color.parseColor(TrinidadTheme.GOLD_BRIGHT))
+            setTextSize(TypedValue.COMPLEX_UNIT_SP, 15.5f)
+            typeface = Typeface.create(Typeface.SERIF, Typeface.BOLD)
+            gravity = Gravity.CENTER
+        })
+        card.addView(TextView(activity).apply {
+            text = "Escribe tu @usuario de Telegram para mostrarlo en tu Tarjeta PNG compartible."
+            setTextColor(Color.parseColor(TrinidadTheme.TEXT_MUTED))
+            setTextSize(TypedValue.COMPLEX_UNIT_SP, 11.5f)
+            gravity = Gravity.CENTER
+        }, LinearLayout.LayoutParams(
+            LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT
+        ).apply { topMargin = dp(activity, 4); bottomMargin = dp(activity, 10) })
+
+        val current = manager.getProfile().telegramHandle
+        val edit = EditText(activity).apply {
+            setText(current)
+            hint = "@tu_usuario"
+            setHintTextColor(Color.parseColor("#6E778B"))
+            setTextColor(Color.parseColor(TrinidadTheme.TEXT_IVORY))
+            setTextSize(TypedValue.COMPLEX_UNIT_SP, 14f)
+            inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS
+            singleLine = true
+            setPadding(dp(activity, 12), dp(activity, 10), dp(activity, 12), dp(activity, 10))
+            background = GradientDrawable().apply {
+                setColor(Color.parseColor("#0D1322"))
+                cornerRadius = dp(activity, 10).toFloat()
+                setStroke(dp(activity, 2), Color.parseColor("#38BDF8"))
+            }
+            setSelection(text.length)
+        }
+        card.addView(edit, LinearLayout.LayoutParams(
+            LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT
+        ).apply { bottomMargin = dp(activity, 12) })
+
+        val btnRow = LinearLayout(activity).apply { orientation = LinearLayout.HORIZONTAL }
+        val saveBtn = makeCompactButton(activity, "Guardar").apply {
+            background = TrinidadTheme.goldSelectedButtonDrawable(activity, 10f)
+            setTextColor(Color.parseColor("#1A1205"))
+            setOnClickListener {
+                manager.saveProfile(edit.text?.toString().orEmpty())
+                Toast.makeText(activity, "Perfil guardado: ${manager.getProfile().displayHandle()}", Toast.LENGTH_SHORT).show()
+                onSaved()
+                dialog.dismiss()
+            }
+        }
+        val cancelBtn = makeCompactButton(activity, "Cancelar").apply {
+            background = TrinidadTheme.stoneButtonDrawable(activity, "#5A1A20", "#380E12", "#B85A5A", 10f)
+            setTextColor(Color.parseColor("#FDE2E2"))
+            setOnClickListener { dialog.dismiss() }
+        }
+        btnRow.addView(saveBtn, LinearLayout.LayoutParams(0, dp(activity, 38), 1f).apply { rightMargin = dp(activity, 6) })
+        btnRow.addView(cancelBtn, LinearLayout.LayoutParams(0, dp(activity, 38), 1f).apply { leftMargin = dp(activity, 6) })
+        card.addView(btnRow)
+
+        dialog.setContentView(wrapInOverlay(activity, card))
+        dialog.show()
+        return dialog
+    }
+
+    fun showCardPreview(
+        activity: Activity,
+        manager: AchievementManager
+    ): Dialog {
+        val dialog = createBaseDialog(activity)
+        val card = buildCardContainer(activity, maxWidthDp = 620)
+
+        card.addView(TextView(activity).apply {
+            text = "TARJETA PNG COMPARTIBLE"
+            setTextColor(Color.parseColor(TrinidadTheme.GOLD_BRIGHT))
+            setTextSize(TypedValue.COMPLEX_UNIT_SP, 15.5f)
+            typeface = Typeface.create(Typeface.SERIF, Typeface.BOLD)
+            gravity = Gravity.CENTER
+        })
+        card.addView(TextView(activity).apply {
+            text = "Lista para enviar por Telegram o guardar en la Galería"
+            setTextColor(Color.parseColor(TrinidadTheme.TEXT_MUTED))
+            setTextSize(TypedValue.COMPLEX_UNIT_SP, 11f)
+            gravity = Gravity.CENTER
+        }, LinearLayout.LayoutParams(
+            LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT
+        ).apply { topMargin = dp(activity, 2); bottomMargin = dp(activity, 8) })
+
+        val previewBmp = AchievementCardGenerator.renderCardBitmap(activity, manager)
+        val imgH = (activity.resources.displayMetrics.heightPixels * 0.44f).toInt().coerceIn(dp(activity, 130), dp(activity, 260))
+        val previewView = ImageView(activity).apply {
+            setImageBitmap(previewBmp)
+            scaleType = ImageView.ScaleType.FIT_CENTER
+            background = GradientDrawable().apply {
+                setColor(Color.parseColor("#080B12"))
+                cornerRadius = dp(activity, 10).toFloat()
+                setStroke(dp(activity, 1), Color.parseColor(TrinidadTheme.GOLD_MID))
+            }
+        }
+        card.addView(previewView, LinearLayout.LayoutParams(
+            LinearLayout.LayoutParams.MATCH_PARENT, imgH
+        ).apply { bottomMargin = dp(activity, 10) })
+
+        val shareBtn = makeCompactButton(activity, "📤 Compartir (Telegram)")
+        val saveBtn = makeCompactButton(activity, "💾 Guardar Galería")
+        val closeBtn = makeCompactButton(activity, "Cerrar")
+        val buttons = listOf(shareBtn, saveBtn, closeBtn)
+        var selIdx = 0
+
+        fun refreshBtns() {
+            buttons.forEachIndexed { idx, btn ->
+                val sel = (idx == selIdx)
+                if (idx == 2) {
+                    btn.background = if (sel) {
+                        TrinidadTheme.stoneButtonDrawable(activity, "#991B1B", "#6B1418", TrinidadTheme.GOLD_BRIGHT, 10f)
+                    } else {
+                        TrinidadTheme.stoneButtonDrawable(activity, "#5A1A20", "#380E12", "#B85A5A", 10f)
+                    }
+                    btn.setTextColor(Color.parseColor(if (sel) "#FFFFFF" else "#FDE2E2"))
+                } else {
+                    btn.background = if (sel) {
+                        TrinidadTheme.goldSelectedButtonDrawable(activity, 10f)
+                    } else {
+                        TrinidadTheme.stoneButtonDrawable(activity, "#222A3C", "#141A27", TrinidadTheme.GOLD_BORDER_IDLE, 10f)
+                    }
+                    btn.setTextColor(Color.parseColor(if (sel) "#1A1205" else TrinidadTheme.TEXT_IVORY))
+                }
+            }
+        }
+
+        shareBtn.setOnClickListener {
+            val intent = AchievementCardGenerator.buildShareIntent(activity, manager)
+            if (intent != null) {
+                try {
+                    activity.startActivity(intent)
+                } catch (_: Throwable) {
+                    Toast.makeText(activity, "No se encontró ninguna app para compartir.", Toast.LENGTH_SHORT).show()
+                }
+            } else {
+                Toast.makeText(activity, "No se pudo generar la tarjeta PNG.", Toast.LENGTH_SHORT).show()
+            }
+        }
+        saveBtn.setOnClickListener {
+            val savedPath = AchievementCardGenerator.saveCardToGallery(activity, manager)
+            if (savedPath != null) {
+                Toast.makeText(activity, "Tarjeta guardada en $savedPath", Toast.LENGTH_LONG).show()
+            } else {
+                Toast.makeText(activity, "No se pudo guardar la tarjeta PNG.", Toast.LENGTH_SHORT).show()
+            }
+        }
+        closeBtn.setOnClickListener { dialog.dismiss() }
+
+        val btnRow = LinearLayout(activity).apply { orientation = LinearLayout.HORIZONTAL }
+        buttons.forEachIndexed { idx, btn ->
+            btnRow.addView(btn, LinearLayout.LayoutParams(0, dp(activity, 38), 1f).apply {
+                if (idx > 0) leftMargin = dp(activity, 6)
+            })
+        }
+        card.addView(btnRow)
+        refreshBtns()
+
+        dialog.setOnDismissListener {
+            if (!previewBmp.isRecycled) previewBmp.recycle()
+        }
+        dialog.setContentView(wrapInOverlay(activity, card))
+        dialog.setOnKeyListener { _, keyCode, event ->
+            if (event.action != KeyEvent.ACTION_DOWN) return@setOnKeyListener false
+            when (keyCode) {
+                KeyEvent.KEYCODE_DPAD_LEFT -> { selIdx = (selIdx - 1 + buttons.size) % buttons.size; refreshBtns(); true }
+                KeyEvent.KEYCODE_DPAD_RIGHT -> { selIdx = (selIdx + 1) % buttons.size; refreshBtns(); true }
+                KeyEvent.KEYCODE_BUTTON_A, KeyEvent.KEYCODE_DPAD_CENTER, KeyEvent.KEYCODE_ENTER -> {
+                    buttons[selIdx].performClick(); true
+                }
+                KeyEvent.KEYCODE_BUTTON_B, KeyEvent.KEYCODE_BACK, KeyEvent.KEYCODE_ESCAPE -> {
+                    dialog.dismiss(); true
+                }
+                else -> false
+            }
+        }
+        showImmersive(dialog)
+        return dialog
+    }
+
+    // --- Helpers internos ---
+
+    private fun createBaseDialog(activity: Activity): Dialog {
+        return Dialog(activity).apply {
+            requestWindowFeature(Window.FEATURE_NO_TITLE)
+            setCancelable(true)
+            setCanceledOnTouchOutside(true)
+            window?.apply {
+                setBackgroundDrawable(ColorDrawable(Color.TRANSPARENT))
+                setLayout(WindowManager.LayoutParams.MATCH_PARENT, WindowManager.LayoutParams.MATCH_PARENT)
+                setFlags(WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE, WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE)
+            }
+        }
+    }
+
+    private fun showImmersive(dialog: Dialog) {
+        dialog.show()
+        dialog.window?.let { win ->
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+                win.setDecorFitsSystemWindows(false)
+                win.insetsController?.let { ctrl ->
+                    ctrl.hide(WindowInsets.Type.statusBars() or WindowInsets.Type.navigationBars())
+                    ctrl.systemBarsBehavior = WindowInsetsController.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
+                }
+            } else {
+                @Suppress("DEPRECATION")
+                win.decorView.systemUiVisibility = (
+                    View.SYSTEM_UI_FLAG_IMMERSIVE_STICKY
+                        or View.SYSTEM_UI_FLAG_FULLSCREEN
+                        or View.SYSTEM_UI_FLAG_HIDE_NAVIGATION
+                        or View.SYSTEM_UI_FLAG_LAYOUT_FULLSCREEN
+                        or View.SYSTEM_UI_FLAG_LAYOUT_HIDE_NAVIGATION
+                        or View.SYSTEM_UI_FLAG_LAYOUT_STABLE
+                )
+            }
+            win.clearFlags(WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE)
+        }
+    }
+
+    private fun buildCardContainer(activity: Activity, maxWidthDp: Int): LinearLayout {
+        val dm = activity.resources.displayMetrics
+        val targetW = (dm.widthPixels * 0.92f).toInt().coerceAtMost(dp(activity, maxWidthDp))
+        return LinearLayout(activity).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(activity, 14), dp(activity, 12), dp(activity, 14), dp(activity, 12))
+            background = GradientDrawable(
+                GradientDrawable.Orientation.TOP_BOTTOM,
+                intArrayOf(Color.parseColor("#F7131928"), Color.parseColor("#FA0B0F1A"))
+            ).apply {
+                cornerRadius = dp(activity, 16).toFloat()
+                setStroke(dp(activity, 2), Color.parseColor(TrinidadTheme.GOLD_MID))
+            }
+            layoutParams = FrameLayout.LayoutParams(targetW, FrameLayout.LayoutParams.WRAP_CONTENT).apply {
+                gravity = Gravity.CENTER
+            }
+            disableSystemHighlight(this)
+        }
+    }
+
+    private fun wrapInOverlay(activity: Activity, card: View): FrameLayout {
+        return FrameLayout(activity).apply {
+            setBackgroundColor(Color.parseColor("#BB04060B"))
+            addView(card)
+        }
+    }
+
+    private fun makeCompactButton(activity: Activity, label: String): Button {
+        return Button(activity).apply {
+            text = label
+            isAllCaps = false
+            setTextSize(TypedValue.COMPLEX_UNIT_SP, 11.5f)
+            setTypeface(typeface, Typeface.BOLD)
+            setPadding(dp(activity, 8), dp(activity, 4), dp(activity, 8), dp(activity, 4))
+            minHeight = 0
+            minimumHeight = 0
+            singleLine = true
+            ellipsize = TextUtils.TruncateAt.END
+            disableSystemHighlight(this)
+        }
+    }
+
+    private fun disableSystemHighlight(view: View) {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+            view.defaultFocusHighlightEnabled = false
+        }
+    }
+
+    private fun dp(activity: Activity, value: Int): Int =
+        TypedValue.applyDimension(
+            TypedValue.COMPLEX_UNIT_DIP,
+            value.toFloat(),
+            activity.resources.displayMetrics
+        ).toInt().coerceAtLeast(1)
+}
