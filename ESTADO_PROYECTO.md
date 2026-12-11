@@ -1,6 +1,6 @@
 # Estado del Proyecto — Sol, Luz y Leyenda (Trilogía RPG Mega Drive para Android)
 
-> Última actualización: **Fase 9N9 (en curso — Cierre definitivo de Fase 9N: exclusión de los SFX periódicos de carrera del Guepardo `0x45`/`0x91` en *Soleil*)**. Motor gráfico/audio de los 3 juegos 100 % intacto. Siguiente paso inmediato tras verificar 9N9: **Fase 9O — Sistema propio de logros offline + Perfil `@usuario` Telegram + tarjeta PNG compartible**, seguido de Exportar/Importar `.sllbackup` (9P), Sección Cheats y retirada final de `DEBUG_TOOLS_ENABLED` (9Q).
+> Última actualización: **Fase 9N10 (en curso — Cierre definitivo de Fase 9N: silenciado el SFX real `0x92` del rastro de polvo del Guepardo `$B0E4` en *Soleil*)**. Motor gráfico/audio de los 3 juegos 100 % intacto. Siguiente paso inmediato tras verificar 9N10: **Fase 9O — Sistema propio de logros offline + Perfil `@usuario` Telegram + tarjeta PNG compartible**, seguido de Exportar/Importar `.sllbackup` (9P), Sección Cheats y retirada final de `DEBUG_TOOLS_ENABLED` (9Q).
 
 ## 1. ROMs locales analizadas (NUNCA suben a GitHub — bloqueadas en `.gitignore`)
 - **`rom_local/Soleil (Spain).md`**: `2 MB` (`GM MK-01182-00`, oct 1994), binario directo, Región `'E'` (PAL → motor a 60 Hz), 3 botones (`'J'`), SRAM `8 KB` (`0x200001–0x203FFF`), checksum `0x9878`.
@@ -1017,7 +1017,11 @@
 - **Fase 9N9 (en curso — Silenciado definitivo de la carrera con Guepardo en *Soleil*):**
   1. **`core/src/audio.cpp`:** añadidos `0x45` (`0x00AC5E`) y `0x91` (`0x00B0B4`) a la lista negra de *Soleil*, eliminando por completo la vibración al correr con el Guepardo.
   2. **APK Fase 9N9 (`NativeEngine.kt`, `build.gradle.kts`, `android-apk.yml`):**
-     - Títulos `Soleil 9N9`, `Thor 9N9`, `Light 9N9` y artefacto `sol-luz-leyenda-fase9n9-debug.apk` (`versionCode = 128`, `versionName = "1.0.24-fase9n9"`).
+     - Títulos `Soleil 9N9`, `Thor 9N9`, `Light 9N9` y artefacto `sol-luz-leyenda-fase9n9-debug.apk` (`versionCode = 128`, `versionName = "1.0.24-fase9n9"`, commit `871a491`).
+- **Fase 9N10 (en curso — Exclusión del SFX real `0x92` del rastro de polvo del Guepardo en *Soleil*):**
+  1. **`core/src/audio.cpp`:** localizado en `0x00CE90..0x00CEAC` que el rastro de polvo del Guepardo (`$FFB0E4 == 1`) dispara el SFX **`0x92`** cada 16 fotogramas; añadido `0x92` a la lista negra de *Soleil*.
+  2. **APK Fase 9N10 (`NativeEngine.kt`, `build.gradle.kts`, `android-apk.yml`):**
+     - Títulos `Soleil 9N10`, `Thor 9N10`, `Light 9N10` y artefacto `sol-luz-leyenda-fase9n10-debug.apk` (`versionCode = 129`, `versionName = "1.0.25-fase9n10"`).
 
 ## 3. Resumen del estado actual y hoja de ruta
 - **Launcher y juegos:** Pantalla **«Sol, Luz y Leyenda»** con *Soleil*, *The Story of Thor* y *Light Crusader* funcionando a 60 Hz, ROM y guardado SRAM independientes por juego (`soleil_save.srm`, `thor_save.srm`, `lightcrusader_save.srm`).
