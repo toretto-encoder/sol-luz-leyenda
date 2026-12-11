@@ -1919,9 +1919,9 @@ class MainActivity : Activity() {
             GameActionSpec(PadBits.Z, "Menú Objetos", "Botón Z")
         )
         GameSlot.LIGHT_CRUSADER -> listOf(
-            GameActionSpec(PadBits.A, "Magia / Aceptar", "Botón A"),
-            GameActionSpec(PadBits.B, "Espada / Hablar / Cancelar", "Botón B"),
-            GameActionSpec(PadBits.C, "Saltar", "Botón C"),
+            GameActionSpec(PadBits.A, "Magia", "Botón A"),
+            GameActionSpec(PadBits.B, "Espada / Hablar / Atrás", "Botón B"),
+            GameActionSpec(PadBits.C, "Saltar / Aceptar", "Botón C"),
             GameActionSpec(PadBits.X, "Mapa", "Botón X"),
             GameActionSpec(PadBits.Y, "Inventario", "Botón Y"),
             GameActionSpec(PadBits.Z, "Menú Magia", "Botón Z")
@@ -1950,8 +1950,7 @@ class MainActivity : Activity() {
     private fun acceptCancelHintForSlot(slot: GameSlot): String = when (slot) {
         GameSlot.SOLEIL -> {
             val acc = effectiveButtonLabel(slot, PadBits.A, "A")
-            val can = effectiveButtonLabel(slot, PadBits.B, "B")
-            "[$acc] Aceptar   ·   [$can] Atrás"
+            "[$acc] Aceptar"
         }
         GameSlot.STORY_OF_THOR -> {
             val acc = effectiveButtonLabel(slot, PadBits.B, "B")
@@ -1959,7 +1958,7 @@ class MainActivity : Activity() {
             "[$acc] Aceptar   ·   [$can] Atrás"
         }
         GameSlot.LIGHT_CRUSADER -> {
-            val acc = effectiveButtonLabel(slot, PadBits.A, "A")
+            val acc = effectiveButtonLabel(slot, PadBits.C, "C")
             val can = effectiveButtonLabel(slot, PadBits.B, "B")
             "[$acc] Aceptar   ·   [$can] Atrás"
         }
@@ -2014,27 +2013,23 @@ class MainActivity : Activity() {
 
         val actions = actionsForSlot(slot)
         val overrides = gameActionOverrides.getOrPut(slot) { mutableMapOf() }
-        val items = List(actions.size + 2) { idx ->
-            when {
-                idx < actions.size -> {
-                    val spec = actions[idx]
-                    val code = overrides[spec.padBit] ?: KEY_UNSET
-                    val display = if (code != KEY_UNSET) {
-                        keyLabel(code, "")
-                    } else {
-                        val globalCode = globalKeyForPadBit(spec.padBit)
-                        if (globalCode != KEY_UNSET) {
-                            "${spec.defaultButtonName} (${keyLabel(globalCode, "")})"
-                        } else {
-                            "Original (${spec.defaultButtonName})"
-                        }
-                    }
-                    "${spec.label}  ·  $display"
+        val items = mutableListOf<String>()
+        items.add("★ Configurar todos los controles de ${slot.title}")
+        actions.forEach { spec ->
+            val code = overrides[spec.padBit] ?: KEY_UNSET
+            val display = if (code != KEY_UNSET) {
+                keyLabel(code, "")
+            } else {
+                val globalCode = globalKeyForPadBit(spec.padBit)
+                if (globalCode != KEY_UNSET) {
+                    "${spec.defaultButtonName} (${keyLabel(globalCode, "")})"
+                } else {
+                    "Original (${spec.defaultButtonName})"
                 }
-                idx == actions.size -> "Restablecer controles de ${slot.title}"
-                else -> "Controles globales (A/B/C · X/Y/Z)"
             }
+            items.add("${spec.label}  ·  $display")
         }
+        items.add("Restablecer controles de ${slot.title}")
 
         GrimoireDialog.showList(
             activity = this,
@@ -2044,8 +2039,10 @@ class MainActivity : Activity() {
             initialSelection = initialSelection
         ) { which ->
             when {
-                which < actions.size -> {
-                    val spec = actions[which]
+                which == 0 -> captureGameActionsWizard(slot, 0)
+                which in 1..actions.size -> {
+                    val actionIdx = which - 1
+                    val spec = actions[actionIdx]
                     captureSingleButton("${spec.label} (${slot.title})") { keyCode ->
                         overrides.entries.removeAll { it.value == keyCode }
                         overrides[spec.padBit] = keyCode
@@ -2055,11 +2052,11 @@ class MainActivity : Activity() {
                             "${spec.label} → ${keyLabel(keyCode, "")}",
                             Toast.LENGTH_SHORT
                         ).show()
-                        val nextSel = (which + 1).coerceAtMost(actions.size - 1)
+                        val nextSel = (which + 1).coerceAtMost(actions.size)
                         openGameActionRemapMenu(slot, initialSelection = nextSel)
                     }
                 }
-                which == actions.size -> {
+                else -> {
                     overrides.clear()
                     saveGameActionOverrides(slot)
                     Toast.makeText(
@@ -2069,7 +2066,27 @@ class MainActivity : Activity() {
                     ).show()
                     openGameActionRemapMenu(slot, initialSelection = 0)
                 }
-                else -> openButtonRemapMenu()
+            }
+        }
+    }
+
+    private fun captureGameActionsWizard(slot: GameSlot, step: Int) {
+        val actions = actionsForSlot(slot)
+        if (step !in actions.indices) return
+        val overrides = gameActionOverrides.getOrPut(slot) { mutableMapOf() }
+        if (step == 0) {
+            overrides.clear()
+        }
+        val spec = actions[step]
+        captureSingleButton("Paso ${step + 1}/${actions.size} · ${spec.label}") { keyCode ->
+            overrides.entries.removeAll { it.value == keyCode }
+            overrides[spec.padBit] = keyCode
+            saveGameActionOverrides(slot)
+            if (step + 1 < actions.size) {
+                captureGameActionsWizard(slot, step + 1)
+            } else {
+                Toast.makeText(this, "Controles de ${slot.title} guardados.", Toast.LENGTH_SHORT).show()
+                openGameActionRemapMenu(slot, initialSelection = 0)
             }
         }
     }

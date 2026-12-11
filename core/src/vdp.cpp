@@ -115,7 +115,16 @@ bool Vdp::isInGameMenuActive() const {
     if (gid == GameId::StoryOfThor) {
         const uint16_t mainState = readWramWord(0x10AEU);
         const uint16_t hp = readWramWord(0x1A70U);
-        return (mainState == 0x0008U && hp == 0U) || (mainState == 0x000CU);
+        // Selector de diario (0x08 con HP == 0) o menu/pausa en partida ($185E/$1983/Window activos)
+        if (mainState == 0x0008U && hp == 0U) {
+            return true;
+        }
+        if ((mainState == 0x0008U || mainState == 0x000CU) && hp > 0U) {
+            return workRam_[0x185EU] != 0U ||
+                   workRam_[0x1983U] != 0U ||
+                   (regs_[18] & 0x1FU) != 0U;
+        }
+        return false;
     }
     if (gid == GameId::LightCrusader) {
         const uint16_t mainMode = readWramWord(0xEA04U);
@@ -124,10 +133,11 @@ bool Vdp::isInGameMenuActive() const {
             mainMode == 0x0018U || mainMode == 0x0020U) {
             return true;
         }
-        if (mainMode == 0x001CU && ea06 == 0x0014U) {
-            return true;
-        }
         if (mainMode == 0x001CU) {
+            // Menu de pausa y todos sus submenus (ea06 == 0x14..0x1A) o dialogos SI/NO ($EBAA bit 6)
+            if ((ea06 >= 0x14U && ea06 <= 0x1AU) || (workRam_[0xEBAAU] & 0x40U) != 0U) {
+                return true;
+            }
             const int winHPos = static_cast<int>(regs_[17] & 0x1FU) * 16;
             const bool winRight = (regs_[17] & 0x80U) != 0U;
             const int winVPos = static_cast<int>(regs_[18] & 0x1FU) * 8;
