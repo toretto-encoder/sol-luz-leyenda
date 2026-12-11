@@ -1,6 +1,6 @@
 # Estado del Proyecto — Sol, Luz y Leyenda (Trilogía RPG Mega Drive para Android)
 
-> Última actualización: **Fase 9N13 (en curso — Exclusión de vibración al saltar `0x54` y aterrizar `0x56` en *Soleil*, tras confirmar el cierre del Guepardo en 9N12)**. Motor gráfico/audio de los 3 juegos 100 % intacto. Siguiente paso inmediato tras verificar 9N13: **Fase 9O — Sistema propio de logros offline + Perfil `@usuario` Telegram + tarjeta PNG compartible**, seguido de Exportar/Importar `.sllbackup` (9P), Sección Cheats y retirada final de `DEBUG_TOOLS_ENABLED` (9Q).
+> Última actualización: **Fase 9N CERRADA AL 100 % (commit `ced8ffe`, verificada en Android)**. Filtros visuales OpenGL ES 2.0 (7 modos por juego) + vibración háptica contextual calibrada para los 3 juegos + 60 fps fluidos en Retroid Pocket Classic, RG Rotate y Retroid Pocket DUO. Motor gráfico/audio de los 3 juegos 100 % intacto. Siguiente fase lista para arrancar: **Fase 9O — Sistema propio de logros offline + Perfil `@usuario` Telegram + tarjeta PNG compartible**, seguido de Exportar/Importar `.sllbackup` (9P), Sección Cheats y retirada final de `DEBUG_TOOLS_ENABLED` (9Q).
 
 ## 1. ROMs locales analizadas (NUNCA suben a GitHub — bloqueadas en `.gitignore`)
 - **`rom_local/Soleil (Spain).md`**: `2 MB` (`GM MK-01182-00`, oct 1994), binario directo, Región `'E'` (PAL → motor a 60 Hz), 3 botones (`'J'`), SRAM `8 KB` (`0x200001–0x203FFF`), checksum `0x9878`.
@@ -1025,10 +1025,10 @@
 - **Fase 9N11 (commit `411d328`):** supresión de `soleilLightSfxSeq_` con `$FFB0E4`/`$FFB0E8` activos (`versionCode = 130`, `1.0.26-fase9n11`). No afectó al Guepardo porque el Guepardo actúa en `0x00C6B0` sumando `+2` a `$FFB0EA`, no mediante `$FFB0E4`.
 - **Fase 9N12 (commit `ddd7e05`, verificada OK en Android):**
   - Excluido el SFX `0x55` del rastro de polvo del Guepardo (`0x009966..0x009A10`, `$FFB0EA`, único uso en toda la ROM). Carrera con el Guepardo ya 100 % silenciosa en Android (`versionCode = 131`, `1.0.27-fase9n12`).
-- **Fase 9N13 (en curso — Exclusión de salto `0x54` y aterrizaje `0x56` en *Soleil*):**
+- **Fase 9N13 (commit `ced8ffe`, CERRADA AL 100 % y verificada en Android):**
   1. **`core/src/audio.cpp`:** verificados en la ROM de *Soleil* los SFX exactos de salto (`0x54` en `0x008DE0` / `0x0096E8`) y aterrizaje (`0x56` en `0x009C3C`) y añadidos a la lista negra de vibración de *Soleil*.
   2. **APK Fase 9N13 (`NativeEngine.kt`, `build.gradle.kts`, `android-apk.yml`):**
-     - Títulos `Soleil 9N13`, `Thor 9N13`, `Light 9N13` y artefacto `sol-luz-leyenda-fase9n13-debug.apk` (`versionCode = 132`, `versionName = "1.0.28-fase9n13"`).
+     - Títulos `Soleil 9N13`, `Thor 9N13`, `Light 9N13` y artefacto `sol-luz-leyenda-fase9n13-debug.apk` (`versionCode = 132`, `versionName = "1.0.28-fase9n13"`). Confirmada OK por el usuario: **Fase 9N completa y cerrada**.
 
 ## 3. Resumen del estado actual y hoja de ruta
 - **Launcher y juegos:** Pantalla **«Sol, Luz y Leyenda»** con *Soleil*, *The Story of Thor* y *Light Crusader* funcionando a 60 Hz, ROM y guardado SRAM independientes por juego (`soleil_save.srm`, `thor_save.srm`, `lightcrusader_save.srm`).
@@ -1043,8 +1043,7 @@
   - **Regla estricta:** NO tocar ni regresar nada de *Light Crusader* en fases siguientes.
 - **Controles y rendimiento:** Hilo dedicado acoplado a VSync de 60 Hz, audio FM + PSG a 44.100 Hz estéreo, soporte físico y táctil de 3 y 6 botones (verificado en Retroid Pocket Classic `8:7`, Anbernic RG Rotate `1:1` y Retroid Pocket DUO `16:9`), remapeador `A/B/C` + `X/Y/Z/Mode`.
 - **Próximos pasos acordados (recta final de Fase 9 — Edición Definitiva «La Trinidad Dorada»):**
-  - ✅ **Completados y verificados:** Diseño visual *La Trinidad Dorada* (Launcher adaptativo + Menú Grimorio + Controles globales y por juego + Mando Táctil Mega Drive + Pastilla flotante contextual + BSO navegable con mando, Fases 9A–9L), **Save States** con 5 ranuras/miniaturas/continuidad BSO (Fases 9M–9M2) y **Música propia SUNO en el Launcher** + pastilla exacta en diálogos interactivos de *Light Crusader* (Fases 9M3–9M4).
-  - 🔄 **En pruebas (Fase 9N):** Filtros visuales (**CRT / Scanlines / LCD / Suave** sin moiré) + **Vibración háptica contextual opcional** (daño, K.O., magia/curación y táctil).
+  - ✅ **Completados y verificados:** Diseño visual *La Trinidad Dorada* (Launcher adaptativo + Menú Grimorio + Controles globales y por juego + Mando Táctil Mega Drive + Pastilla flotante contextual + BSO navegable con mando, Fases 9A–9L), **Save States** con 5 ranuras/miniaturas/continuidad BSO (Fases 9M–9M2), **Música propia SUNO en el Launcher** + pastilla exacta en diálogos interactivos de *Light Crusader* (Fases 9M3–9M4), y **Filtros visuales OpenGL ES 2.0 (7 modos por juego) + Vibración háptica contextual calibrada en los 3 juegos + fluidez 60 fps en Classic** (Fases 9N–9N13).
   1. **Fase 9O — Sistema propio de logros offline (Opción C Híbrida + capturas automáticas) + Perfil `@usuario` de Telegram + tarjeta PNG compartible.**
   2. **Fase 9P — Exportar / Importar progreso entre consolas (`.sllbackup`):** SRAM + Save States (`.sllstate` + `.png` + `.meta`) + perfil + logros con fusión inteligente + miniaturas.
   3. **Fase 9Q — Sección oficial de Cheats** (con aviso de que pausan logros) y **retirada final de `DEBUG_TOOLS_ENABLED`** (ocultar botón `Debug`, atajos `L2`/`R2` y sondas).
