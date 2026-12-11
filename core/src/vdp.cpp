@@ -152,8 +152,17 @@ int Vdp::getInGameMenuHintMode() const {
                 }
                 return isMap ? 5 : 2;
             }
-            // Solo dialogos interactivos SI/NO (ej. ¿Guardar?, tiendas/elecciones: $EBAA bit 6)
-            if ((workRam_[0xEBAAU] & 0x40U) != 0U) {
+            // Solo dialogos interactivos SI/NO (estados 0x0E..0x12) y selectores (0x14..0x18)
+            // del objeto cuadro de texto activo ($EB88 / $EB8A, estado en +0x08).
+            auto isInteractiveLcDialog = [&](uint16_t objAddr) -> bool {
+                if (objAddr < 0xC000U || objAddr > 0xFFF0U) {
+                    return false;
+                }
+                const uint16_t st = readWramWord(static_cast<uint16_t>(objAddr + 8U));
+                return (st >= 0x000EU && st <= 0x0018U);
+            };
+            if (isInteractiveLcDialog(readWramWord(0xEB88U)) ||
+                isInteractiveLcDialog(readWramWord(0xEB8AU))) {
                 return 2;
             }
         }

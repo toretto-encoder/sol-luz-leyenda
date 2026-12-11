@@ -927,7 +927,11 @@
   2. **Pastilla flotante de *Light Crusader* solo en diálogos interactivos (`core/src/vdp.cpp`):**
      - Retirados `$EB88`/`$EB8A` (que saltaban en cualquier diálogo normal de NPC) y conservado únicamente `$EBAA bit 6` (diálogos `SI / NO`, `¿Guardar?`, tiendas/elecciones).
   3. **APK Fase 9M3 (`NativeEngine.kt`, `build.gradle.kts`, `android-apk.yml`):**
-     - Títulos `Soleil 9M3`, `Thor 9M3`, `Light 9M3` y artefacto `sol-luz-leyenda-fase9m3-debug.apk` (`versionCode = 118`, `versionName = "1.0.14-fase9m3"`).
+     - Títulos `Soleil 9M3`, `Thor 9M3`, `Light 9M3` y artefacto `sol-luz-leyenda-fase9m3-debug.apk` (`versionCode = 118`, `versionName = "1.0.14-fase9m3"`, commit `e5c1526`). Música del Launcher verificada OK; `$EBAA bit 6` no cubría el bucle `SI/NO`.
+- **Fase 9M4 (en curso — Detección exacta por estado de máquina de los diálogos `SI/NO` y selectores en *Light Crusader*):**
+  1. **`core/src/vdp.cpp`:** inspecciona el estado (`+0x08`) del objeto cuadro de texto activo (`$EB88`/`$EB8A`, tabla `0x007F94`): solo los estados `0x0E..0x12` (`SI / NO`) y `0x14..0x18` (selectores interactivos) muestran la pastilla `[Aceptar] · [Atrás]`, ocultándola al 100 % en diálogos normales de NPC (`0x00..0x0C`, `0x1A..0x20`).
+  2. **APK Fase 9M4 (`NativeEngine.kt`, `build.gradle.kts`, `android-apk.yml`):**
+     - Títulos `Soleil 9M4`, `Thor 9M4`, `Light 9M4` y artefacto `sol-luz-leyenda-fase9m4-debug.apk` (`versionCode = 119`, `versionName = "1.0.15-fase9m4"`).
 
 ## 3. Resumen del estado actual y hoja de ruta
 - **Launcher y juegos:** Pantalla **«Sol, Luz y Leyenda»** con *Soleil*, *The Story of Thor* y *Light Crusader* funcionando a 60 Hz, ROM y guardado SRAM independientes por juego (`soleil_save.srm`, `thor_save.srm`, `lightcrusader_save.srm`).
