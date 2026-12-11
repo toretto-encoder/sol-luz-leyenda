@@ -164,6 +164,33 @@ object TrinidadTheme {
         )
     )
 
+    fun grimoirePanelDrawable(ctx: Context, slot: GameSlot): Drawable = GradientDrawable(
+        GradientDrawable.Orientation.TOP_BOTTOM,
+        intArrayOf(
+            Color.parseColor("#F4131928"),
+            Color.parseColor("#F70B0F1A")
+        )
+    ).apply {
+        cornerRadius = dpF(ctx, 18f)
+        setStroke(dp(ctx, 2), Color.parseColor(GOLD_MID))
+    }
+
+    fun grimoireActionRowDrawable(ctx: Context, selected: Boolean = false, accentHex: String = GOLD_MID): Drawable =
+        GradientDrawable(
+            GradientDrawable.Orientation.TOP_BOTTOM,
+            if (selected) {
+                intArrayOf(Color.parseColor("#2A334B"), Color.parseColor("#1A2236"))
+            } else {
+                intArrayOf(Color.parseColor("#1D2436"), Color.parseColor("#131826"))
+            }
+        ).apply {
+            cornerRadius = dpF(ctx, 11f)
+            setStroke(
+                dp(ctx, if (selected) 2 else 1),
+                Color.parseColor(if (selected) accentHex else GOLD_BORDER_IDLE)
+            )
+        }
+
     private fun dp(ctx: Context, value: Int): Int =
         TypedValue.applyDimension(
             TypedValue.COMPLEX_UNIT_DIP,

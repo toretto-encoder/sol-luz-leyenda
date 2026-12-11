@@ -90,6 +90,12 @@ class BsoPlayer(private val context: Context) {
     fun isSlotSupported(slot: GameSlot): Boolean =
         slot == GameSlot.SOLEIL || slot == GameSlot.STORY_OF_THOR || slot == GameSlot.LIGHT_CRUSADER
 
+    fun hasFolderConfigured(slot: GameSlot): Boolean =
+        !prefs.getString(prefKeyFolder(slot), null).isNullOrBlank()
+
+    fun isRemasteredEnabledFor(slot: GameSlot): Boolean =
+        hasFolderConfigured(slot) && prefs.getBoolean(prefKeyEnabled(slot), false)
+
     fun loadForSlot(slot: GameSlot) {
         activeSlot = slot
         totalTrackCount = when (slot) {

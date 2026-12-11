@@ -3,6 +3,7 @@ package com.toretto.soleilrecomp
 import android.app.Activity
 import android.app.AlertDialog
 import android.content.Intent
+import android.content.res.Configuration
 import android.graphics.Color
 import android.graphics.Typeface
 import android.graphics.drawable.GradientDrawable
@@ -39,35 +40,39 @@ class MainActivity : Activity() {
     private lateinit var rootFrame: FrameLayout
     private lateinit var gameRootLayout: FrameLayout
     private lateinit var launcherOverlay: FrameLayout
-    private lateinit var headerLayout: LinearLayout
+    private lateinit var grimoireOverlay: FrameLayout
+    private lateinit var grimoireCard: LinearLayout
     private lateinit var headerMedallionView: ImageView
-    private lateinit var controlsBar: LinearLayout
     private lateinit var viewportView: ViewportView
     private lateinit var touchControlsView: TouchControlsView
 
     private lateinit var titleView: TextView
     private lateinit var bgmBannerText: TextView
     private lateinit var statusText: TextView
-    private lateinit var headerActionsRow: LinearLayout
-    private lateinit var gamesButton: Button
-    private lateinit var exitButton: Button
+    private lateinit var resumeGameButton: Button
+    private lateinit var gameControlsButton: Button
     private lateinit var debugButton: Button
     private lateinit var resetButton: Button
-    private lateinit var remapButton: Button
     private lateinit var toggleControlsButton: Button
     private lateinit var muteButton: Button
     private lateinit var bsoButton: Button
-    private lateinit var fullscreenButton: Button
+    private lateinit var returnLauncherButton: Button
+    private lateinit var aspectAutoButton: Button
+    private lateinit var continueSessionButton: Button
 
     private val aspectButtons = mutableMapOf<AspectMode, Button>()
     private val launcherCards = mutableMapOf<GameSlot, LauncherCardViews>()
 
     private var activeSlot: GameSlot = GameSlot.SOLEIL
+    private var suspendedSessionSlot: GameSlot? = null
     private var pendingRomPickerSlot: GameSlot = GameSlot.SOLEIL
+    private var pendingBsoPickerSlot: GameSlot = GameSlot.SOLEIL
     private var selectedLauncherIndex: Int = 0
     private var isLauncherVisible: Boolean = true
+    private var lastLauncherWide: Boolean = false
 
     private var activeMode: AspectMode = AspectMode.RATIO_4_3
+    private var aspectAutoMode: Boolean = true
     private var showTouchControls = true
     @Volatile
     private var isFullscreen = false
@@ -107,12 +112,17 @@ class MainActivity : Activity() {
     private var customKeyStart = KEY_UNSET
     private var customKeyMenu = KEY_UNSET
 
+    private val gameActionOverrides = mutableMapOf<GameSlot, MutableMap<Int, Int>>()
+
+    private data class GameActionSpec(val padBit: Int, val label: String, val defaultButtonName: String)
+
     private data class LauncherCardViews(
         val container: LinearLayout,
         val medallionView: ImageView,
         val auraView: View,
         val statusView: TextView,
-        val playButton: Button
+        val playButton: Button,
+        val bsoButton: Button
     )
 
     private data class SoleilWarpTarget(val roomId: Int, val label: String)
@@ -197,10 +207,11 @@ class MainActivity : Activity() {
         )
 
         setContentView(rootFrame)
-        selectAspectMode(loadSavedAspectMode(), persist = false)
+        loadAspectSettingsAndApply()
         updateControlsVisibility()
         updateMuteButton()
         showLauncher(true)
+        applySystemBarsVisibility(true)
     }
 
     private fun buildGameScreenLayout(): FrameLayout {
@@ -231,16 +242,29 @@ class MainActivity : Activity() {
             )
         )
 
-        // Cabecera superpuesta estilo grimorio «La Trinidad Dorada» (Select / Atrás)
-        headerLayout = LinearLayout(this).apply {
+        // Menú Grimorio centrado superpuesto sobre la partida pausada (Select / Atrás)
+        grimoireOverlay = FrameLayout(this).apply {
+            setBackgroundColor(Color.parseColor("#C2060910"))
+            visibility = View.GONE
+            isClickable = true
+            setOnClickListener { setFullscreen(true) }
+        }
+
+        val modalScroll = ScrollView(this).apply {
+            isVerticalScrollBarEnabled = false
+        }
+
+        val cardWidthPx = minOf(dp(420), (resources.displayMetrics.widthPixels * 0.90f).toInt())
+
+        grimoireCard = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
-            setPadding(dp(10), dp(8), dp(10), dp(10))
-            background = TrinidadTheme.grimoireBarBackground(this@MainActivity, borderOnBottom = true)
-            fitsSystemWindows = true
+            setPadding(dp(16), dp(14), dp(16), dp(14))
+            background = TrinidadTheme.grimoirePanelDrawable(this@MainActivity, activeSlot)
             isClickable = true
         }
 
-        val headerTopRow = LinearLayout(this).apply {
+        // Cabecera del Grimorio: Medallón + Título + Canción actual
+        val headerRow = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
         }
@@ -250,119 +274,124 @@ class MainActivity : Activity() {
             scaleType = ImageView.ScaleType.FIT_CENTER
         }
 
+        val headerTextCol = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+        }
+
         titleView = TextView(this).apply {
-            text = activeSlot.shortTitle
+            text = activeSlot.title
             maxLines = 1
             ellipsize = TextUtils.TruncateAt.END
             setTextColor(Color.parseColor(TrinidadTheme.GOLD_BRIGHT))
-            setTextSize(TypedValue.COMPLEX_UNIT_SP, 13.5f)
+            setTextSize(TypedValue.COMPLEX_UNIT_SP, 17f)
             typeface = Typeface.create(Typeface.SERIF, Typeface.BOLD)
             setShadowLayer(4f, 0f, 1.5f, Color.parseColor("#CC000000"))
         }
 
-        gamesButton = createHeaderButton("Juegos", "#F5D06B", "#1A1205", isGold = true) {
-            returnToLauncher()
-        }
-
-        exitButton = createHeaderButton("Salir", "#7F1D1D", "#FEE2E2", borderHex = "#C86464") {
-            confirmExitApp()
-        }
-
-        debugButton = createHeaderButton("Debug", "#4C1D95", "#F3E8FF", borderHex = "#A78BFA") {
-            openDebugMenu()
-        }
-
-        muteButton = createHeaderButton("Audio", "#1B2336", "#4ADE80") {
-            audioOutput.setMuted(!audioOutput.muted)
-            bsoPlayer.setGlobalMuted(audioOutput.muted)
-            updateMuteButton()
-        }
-
-        bsoButton = createHeaderButton("BSO", "#1B2336", TrinidadTheme.GOLD_BRIGHT) {
-            openBsoDialog()
-        }
-
-        remapButton = createHeaderButton("Botones", "#1B2336", "#7DD3FC") {
-            openButtonRemapMenu()
-        }
-
-        toggleControlsButton = createHeaderButton("Táctil", "#1B2336", TrinidadTheme.TEXT_IVORY) {
-            showTouchControls = !showTouchControls
-            updateControlsVisibility()
-        }
-
-        resetButton = createHeaderButton("Reset", "#1B2336", "#FBBF24") {
-            saveSramIfDirty()
-            bsoPlayer.stopPlayback()
-            lastEngineBgmMuted = false
-            viewportView.withEngineLock {
-                engine.resetGame()
-            }
-            viewportView.resetTiming()
-            Toast.makeText(this, "Consola reiniciada.", Toast.LENGTH_SHORT).show()
-        }
-
-        val medallionParams = LinearLayout.LayoutParams(dp(24), dp(24)).apply {
-            marginEnd = dp(7)
-        }
-        val titleParams = LinearLayout.LayoutParams(
-            0,
-            LinearLayout.LayoutParams.WRAP_CONTENT,
-            1f
-        ).apply {
-            marginEnd = dp(4)
-        }
-
-        headerTopRow.addView(headerMedallionView, medallionParams)
-        headerTopRow.addView(titleView, titleParams)
-        headerTopRow.addView(gamesButton, headerBtnParams())
-        headerTopRow.addView(exitButton, headerBtnParams())
-
-        headerActionsRow = LinearLayout(this).apply {
-            orientation = LinearLayout.HORIZONTAL
-            gravity = Gravity.CENTER_VERTICAL
-            setPadding(0, dp(6), 0, 0)
-        }
-        if (DEBUG_TOOLS_ENABLED) {
-            headerActionsRow.addView(debugButton, headerActionBtnParams())
-        }
-        headerActionsRow.addView(muteButton, headerActionBtnParams())
-        headerActionsRow.addView(bsoButton, headerActionBtnParams())
-        headerActionsRow.addView(remapButton, headerActionBtnParams())
-        headerActionsRow.addView(toggleControlsButton, headerActionBtnParams())
-        headerActionsRow.addView(resetButton, headerActionBtnParams())
-
         bgmBannerText = TextView(this).apply {
             maxLines = 1
             ellipsize = TextUtils.TruncateAt.END
-            setTextColor(Color.parseColor(TrinidadTheme.GOLD_BRIGHT))
+            setTextColor(Color.parseColor(TrinidadTheme.GOLD_MUTED))
             setTextSize(TypedValue.COMPLEX_UNIT_SP, 11.5f)
             setTypeface(typeface, Typeface.BOLD)
-            setPadding(0, dp(4), 0, 0)
+            setPadding(0, dp(2), 0, 0)
             visibility = View.GONE
         }
 
         statusText = TextView(this).apply {
             maxLines = 1
             ellipsize = TextUtils.TruncateAt.END
-            setTextColor(Color.parseColor(TrinidadTheme.TEXT_MUTED))
-            setTextSize(TypedValue.COMPLEX_UNIT_SP, 10.5f)
+            setTextColor(Color.parseColor("#8A94A8"))
+            setTextSize(TypedValue.COMPLEX_UNIT_SP, 10f)
             setPadding(0, dp(2), 0, 0)
+            visibility = if (DEBUG_TOOLS_ENABLED) View.VISIBLE else View.GONE
         }
 
-        headerLayout.addView(headerTopRow)
-        headerLayout.addView(headerActionsRow)
-        headerLayout.addView(bgmBannerText)
-        headerLayout.addView(statusText)
+        headerTextCol.addView(titleView)
+        headerTextCol.addView(bgmBannerText)
+        headerTextCol.addView(statusText)
 
-        // Barra inferior superpuesta estilo grimorio
-        controlsBar = LinearLayout(this).apply {
+        headerRow.addView(
+            headerMedallionView,
+            LinearLayout.LayoutParams(dp(44), dp(44)).apply { marginEnd = dp(10) }
+        )
+        headerRow.addView(
+            headerTextCol,
+            LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f)
+        )
+
+        val dividerTop = View(this).apply {
+            background = TrinidadTheme.ornamentDivider(this@MainActivity)
+        }
+
+        // Botón principal: Reanudar partida
+        resumeGameButton = Button(this).apply {
+            text = "▶  Reanudar partida"
+            isAllCaps = false
+            setTextSize(TypedValue.COMPLEX_UNIT_SP, 14f)
+            setTypeface(typeface, Typeface.BOLD)
+            isFocusable = true
+            setOnClickListener { setFullscreen(true) }
+        }
+
+        // Fila 1: Controles del juego | BSO
+        gameControlsButton = createGrimoireButton("Controles del juego", "#7DD3FC") {
+            openGameActionRemapMenu(activeSlot)
+        }
+        bsoButton = createGrimoireButton("BSO", TrinidadTheme.GOLD_BRIGHT) {
+            openBsoDialogForSlot(activeSlot)
+        }
+        val row1 = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+        }
+        row1.addView(gameControlsButton, grimoireHalfBtnParams(isLeft = true))
+        row1.addView(bsoButton, grimoireHalfBtnParams(isLeft = false))
+
+        // Fila 2: Sonido | Controles táctiles
+        muteButton = createGrimoireButton("Sonido: ON", "#4ADE80") {
+            audioOutput.setMuted(!audioOutput.muted)
+            bsoPlayer.setGlobalMuted(audioOutput.muted)
+            updateMuteButton()
+        }
+        toggleControlsButton = createGrimoireButton("Táctil: OFF", TrinidadTheme.TEXT_IVORY) {
+            showTouchControls = !showTouchControls
+            updateControlsVisibility()
+        }
+        val row2 = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+        }
+        row2.addView(muteButton, grimoireHalfBtnParams(isLeft = true))
+        row2.addView(toggleControlsButton, grimoireHalfBtnParams(isLeft = false))
+
+        // Sección Pantalla: Auto / 4:3 / 16:9 / 8:7 / 1:1
+        val screenLabel = TextView(this).apply {
+            text = "Relación de aspecto"
+            setTextColor(Color.parseColor(TrinidadTheme.GOLD_MUTED))
+            setTextSize(TypedValue.COMPLEX_UNIT_SP, 11f)
+            typeface = Typeface.create(Typeface.SERIF, Typeface.BOLD)
+            setPadding(dp(2), dp(8), 0, dp(4))
+        }
+
+        val aspectRow = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER
-            setPadding(dp(10), dp(10), dp(10), dp(10))
-            background = TrinidadTheme.grimoireBarBackground(this@MainActivity, borderOnBottom = false)
-            isClickable = true
         }
+
+        aspectAutoButton = Button(this).apply {
+            text = "Auto"
+            isAllCaps = false
+            minWidth = 0
+            minimumWidth = 0
+            setPadding(0, 0, 0, 0)
+            setTextSize(TypedValue.COMPLEX_UNIT_SP, 11.5f)
+            setTypeface(typeface, Typeface.BOLD)
+            isFocusable = true
+            setOnClickListener { enableAutoAspectMode() }
+        }
+        aspectRow.addView(
+            aspectAutoButton,
+            LinearLayout.LayoutParams(0, dp(34), 1f).apply { setMargins(dp(2), 0, dp(2), 0) }
+        )
 
         AspectMode.values().forEach { mode ->
             val button = Button(this).apply {
@@ -370,75 +399,163 @@ class MainActivity : Activity() {
                 isAllCaps = false
                 minWidth = 0
                 minimumWidth = 0
-                setTextSize(TypedValue.COMPLEX_UNIT_SP, 12.5f)
+                setPadding(0, 0, 0, 0)
+                setTextSize(TypedValue.COMPLEX_UNIT_SP, 11.5f)
                 setTypeface(typeface, Typeface.BOLD)
-                setOnClickListener { selectAspectMode(mode) }
-            }
-            val btnParams = LinearLayout.LayoutParams(
-                0,
-                dp(36),
-                1f
-            ).apply {
-                setMargins(dp(3), 0, dp(3), 0)
+                isFocusable = true
+                setOnClickListener {
+                    aspectAutoMode = false
+                    saveAspectAutoPref(false)
+                    selectAspectMode(mode)
+                }
             }
             aspectButtons[mode] = button
-            controlsBar.addView(button, btnParams)
+            aspectRow.addView(
+                button,
+                LinearLayout.LayoutParams(0, dp(34), 1f).apply { setMargins(dp(2), 0, dp(2), 0) }
+            )
         }
 
-        fullscreenButton = Button(this).apply {
-            text = "Full"
+        // Fila 3: Reiniciar juego | Debug (solo temporal)
+        resetButton = createGrimoireButton("Reiniciar juego", "#FBBF24") {
+            confirmResetGame()
+        }
+        debugButton = createGrimoireButton("Debug", "#C4B5FD", borderHex = "#8B5CF6") {
+            openDebugMenu()
+        }
+        val row3 = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+        }
+        if (DEBUG_TOOLS_ENABLED) {
+            row3.addView(resetButton, grimoireHalfBtnParams(isLeft = true))
+            row3.addView(debugButton, grimoireHalfBtnParams(isLeft = false))
+        } else {
+            row3.addView(
+                resetButton,
+                LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, dp(38))
+            )
+        }
+
+        val dividerBottom = View(this).apply {
+            background = TrinidadTheme.ornamentDivider(this@MainActivity)
+        }
+
+        // Botón inferior: Volver al Launcher (conservando la partida en memoria para Continuar)
+        returnLauncherButton = Button(this).apply {
+            text = "Volver al menú principal"
             isAllCaps = false
-            minWidth = 0
-            minimumWidth = 0
-            setTextSize(TypedValue.COMPLEX_UNIT_SP, 12.5f)
+            setTextColor(Color.parseColor(TrinidadTheme.GOLD_BRIGHT))
+            setTextSize(TypedValue.COMPLEX_UNIT_SP, 13f)
             setTypeface(typeface, Typeface.BOLD)
-            setTextColor(Color.parseColor("#F0F7FF"))
+            isFocusable = true
             background = TrinidadTheme.stoneButtonDrawable(
                 this@MainActivity,
-                topHex = "#2B5AA8",
-                bottomHex = "#1B3A75",
-                borderHex = "#93C5FD",
-                radiusDp = 9f
+                topHex = "#24293D",
+                bottomHex = "#141826",
+                borderHex = TrinidadTheme.GOLD_MID,
+                radiusDp = 11f
             )
-            setOnClickListener { setFullscreen(true) }
+            setOnClickListener { returnToLauncher() }
         }
-        val fullBtnParams = LinearLayout.LayoutParams(
-            0,
-            dp(36),
-            1f
-        ).apply {
-            setMargins(dp(3), 0, dp(3), 0)
-        }
-        controlsBar.addView(fullscreenButton, fullBtnParams)
 
-        layout.addView(
-            headerLayout,
+        grimoireCard.addView(headerRow)
+        grimoireCard.addView(
+            dividerTop,
+            LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, dp(2)).apply {
+                topMargin = dp(10)
+                bottomMargin = dp(10)
+            }
+        )
+        grimoireCard.addView(
+            resumeGameButton,
+            LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, dp(42)).apply {
+                bottomMargin = dp(8)
+            }
+        )
+        grimoireCard.addView(
+            row1,
+            LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT).apply {
+                bottomMargin = dp(6)
+            }
+        )
+        grimoireCard.addView(
+            row2,
+            LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT)
+        )
+        grimoireCard.addView(screenLabel)
+        grimoireCard.addView(
+            aspectRow,
+            LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT).apply {
+                bottomMargin = dp(8)
+            }
+        )
+        grimoireCard.addView(
+            row3,
+            LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT)
+        )
+        grimoireCard.addView(
+            dividerBottom,
+            LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, dp(2)).apply {
+                topMargin = dp(10)
+                bottomMargin = dp(10)
+            }
+        )
+        grimoireCard.addView(
+            returnLauncherButton,
+            LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, dp(40))
+        )
+
+        modalScroll.addView(
+            grimoireCard,
+            FrameLayout.LayoutParams(cardWidthPx, FrameLayout.LayoutParams.WRAP_CONTENT)
+        )
+        grimoireOverlay.addView(
+            modalScroll,
             FrameLayout.LayoutParams(
-                FrameLayout.LayoutParams.MATCH_PARENT,
                 FrameLayout.LayoutParams.WRAP_CONTENT,
-                Gravity.TOP
+                FrameLayout.LayoutParams.WRAP_CONTENT,
+                Gravity.CENTER
             )
         )
+
         layout.addView(
-            controlsBar,
+            grimoireOverlay,
             FrameLayout.LayoutParams(
                 FrameLayout.LayoutParams.MATCH_PARENT,
-                FrameLayout.LayoutParams.WRAP_CONTENT,
-                Gravity.BOTTOM
+                FrameLayout.LayoutParams.MATCH_PARENT
             )
         )
         return layout
     }
 
+    private fun confirmResetGame() {
+        AlertDialog.Builder(this)
+            .setTitle("Reiniciar ${activeSlot.title}")
+            .setMessage("¿Seguro que quieres reiniciar la consola? Se guardará antes tu partida SRAM.")
+            .setPositiveButton("Reiniciar") { _, _ ->
+                saveSramIfDirty()
+                bsoPlayer.stopPlayback()
+                lastEngineBgmMuted = false
+                viewportView.withEngineLock {
+                    engine.resetGame()
+                }
+                viewportView.resetTiming()
+                setFullscreen(true)
+                Toast.makeText(this, "Consola reiniciada.", Toast.LENGTH_SHORT).show()
+            }
+            .setNegativeButton("Cancelar", null)
+            .show()
+    }
+
     private fun isWideLauncherScreen(): Boolean {
-        val dm = resources.displayMetrics
-        val w = dm.widthPixels.coerceAtLeast(1).toFloat()
-        val h = dm.heightPixels.coerceAtLeast(1).toFloat()
-        return (w / h) >= 1.35f
+        val (w, h) = getCurrentWindowPixelSize()
+        return (w.toFloat() / h.coerceAtLeast(1).toFloat()) >= 1.35f
     }
 
     private fun buildLauncherOverlay(): FrameLayout {
         val wide = isWideLauncherScreen()
+        lastLauncherWide = wide
+        launcherCards.clear()
 
         val root = FrameLayout(this).apply {
             setBackgroundColor(Color.parseColor(TrinidadTheme.BG_VOID))
@@ -469,21 +586,20 @@ class MainActivity : Activity() {
 
         val scroll = ScrollView(this).apply {
             isFillViewport = true
-            fitsSystemWindows = true
             isVerticalScrollBarEnabled = false
         }
 
         val outerContainer = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             gravity = Gravity.CENTER
-            setPadding(dp(if (wide) 18 else 14), dp(if (wide) 12 else 14), dp(if (wide) 18 else 14), dp(12))
+            setPadding(dp(if (wide) 18 else 12), dp(if (wide) 12 else 10), dp(if (wide) 18 else 12), dp(10))
         }
 
         val appTitle = TextView(this).apply {
             text = "SOL, LUZ Y LEYENDA"
             gravity = Gravity.CENTER
             setTextColor(Color.parseColor(TrinidadTheme.GOLD_BRIGHT))
-            setTextSize(TypedValue.COMPLEX_UNIT_SP, if (wide) 22f else 20f)
+            setTextSize(TypedValue.COMPLEX_UNIT_SP, if (wide) 22f else 19f)
             typeface = Typeface.create(Typeface.SERIF, Typeface.BOLD)
             letterSpacing = 0.08f
             setShadowLayer(8f, 0f, 2f, Color.parseColor("#E6000000"))
@@ -493,15 +609,25 @@ class MainActivity : Activity() {
             text = "— LA TRINIDAD DORADA —"
             gravity = Gravity.CENTER
             setTextColor(Color.parseColor(TrinidadTheme.GOLD_MUTED))
-            setTextSize(TypedValue.COMPLEX_UNIT_SP, if (wide) 12f else 11.5f)
+            setTextSize(TypedValue.COMPLEX_UNIT_SP, if (wide) 11.5f else 10.5f)
             typeface = Typeface.create(Typeface.SERIF, Typeface.BOLD)
             letterSpacing = 0.14f
             setShadowLayer(5f, 0f, 1f, Color.parseColor("#CC000000"))
-            setPadding(0, dp(2), 0, dp(6))
+            setPadding(0, dp(2), 0, dp(5))
         }
 
         val divider = View(this).apply {
             background = TrinidadTheme.ornamentDivider(this@MainActivity)
+        }
+
+        continueSessionButton = Button(this).apply {
+            text = "▶ Continuar partida"
+            isAllCaps = false
+            setTextSize(TypedValue.COMPLEX_UNIT_SP, 12.5f)
+            setTypeface(typeface, Typeface.BOLD)
+            setPadding(dp(18), 0, dp(18), 0)
+            visibility = View.GONE
+            setOnClickListener { resumeSuspendedSession() }
         }
 
         outerContainer.addView(appTitle)
@@ -509,10 +635,19 @@ class MainActivity : Activity() {
         outerContainer.addView(
             divider,
             LinearLayout.LayoutParams(
-                dp(if (wide) 280 else 210),
+                dp(if (wide) 280 else 200),
                 dp(2)
             ).apply {
-                bottomMargin = dp(if (wide) 14 else 12)
+                bottomMargin = dp(if (wide) 10 else 8)
+            }
+        )
+        outerContainer.addView(
+            continueSessionButton,
+            LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.WRAP_CONTENT,
+                dp(34)
+            ).apply {
+                bottomMargin = dp(8)
             }
         )
 
@@ -533,7 +668,7 @@ class MainActivity : Activity() {
                     LinearLayout.LayoutParams.MATCH_PARENT,
                     LinearLayout.LayoutParams.WRAP_CONTENT
                 ).apply {
-                    bottomMargin = dp(10)
+                    bottomMargin = dp(8)
                 }
             }
             cardsHost.addView(card, cardParams)
@@ -550,7 +685,24 @@ class MainActivity : Activity() {
         val footerRow = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER
-            setPadding(0, dp(if (wide) 12 else 6), 0, dp(2))
+            setPadding(0, dp(if (wide) 10 else 4), 0, dp(2))
+        }
+
+        val globalControlsBtn = Button(this).apply {
+            text = "Controles"
+            isAllCaps = false
+            setTextColor(Color.parseColor(TrinidadTheme.GOLD_BRIGHT))
+            setTextSize(TypedValue.COMPLEX_UNIT_SP, 12f)
+            setTypeface(typeface, Typeface.BOLD)
+            setPadding(dp(16), 0, dp(16), 0)
+            background = TrinidadTheme.stoneButtonDrawable(
+                this@MainActivity,
+                topHex = "#242B3E",
+                bottomHex = "#141926",
+                borderHex = TrinidadTheme.GOLD_MID,
+                radiusDp = 10f
+            )
+            setOnClickListener { openButtonRemapMenu() }
         }
 
         val launcherExitBtn = Button(this).apply {
@@ -559,7 +711,7 @@ class MainActivity : Activity() {
             setTextColor(Color.parseColor("#FDE2E2"))
             setTextSize(TypedValue.COMPLEX_UNIT_SP, 12f)
             setTypeface(typeface, Typeface.BOLD)
-            setPadding(dp(18), 0, dp(18), 0)
+            setPadding(dp(16), 0, dp(16), 0)
             background = TrinidadTheme.stoneButtonDrawable(
                 this@MainActivity,
                 topHex = "#6B1D22",
@@ -569,6 +721,16 @@ class MainActivity : Activity() {
             )
             setOnClickListener { exitApp() }
         }
+
+        footerRow.addView(
+            globalControlsBtn,
+            LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.WRAP_CONTENT,
+                dp(34)
+            ).apply {
+                marginEnd = dp(10)
+            }
+        )
         footerRow.addView(
             launcherExitBtn,
             LinearLayout.LayoutParams(
@@ -582,13 +744,13 @@ class MainActivity : Activity() {
             text = if (wide) {
                 "Cruceta + A/Start para jugar · Select abre el menú en partida"
             } else {
-                "Cruceta + A/Start para jugar · Select abre el menú"
+                "Cruceta + A/Start · Select abre el menú"
             }
             gravity = Gravity.CENTER
             setTextColor(Color.parseColor("#B8B0A0"))
-            setTextSize(TypedValue.COMPLEX_UNIT_SP, 10.5f)
+            setTextSize(TypedValue.COMPLEX_UNIT_SP, 10f)
             setShadowLayer(4f, 0f, 1f, Color.parseColor("#CC000000"))
-            setPadding(0, dp(5), 0, 0)
+            setPadding(0, dp(4), 0, 0)
         }
         outerContainer.addView(hintText)
 
@@ -604,8 +766,8 @@ class MainActivity : Activity() {
     }
 
     private fun buildTrinidadGameCard(slot: GameSlot, index: Int, verticalCard: Boolean): LinearLayout {
-        val medallionDp = if (verticalCard) 92 else 66
-        val auraDp = if (verticalCard) 110 else 78
+        val medallionDp = if (verticalCard) 88 else 58
+        val auraDp = if (verticalCard) 104 else 70
 
         val medallionBox = FrameLayout(this).apply {
             clipChildren = false
@@ -630,7 +792,7 @@ class MainActivity : Activity() {
             maxLines = 1
             ellipsize = TextUtils.TruncateAt.END
             setTextColor(Color.parseColor(TrinidadTheme.TEXT_IVORY))
-            setTextSize(TypedValue.COMPLEX_UNIT_SP, if (verticalCard) 15.5f else 16f)
+            setTextSize(TypedValue.COMPLEX_UNIT_SP, if (verticalCard) 15f else 15f)
             typeface = Typeface.create(Typeface.SERIF, Typeface.BOLD)
             setShadowLayer(4f, 0f, 1.5f, Color.parseColor("#CC000000"))
         }
@@ -640,15 +802,15 @@ class MainActivity : Activity() {
             gravity = if (verticalCard) Gravity.CENTER else Gravity.START
             maxLines = 1
             setTextColor(Color.parseColor(TrinidadTheme.GOLD_MUTED))
-            setTextSize(TypedValue.COMPLEX_UNIT_SP, 11f)
-            setPadding(0, dp(2), 0, dp(3))
+            setTextSize(TypedValue.COMPLEX_UNIT_SP, 10.5f)
+            setPadding(0, dp(1), 0, dp(2))
         }
 
         val statusView = TextView(this).apply {
             gravity = if (verticalCard) Gravity.CENTER else Gravity.START
             maxLines = 1
             ellipsize = TextUtils.TruncateAt.END
-            setTextSize(TypedValue.COMPLEX_UNIT_SP, 11f)
+            setTextSize(TypedValue.COMPLEX_UNIT_SP, 10.5f)
             setTypeface(typeface, Typeface.BOLD)
         }
 
@@ -657,8 +819,8 @@ class MainActivity : Activity() {
             isAllCaps = false
             minWidth = 0
             minimumWidth = 0
-            setPadding(dp(14), 0, dp(14), 0)
-            setTextSize(TypedValue.COMPLEX_UNIT_SP, 12.5f)
+            setPadding(dp(if (verticalCard) 10 else 12), 0, dp(if (verticalCard) 10 else 12), 0)
+            setTextSize(TypedValue.COMPLEX_UNIT_SP, 12f)
             setTypeface(typeface, Typeface.BOLD)
             setOnClickListener {
                 selectedLauncherIndex = index
@@ -672,11 +834,11 @@ class MainActivity : Activity() {
             isAllCaps = false
             minWidth = 0
             minimumWidth = 0
-            setPadding(dp(11), 0, dp(11), 0)
-            setTextSize(TypedValue.COMPLEX_UNIT_SP, 11.5f)
+            setPadding(dp(9), 0, dp(9), 0)
+            setTextSize(TypedValue.COMPLEX_UNIT_SP, 11f)
             setTypeface(typeface, Typeface.BOLD)
             setTextColor(Color.parseColor(TrinidadTheme.TEXT_IVORY))
-            background = TrinidadTheme.stoneButtonDrawable(this@MainActivity, radiusDp = 10f)
+            background = TrinidadTheme.stoneButtonDrawable(this@MainActivity, radiusDp = 9f)
             setOnClickListener {
                 selectedLauncherIndex = index
                 refreshLauncherCards()
@@ -684,14 +846,29 @@ class MainActivity : Activity() {
             }
         }
 
+        val cardBsoBtn = Button(this).apply {
+            text = "BSO"
+            isAllCaps = false
+            minWidth = 0
+            minimumWidth = 0
+            setPadding(dp(9), 0, dp(9), 0)
+            setTextSize(TypedValue.COMPLEX_UNIT_SP, 11f)
+            setTypeface(typeface, Typeface.BOLD)
+            setOnClickListener {
+                selectedLauncherIndex = index
+                refreshLauncherCards()
+                openBsoDialogForSlot(slot)
+            }
+        }
+
         val card = LinearLayout(this).apply {
             orientation = if (verticalCard) LinearLayout.VERTICAL else LinearLayout.HORIZONTAL
             gravity = if (verticalCard) Gravity.CENTER_HORIZONTAL else Gravity.CENTER_VERTICAL
             setPadding(
-                dp(if (verticalCard) 12 else 10),
-                dp(if (verticalCard) 14 else 10),
-                dp(if (verticalCard) 12 else 10),
-                dp(if (verticalCard) 14 else 10)
+                dp(if (verticalCard) 10 else 9),
+                dp(if (verticalCard) 12 else 8),
+                dp(if (verticalCard) 10 else 9),
+                dp(if (verticalCard) 12 else 8)
             )
             setOnClickListener {
                 selectedLauncherIndex = index
@@ -704,7 +881,7 @@ class MainActivity : Activity() {
             card.addView(
                 medallionBox,
                 LinearLayout.LayoutParams(dp(auraDp), dp(auraDp)).apply {
-                    bottomMargin = dp(8)
+                    bottomMargin = dp(6)
                 }
             )
             card.addView(
@@ -727,25 +904,32 @@ class MainActivity : Activity() {
                     LinearLayout.LayoutParams.MATCH_PARENT,
                     LinearLayout.LayoutParams.WRAP_CONTENT
                 ).apply {
-                    bottomMargin = dp(12)
+                    bottomMargin = dp(10)
                 }
             )
-            val btnRow = LinearLayout(this).apply {
+            card.addView(
+                playBtn,
+                LinearLayout.LayoutParams(
+                    LinearLayout.LayoutParams.MATCH_PARENT,
+                    dp(34)
+                ).apply {
+                    bottomMargin = dp(6)
+                }
+            )
+            val subBtnRow = LinearLayout(this).apply {
                 orientation = LinearLayout.HORIZONTAL
                 gravity = Gravity.CENTER
             }
-            btnRow.addView(
-                playBtn,
-                LinearLayout.LayoutParams(0, dp(36), 1f).apply {
-                    marginEnd = dp(6)
-                }
-            )
-            btnRow.addView(
+            subBtnRow.addView(
                 romBtn,
-                LinearLayout.LayoutParams(LinearLayout.LayoutParams.WRAP_CONTENT, dp(36))
+                LinearLayout.LayoutParams(0, dp(30), 1f).apply { marginEnd = dp(5) }
+            )
+            subBtnRow.addView(
+                cardBsoBtn,
+                LinearLayout.LayoutParams(0, dp(30), 1f)
             )
             card.addView(
-                btnRow,
+                subBtnRow,
                 LinearLayout.LayoutParams(
                     LinearLayout.LayoutParams.MATCH_PARENT,
                     LinearLayout.LayoutParams.WRAP_CONTENT
@@ -767,34 +951,57 @@ class MainActivity : Activity() {
             card.addView(
                 textCol,
                 LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f).apply {
-                    marginEnd = dp(8)
-                }
-            )
-            card.addView(
-                playBtn,
-                LinearLayout.LayoutParams(LinearLayout.LayoutParams.WRAP_CONTENT, dp(36)).apply {
                     marginEnd = dp(6)
                 }
             )
-            card.addView(
-                romBtn,
-                LinearLayout.LayoutParams(LinearLayout.LayoutParams.WRAP_CONTENT, dp(36))
+            val rightCol = LinearLayout(this).apply {
+                orientation = LinearLayout.VERTICAL
+                gravity = Gravity.END
+            }
+            rightCol.addView(
+                playBtn,
+                LinearLayout.LayoutParams(dp(98), dp(32)).apply { bottomMargin = dp(4) }
             )
+            val subRow = LinearLayout(this).apply {
+                orientation = LinearLayout.HORIZONTAL
+            }
+            subRow.addView(
+                romBtn,
+                LinearLayout.LayoutParams(dp(47), dp(26)).apply { marginEnd = dp(4) }
+            )
+            subRow.addView(
+                cardBsoBtn,
+                LinearLayout.LayoutParams(dp(47), dp(26))
+            )
+            rightCol.addView(subRow)
+            card.addView(rightCol)
         }
 
-        launcherCards[slot] = LauncherCardViews(card, medallionView, auraView, statusView, playBtn)
+        launcherCards[slot] = LauncherCardViews(card, medallionView, auraView, statusView, playBtn, cardBsoBtn)
         return card
     }
 
     private fun refreshLauncherCards() {
         val slots = GameSlot.values()
         val wide = isWideLauncherScreen()
-        val auraRadiusDp = if (wide) 54f else 39f
+        val auraRadiusDp = if (wide) 52f else 35f
+
+        val suspended = suspendedSessionSlot
+        if (suspended != null && viewportView.withEngineLock { engine.isRomLoaded() }) {
+            continueSessionButton.text = "▶ Continuar partida · ${suspended.title}"
+            continueSessionButton.setTextColor(TrinidadTheme.gemButtonTextColor(suspended))
+            continueSessionButton.background = TrinidadTheme.playButtonDrawable(this, suspended, romReady = true)
+            continueSessionButton.visibility = View.VISIBLE
+        } else {
+            continueSessionButton.visibility = View.GONE
+        }
+
         slots.forEachIndexed { index, slot ->
             val views = launcherCards[slot] ?: return@forEachIndexed
             val romExists = savedRomFile(slot).let { it.exists() && it.isFile && it.length() > 0L }
             val sramExists = savedSramFile(slot).let { it.exists() && it.isFile && it.length() > 0L }
             val isSelected = (index == selectedLauncherIndex)
+            val isSuspendedHere = (suspended == slot && viewportView.withEngineLock { engine.isRomLoaded() })
 
             views.container.background = TrinidadTheme.cardBackground(this, slot, isSelected)
             views.auraView.background = TrinidadTheme.medallionAura(this, slot, isSelected, auraRadiusDp)
@@ -803,10 +1010,27 @@ class MainActivity : Activity() {
             views.medallionView.scaleY = targetScale
             views.medallionView.alpha = if (isSelected) 1.0f else 0.88f
 
+            val hasBsoRemastered = bsoPlayer.isRemasteredEnabledFor(slot)
+            views.bsoButton.text = if (hasBsoRemastered) "BSO♪" else "BSO"
+            views.bsoButton.setTextColor(
+                Color.parseColor(if (hasBsoRemastered) "#1A1205" else TrinidadTheme.GOLD_BRIGHT)
+            )
+            views.bsoButton.background = if (hasBsoRemastered) {
+                TrinidadTheme.goldSelectedButtonDrawable(this, radiusDp = 9f)
+            } else {
+                TrinidadTheme.stoneButtonDrawable(this, radiusDp = 9f)
+            }
+
             if (romExists) {
-                views.statusView.text = if (sramExists) "ROM lista · Partida guardada" else "ROM lista"
-                views.statusView.setTextColor(Color.parseColor(TrinidadTheme.STATUS_READY))
-                views.playButton.text = "Jugar"
+                views.statusView.text = when {
+                    isSuspendedHere -> "Partida en pausa"
+                    sramExists -> "ROM lista · Partida guardada"
+                    else -> "ROM lista"
+                }
+                views.statusView.setTextColor(
+                    Color.parseColor(if (isSuspendedHere) TrinidadTheme.GOLD_BRIGHT else TrinidadTheme.STATUS_READY)
+                )
+                views.playButton.text = if (isSuspendedHere) "Continuar" else "Jugar"
                 views.playButton.setTextColor(TrinidadTheme.gemButtonTextColor(slot))
                 views.playButton.background = TrinidadTheme.playButtonDrawable(this, slot, romReady = true)
             } else {
@@ -826,7 +1050,6 @@ class MainActivity : Activity() {
             viewportView.stopRendering()
             audioOutput.pause()
             bsoPlayer.setAppPaused(true)
-            bsoPlayer.stopPlayback()
             keyPadMask = 0
             touchPadMask = 0
             axisPadMask = 0
@@ -834,19 +1057,43 @@ class MainActivity : Activity() {
             refreshLauncherCards()
             launcherOverlay.visibility = View.VISIBLE
             gameRootLayout.visibility = View.GONE
-            applySystemBarsVisibility(false)
+            applySystemBarsVisibility(true)
         } else {
             launcherOverlay.visibility = View.GONE
             gameRootLayout.visibility = View.VISIBLE
-            audioOutput.start()
-            bsoPlayer.setAppPaused(false)
-            viewportView.startRendering()
+            applySystemBarsVisibility(true)
         }
     }
 
     private fun returnToLauncher() {
         saveSramIfDirty()
+        if (viewportView.withEngineLock { engine.isRomLoaded() }) {
+            suspendedSessionSlot = activeSlot
+        }
         showLauncher(true)
+    }
+
+    private fun resumeSuspendedSession() {
+        val slot = suspendedSessionSlot ?: return
+        if (!viewportView.withEngineLock { engine.isRomLoaded() }) {
+            suspendedSessionSlot = null
+            refreshLauncherCards()
+            return
+        }
+        activeSlot = slot
+        selectedLauncherIndex = GameSlot.values().indexOf(slot).coerceAtLeast(0)
+        headerMedallionView.setImageResource(TrinidadTheme.medallionDrawableRes(slot))
+        if (bsoPlayer.activeSlot != slot) {
+            bsoPlayer.loadForSlot(slot)
+        }
+        bsoPlayer.setGlobalMuted(audioOutput.muted)
+        syncBsoMuteImmediate()
+        applyAutoAspectIfEnabled()
+        showLauncher(false)
+        viewportView.resetTiming()
+        updateUiState()
+        updateControlsVisibility()
+        setFullscreen(true)
     }
 
     private fun confirmExitApp() {
@@ -870,6 +1117,10 @@ class MainActivity : Activity() {
     }
 
     private fun launchOrPickSlot(slot: GameSlot) {
+        if (slot == suspendedSessionSlot && viewportView.withEngineLock { engine.isRomLoaded() }) {
+            resumeSuspendedSession()
+            return
+        }
         val file = savedRomFile(slot)
         if (!file.exists() || !file.isFile || file.length() <= 0L) {
             openRomPickerForSlot(slot)
@@ -905,9 +1156,17 @@ class MainActivity : Activity() {
         }
 
         activeSlot = slot
+        suspendedSessionSlot = slot
         selectedLauncherIndex = GameSlot.values().indexOf(slot).coerceAtLeast(0)
         headerMedallionView.setImageResource(TrinidadTheme.medallionDrawableRes(slot))
+        grimoireCard.background = TrinidadTheme.grimoirePanelDrawable(this, slot)
+        resumeGameButton.setTextColor(TrinidadTheme.gemButtonTextColor(slot))
+        resumeGameButton.background = TrinidadTheme.playButtonDrawable(this, slot, romReady = true)
         loadSavedSramIfPresent(slot)
+
+        if (aspectAutoMode) {
+            activeMode = detectConsoleAspectMode()
+        }
 
         val (detectedId, sixBtn) = viewportView.withEngineLock {
             engine.setAspectMode(activeMode)
@@ -938,13 +1197,37 @@ class MainActivity : Activity() {
         showLauncher(false)
         viewportView.resetTiming()
         updateUiState()
+        updateButtonStyles()
         updateControlsVisibility()
         setFullscreen(true)
     }
 
+    override fun onConfigurationChanged(newConfig: Configuration) {
+        super.onConfigurationChanged(newConfig)
+        applySystemBarsVisibility(true)
+        applyAutoAspectIfEnabled()
+        val nowWide = isWideLauncherScreen()
+        if (nowWide != lastLauncherWide) {
+            val wasVisible = isLauncherVisible
+            rootFrame.removeView(launcherOverlay)
+            launcherOverlay = buildLauncherOverlay()
+            rootFrame.addView(
+                launcherOverlay,
+                FrameLayout.LayoutParams(
+                    FrameLayout.LayoutParams.MATCH_PARENT,
+                    FrameLayout.LayoutParams.MATCH_PARENT
+                )
+            )
+            launcherOverlay.visibility = if (wasVisible) View.VISIBLE else View.GONE
+            if (wasVisible) {
+                refreshLauncherCards()
+            }
+        }
+    }
+
     override fun onWindowFocusChanged(hasFocus: Boolean) {
         super.onWindowFocusChanged(hasFocus)
-        if (hasFocus && !isLauncherVisible && isFullscreen) {
+        if (hasFocus) {
             applySystemBarsVisibility(true)
         }
     }
@@ -954,9 +1237,13 @@ class MainActivity : Activity() {
         if (!isLauncherVisible) {
             if (isFullscreen) {
                 setFullscreen(false)
-                return
+            } else {
+                setFullscreen(true)
             }
-            returnToLauncher()
+            return
+        }
+        if (suspendedSessionSlot != null && viewportView.withEngineLock { engine.isRomLoaded() }) {
+            resumeSuspendedSession()
             return
         }
         super.onBackPressed()
@@ -964,11 +1251,13 @@ class MainActivity : Activity() {
 
     override fun onResume() {
         super.onResume()
-        if (!isLauncherVisible) {
+        applySystemBarsVisibility(true)
+        applyAutoAspectIfEnabled()
+        if (!isLauncherVisible && isFullscreen) {
             audioOutput.start()
             bsoPlayer.setAppPaused(false)
             viewportView.startRendering()
-        } else {
+        } else if (isLauncherVisible) {
             refreshLauncherCards()
         }
     }
@@ -1048,6 +1337,17 @@ class MainActivity : Activity() {
                 setFullscreen(!isFullscreen)
             }
             return true
+        }
+
+        // Si el Menú Grimorio está abierto, permitir navegarlo con el mando sin enviar teclas al juego
+        if (!isFullscreen) {
+            if (event.action == KeyEvent.ACTION_DOWN && event.repeatCount == 0 &&
+                (event.keyCode == KeyEvent.KEYCODE_BUTTON_B || event.keyCode == KeyEvent.KEYCODE_BACK)
+            ) {
+                setFullscreen(true)
+                return true
+            }
+            return super.dispatchKeyEvent(event)
         }
 
         if (DEBUG_TOOLS_ENABLED &&
@@ -1197,6 +1497,30 @@ class MainActivity : Activity() {
             KeyEvent.KEYCODE_TAB -> return PadBits.MODE
         }
 
+        // 1) Remapeo por acción específico del juego activo (prioridad máxima)
+        val slotOverrides = gameActionOverrides[activeSlot]
+        if (slotOverrides != null) {
+            for ((padBit, assignedCode) in slotOverrides) {
+                if (assignedCode != KEY_UNSET && assignedCode == keyCode) {
+                    return padBit
+                }
+            }
+        }
+
+        // 2) Mapeo global de botones físicos (compartido por toda la trilogía)
+        val globalBit = mapGlobalKeyCodeToPadBit(keyCode)
+        if (globalBit != 0) {
+            // Si el usuario reasignó esta acción en este juego a otra tecla física, no duplicar
+            val overridden = slotOverrides?.get(globalBit)
+            if (overridden != null && overridden != KEY_UNSET && overridden != keyCode) {
+                return 0
+            }
+            return globalBit
+        }
+        return 0
+    }
+
+    private fun mapGlobalKeyCodeToPadBit(keyCode: Int): Int {
         // Start personalizado o por defecto
         if (customKeyStart != KEY_UNSET) {
             if (keyCode == customKeyStart) return PadBits.START
@@ -1303,6 +1627,108 @@ class MainActivity : Activity() {
         customKeyMode = prefs.getInt(KEY_BIND_MODE, KEY_UNSET)
         customKeyStart = prefs.getInt(KEY_BIND_START, KEY_UNSET)
         customKeyMenu = prefs.getInt(KEY_BIND_MENU, KEY_UNSET)
+
+        gameActionOverrides.clear()
+        GameSlot.values().forEach { slot ->
+            val map = mutableMapOf<Int, Int>()
+            actionsForSlot(slot).forEach { spec ->
+                val saved = prefs.getInt(actionOverrideKey(slot, spec.padBit), KEY_UNSET)
+                if (saved != KEY_UNSET) {
+                    map[spec.padBit] = saved
+                }
+            }
+            gameActionOverrides[slot] = map
+        }
+    }
+
+    private fun actionOverrideKey(slot: GameSlot, padBit: Int): String =
+        "action_override_${slot.name}_$padBit"
+
+    private fun actionsForSlot(slot: GameSlot): List<GameActionSpec> = when (slot) {
+        GameSlot.SOLEIL -> listOf(
+            GameActionSpec(PadBits.A, "Habilidad / Animal", "Botón A"),
+            GameActionSpec(PadBits.B, "Espada / Lanzar", "Botón B"),
+            GameActionSpec(PadBits.C, "Saltar / Acción / Hablar", "Botón C")
+        )
+        GameSlot.STORY_OF_THOR -> listOf(
+            GameActionSpec(PadBits.A, "Invocar / Magia Espíritu", "Botón A"),
+            GameActionSpec(PadBits.B, "Atacar / Coger", "Botón B"),
+            GameActionSpec(PadBits.C, "Saltar", "Botón C"),
+            GameActionSpec(PadBits.X, "Arma / Objeto rápido", "Botón X"),
+            GameActionSpec(PadBits.Y, "Mapa", "Botón Y"),
+            GameActionSpec(PadBits.Z, "Inventario / Espíritus", "Botón Z"),
+            GameActionSpec(PadBits.MODE, "Menú rápido", "Botón Mode")
+        )
+        GameSlot.LIGHT_CRUSADER -> listOf(
+            GameActionSpec(PadBits.A, "Magia / Acción", "Botón A"),
+            GameActionSpec(PadBits.B, "Espada / Atacar", "Botón B"),
+            GameActionSpec(PadBits.C, "Saltar", "Botón C"),
+            GameActionSpec(PadBits.X, "Mapa", "Botón X"),
+            GameActionSpec(PadBits.Y, "Inventario", "Botón Y"),
+            GameActionSpec(PadBits.Z, "Menú Magia", "Botón Z")
+        )
+    }
+
+    private fun saveGameActionOverrides(slot: GameSlot) {
+        val editor = getSharedPreferences(PREFS_NAME, MODE_PRIVATE).edit()
+        val map = gameActionOverrides[slot] ?: emptyMap()
+        actionsForSlot(slot).forEach { spec ->
+            val code = map[spec.padBit] ?: KEY_UNSET
+            editor.putInt(actionOverrideKey(slot, spec.padBit), code)
+        }
+        editor.apply()
+    }
+
+    private fun openGameActionRemapMenu(slot: GameSlot) {
+        keyPadMask = 0
+        syncPadState()
+
+        val actions = actionsForSlot(slot)
+        val overrides = gameActionOverrides.getOrPut(slot) { mutableMapOf() }
+        val items = Array(actions.size + 2) { idx ->
+            when {
+                idx < actions.size -> {
+                    val spec = actions[idx]
+                    val code = overrides[spec.padBit] ?: KEY_UNSET
+                    "${spec.label}: ${keyLabel(code, "Original (${spec.defaultButtonName})")}"
+                }
+                idx == actions.size -> "Restablecer controles de ${slot.title}"
+                else -> "Configurar mando global (A/B/C · X/Y/Z)"
+            }
+        }
+
+        AlertDialog.Builder(this)
+            .setTitle("Controles de ${slot.title}")
+            .setItems(items) { _, which ->
+                when {
+                    which < actions.size -> {
+                        val spec = actions[which]
+                        captureSingleButton("${spec.label} (${slot.title})") { keyCode ->
+                            overrides.entries.removeAll { it.value == keyCode }
+                            overrides[spec.padBit] = keyCode
+                            saveGameActionOverrides(slot)
+                            Toast.makeText(
+                                this,
+                                "${spec.label} → ${keyLabel(keyCode, "")}",
+                                Toast.LENGTH_SHORT
+                            ).show()
+                            openGameActionRemapMenu(slot)
+                        }
+                    }
+                    which == actions.size -> {
+                        overrides.clear()
+                        saveGameActionOverrides(slot)
+                        Toast.makeText(
+                            this,
+                            "Controles de ${slot.title} restablecidos a los originales.",
+                            Toast.LENGTH_SHORT
+                        ).show()
+                    }
+                    else -> openButtonRemapMenu()
+                }
+            }
+            .setNegativeButton("Cerrar", null)
+            .show()
     }
 
     private fun saveButtonBindings() {
@@ -1333,20 +1759,15 @@ class MainActivity : Activity() {
         keyPadMask = 0
         syncPadState()
 
-        val isLc = activeSlot == GameSlot.LIGHT_CRUSADER
-        val labelX = if (isLc) "Botón X (Mapa)" else "Botón X"
-        val labelY = if (isLc) "Botón Y (Inventario)" else "Botón Y"
-        val labelZ = if (isLc) "Botón Z (Magia)" else "Botón Z"
-
         val items = arrayOf(
             "Configurar A → B → C paso a paso",
             "Configurar X → Y → Z (6 botones)",
             "Botón A: ${keyLabel(customKeyA, "Auto")}",
             "Botón B: ${keyLabel(customKeyB, "Auto")}",
             "Botón C: ${keyLabel(customKeyC, "Auto")}",
-            "$labelX: ${keyLabel(customKeyX, "Auto")}",
-            "$labelY: ${keyLabel(customKeyY, "Auto")}",
-            "$labelZ: ${keyLabel(customKeyZ, "Auto")}",
+            "Botón X: ${keyLabel(customKeyX, "Auto")}",
+            "Botón Y: ${keyLabel(customKeyY, "Auto")}",
+            "Botón Z: ${keyLabel(customKeyZ, "Auto")}",
             "Botón Mode: ${keyLabel(customKeyMode, "Auto")}",
             "Botón Start: ${keyLabel(customKeyStart, "START")}",
             "Abrir/Cerrar Menú: ${keyLabel(customKeyMenu, "SELECT")}",
@@ -1354,7 +1775,7 @@ class MainActivity : Activity() {
         )
 
         AlertDialog.Builder(this)
-            .setTitle("Mapear botones físicos (3 / 6 botones)")
+            .setTitle("Controles globales (Mega Drive 3 / 6 botones)")
             .setItems(items) { _, which ->
                 when (which) {
                     0 -> captureAbcWizard(0)
@@ -2217,16 +2638,21 @@ class MainActivity : Activity() {
         } else if (requestCode == REQUEST_PICK_BSO_FOLDER && resultCode == RESULT_OK) {
             val treeUri = data?.data
             if (treeUri != null) {
-                val matched = bsoPlayer.setFolderUri(activeSlot, treeUri)
-                syncBsoMuteImmediate()
-                updateBsoButton()
+                val targetSlot = pendingBsoPickerSlot
+                val matched = bsoPlayer.setFolderUri(targetSlot, treeUri)
+                if (!isLauncherVisible && targetSlot == activeSlot) {
+                    syncBsoMuteImmediate()
+                    updateBsoButton()
+                } else {
+                    refreshLauncherCards()
+                }
                 val msg = if (matched > 0) {
                     "Carpeta BSO guardada: $matched/${bsoPlayer.totalTrackCount} pistas .ogg detectadas."
                 } else {
-                    "Carpeta guardada, pero no se encontraron pistas .ogg de ${activeSlot.title}."
+                    "Carpeta guardada, pero no se encontraron pistas .ogg de ${targetSlot.title}."
                 }
                 Toast.makeText(this, msg, Toast.LENGTH_LONG).show()
-                openBsoDialog()
+                openBsoDialogForSlot(targetSlot)
             }
         }
     }
@@ -2283,7 +2709,8 @@ class MainActivity : Activity() {
         }
     }
 
-    private fun openBsoFolderPicker() {
+    private fun openBsoFolderPicker(slot: GameSlot = activeSlot) {
+        pendingBsoPickerSlot = slot
         val intent = Intent(Intent.ACTION_OPEN_DOCUMENT_TREE).apply {
             addFlags(
                 Intent.FLAG_GRANT_READ_URI_PERMISSION or
@@ -2303,12 +2730,20 @@ class MainActivity : Activity() {
     }
 
     private fun openBsoDialog() {
-        if (!bsoPlayer.isSlotSupported(activeSlot)) {
-            Toast.makeText(this, "BSO alternativa disponible próximamente para ${activeSlot.title}.", Toast.LENGTH_SHORT).show()
+        openBsoDialogForSlot(activeSlot)
+    }
+
+    private fun openBsoDialogForSlot(slot: GameSlot) {
+        if (!bsoPlayer.isSlotSupported(slot)) {
+            Toast.makeText(this, "BSO alternativa disponible próximamente para ${slot.title}.", Toast.LENGTH_SHORT).show()
             return
         }
+        if (bsoPlayer.activeSlot != slot) {
+            bsoPlayer.loadForSlot(slot)
+        }
 
-        val curBgmId = viewportView.withEngineLock { engine.getCurrentBgmId() }
+        val inGameForThisSlot = !isLauncherVisible && slot == activeSlot
+        val curBgmId = if (inGameForThisSlot) viewportView.withEngineLock { engine.getCurrentBgmId() } else 0
         val curTrackLabel = bsoPlayer.getTrackDisplayName(curBgmId)
         val curTrackHasOgg = bsoPlayer.hasMatchedTrack(curBgmId)
 
@@ -2389,25 +2824,29 @@ class MainActivity : Activity() {
                 cornerRadius = dp(8).toFloat()
                 setColor(Color.parseColor(if (rem) "#FACC15" else "#E2E8F0"))
             }
-            updateBsoButton()
+            if (inGameForThisSlot) {
+                updateBsoButton()
+            } else {
+                refreshLauncherCards()
+            }
         }
 
         origBtn.setOnClickListener {
             bsoPlayer.setRemasteredEnabled(false)
-            syncBsoMuteImmediate()
+            if (inGameForThisSlot) syncBsoMuteImmediate()
             refreshDialogState()
         }
         remastBtn.setOnClickListener {
             if (bsoPlayer.matchedTrackCount == 0) {
                 Toast.makeText(
                     this,
-                    "Primero elige una carpeta con archivos .ogg de ${activeSlot.title}.",
+                    "Primero elige una carpeta con archivos .ogg de ${slot.title}.",
                     Toast.LENGTH_SHORT
                 ).show()
                 return@setOnClickListener
             }
             bsoPlayer.setRemasteredEnabled(true)
-            syncBsoMuteImmediate()
+            if (inGameForThisSlot) syncBsoMuteImmediate()
             refreshDialogState()
         }
 
@@ -2437,18 +2876,22 @@ class MainActivity : Activity() {
         refreshDialogState()
 
         val builder = AlertDialog.Builder(this)
-            .setTitle("BSO Híbrida · ${activeSlot.title}")
+            .setTitle("BSO Híbrida · ${slot.title}")
             .setView(container)
             .setPositiveButton("Elegir carpeta .ogg") { _, _ ->
-                openBsoFolderPicker()
+                openBsoFolderPicker(slot)
             }
             .setNegativeButton("Cerrar", null)
 
         if (!bsoPlayer.folderUriString.isNullOrBlank()) {
             builder.setNeutralButton("Quitar carpeta") { _, _ ->
-                bsoPlayer.clearFolder(activeSlot)
-                syncBsoMuteImmediate()
-                updateBsoButton()
+                bsoPlayer.clearFolder(slot)
+                if (inGameForThisSlot) {
+                    syncBsoMuteImmediate()
+                    updateBsoButton()
+                } else {
+                    refreshLauncherCards()
+                }
                 Toast.makeText(this, "Carpeta BSO eliminada (modo Original).", Toast.LENGTH_SHORT).show()
             }
         }
@@ -2614,16 +3057,20 @@ class MainActivity : Activity() {
         }
     }
 
-    private fun detectConsoleAspectMode(): AspectMode {
-        val (rawW, rawH) = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
-            val bounds = windowManager.maximumWindowMetrics.bounds
-            bounds.width() to bounds.height()
+    private fun getCurrentWindowPixelSize(): Pair<Int, Int> {
+        return if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+            val bounds = windowManager.currentWindowMetrics.bounds
+            bounds.width().coerceAtLeast(1) to bounds.height().coerceAtLeast(1)
         } else {
             val dm = DisplayMetrics()
             @Suppress("DEPRECATION")
             windowManager.defaultDisplay.getRealMetrics(dm)
-            dm.widthPixels to dm.heightPixels
+            dm.widthPixels.coerceAtLeast(1) to dm.heightPixels.coerceAtLeast(1)
         }
+    }
+
+    private fun detectConsoleAspectMode(): AspectMode {
+        val (rawW, rawH) = getCurrentWindowPixelSize()
         val longSide = maxOf(rawW, rawH).toFloat()
         val shortSide = minOf(rawW, rawH).coerceAtLeast(1).toFloat()
         val screenRatio = longSide / shortSide
@@ -2631,18 +3078,57 @@ class MainActivity : Activity() {
         return when {
             screenRatio <= 1.07f -> AspectMode.RATIO_1_1   // ej. Anbernic RG Rotate (720x720)
             screenRatio <= 1.24f -> AspectMode.RATIO_8_7   // ej. Retroid Pocket Classic (1240x1080)
-            screenRatio <= 1.50f -> AspectMode.RATIO_4_3   // ej. consolas 4:3
-            else -> AspectMode.RATIO_16_9                  // ej. consolas y moviles panoramicos
+            screenRatio <= 1.50f -> AspectMode.RATIO_4_3   // ej. Retroid Pocket DUO inferior 4:3
+            else -> AspectMode.RATIO_16_9                  // ej. Retroid Pocket DUO superior 16:9
         }
     }
 
-    private fun loadSavedAspectMode(): AspectMode {
+    private fun saveAspectAutoPref(auto: Boolean) {
+        getSharedPreferences(PREFS_NAME, MODE_PRIVATE)
+            .edit()
+            .putBoolean(KEY_ASPECT_AUTO, auto)
+            .apply()
+    }
+
+    private fun loadAspectSettingsAndApply() {
         val prefs = getSharedPreferences(PREFS_NAME, MODE_PRIVATE)
-        val savedId = prefs.getInt(KEY_ASPECT_MODE_V2, KEY_UNSET)
-        if (savedId != KEY_UNSET) {
-            AspectMode.values().firstOrNull { it.id == savedId }?.let { return it }
+        aspectAutoMode = prefs.getBoolean(KEY_ASPECT_AUTO, true)
+        val detected = detectConsoleAspectMode()
+        val lastScreen = prefs.getInt(KEY_LAST_SCREEN_ASPECT, KEY_UNSET)
+        // Si la app se abrió en una pantalla diferente (ej. 16:9 <-> 4:3 en Retroid Pocket DUO),
+        // se adapta automáticamente a la nueva pantalla.
+        if (lastScreen != detected.id) {
+            prefs.edit().putInt(KEY_LAST_SCREEN_ASPECT, detected.id).apply()
+            aspectAutoMode = true
+            saveAspectAutoPref(true)
         }
-        return detectConsoleAspectMode()
+        val targetMode = if (aspectAutoMode) {
+            detected
+        } else {
+            val savedId = prefs.getInt(KEY_ASPECT_MODE_V2, KEY_UNSET)
+            AspectMode.values().firstOrNull { it.id == savedId } ?: detected
+        }
+        selectAspectMode(targetMode, persist = false)
+    }
+
+    private fun enableAutoAspectMode() {
+        aspectAutoMode = true
+        saveAspectAutoPref(true)
+        selectAspectMode(detectConsoleAspectMode(), persist = false)
+    }
+
+    private fun applyAutoAspectIfEnabled() {
+        val detected = detectConsoleAspectMode()
+        val prefs = getSharedPreferences(PREFS_NAME, MODE_PRIVATE)
+        val lastScreen = prefs.getInt(KEY_LAST_SCREEN_ASPECT, KEY_UNSET)
+        if (lastScreen != detected.id) {
+            prefs.edit().putInt(KEY_LAST_SCREEN_ASPECT, detected.id).apply()
+            aspectAutoMode = true
+            saveAspectAutoPref(true)
+        }
+        if (aspectAutoMode && activeMode != detected) {
+            selectAspectMode(detected, persist = false)
+        }
     }
 
     private fun selectAspectMode(mode: AspectMode, persist: Boolean = true) {
@@ -2664,15 +3150,30 @@ class MainActivity : Activity() {
 
     private fun setFullscreen(enabled: Boolean) {
         isFullscreen = enabled
-        headerLayout.visibility = if (enabled) View.GONE else View.VISIBLE
-        controlsBar.visibility = if (enabled) View.GONE else View.VISIBLE
+        grimoireOverlay.visibility = if (enabled) View.GONE else View.VISIBLE
 
-        if (!enabled) {
+        if (enabled) {
+            if (!isLauncherVisible) {
+                audioOutput.start()
+                bsoPlayer.setAppPaused(false)
+                viewportView.startRendering()
+            }
+        } else {
+            keyPadMask = 0
+            touchPadMask = 0
+            axisPadMask = 0
+            syncPadState()
+            viewportView.stopRendering()
+            audioOutput.pause()
+            bsoPlayer.setAppPaused(true)
             updateUiState()
+            updateBsoButton()
+            updateButtonStyles()
+            updateMuteButton()
+            updateControlsVisibility()
+            resumeGameButton.requestFocus()
         }
-        applySystemBarsVisibility(enabled)
-        headerLayout.requestApplyInsets()
-        controlsBar.requestApplyInsets()
+        applySystemBarsVisibility(true)
         viewportView.invalidate()
     }
 
@@ -2794,9 +3295,8 @@ class MainActivity : Activity() {
         lastReportedBgmId = curBgm
         updateTitleWithRoom(curRoom)
         statusText.text = summary
-        headerActionsRow.visibility = if (isLoaded) View.VISIBLE else View.GONE
         resetButton.visibility = if (isLoaded) View.VISIBLE else View.GONE
-        remapButton.visibility = if (isLoaded) View.VISIBLE else View.GONE
+        gameControlsButton.visibility = if (isLoaded) View.VISIBLE else View.GONE
         toggleControlsButton.visibility = if (isLoaded) View.VISIBLE else View.GONE
         muteButton.visibility = if (isLoaded) View.VISIBLE else View.GONE
         if (DEBUG_TOOLS_ENABLED) {
@@ -2807,37 +3307,55 @@ class MainActivity : Activity() {
     private fun updateControlsVisibility() {
         val visible = !isLauncherVisible && viewportView.withEngineLock { engine.isRomLoaded() } && showTouchControls
         touchControlsView.visibility = if (visible) View.VISIBLE else View.GONE
-        toggleControlsButton.text = if (showTouchControls) "Ocultar" else "Táctil"
+        toggleControlsButton.text = if (showTouchControls) "Táctil: ON" else "Táctil: OFF"
     }
 
     private fun updateMuteButton() {
-        muteButton.text = if (audioOutput.muted) "Mute" else "Audio"
+        muteButton.text = if (audioOutput.muted) "Sonido: OFF" else "Sonido: ON"
         muteButton.setTextColor(
-            Color.parseColor(if (audioOutput.muted) "#F87171" else "#34D399")
+            Color.parseColor(if (audioOutput.muted) "#F87171" else "#4ADE80")
         )
     }
 
     private fun updateButtonStyles() {
+        aspectAutoButton.background = if (aspectAutoMode) {
+            TrinidadTheme.goldSelectedButtonDrawable(this, radiusDp = 9f)
+        } else {
+            TrinidadTheme.stoneButtonDrawable(this, radiusDp = 9f)
+        }
+        aspectAutoButton.setTextColor(
+            if (aspectAutoMode) Color.parseColor("#1A1205")
+            else Color.parseColor(TrinidadTheme.TEXT_IVORY)
+        )
+
         aspectButtons.forEach { (mode, button) ->
-            val isSelected = (mode == activeMode)
-            button.background = if (isSelected) {
-                TrinidadTheme.goldSelectedButtonDrawable(this, radiusDp = 9f)
-            } else {
-                TrinidadTheme.stoneButtonDrawable(this, radiusDp = 9f)
+            val isSelected = (!aspectAutoMode && mode == activeMode)
+            val isAutoActive = (aspectAutoMode && mode == activeMode)
+            button.background = when {
+                isSelected -> TrinidadTheme.goldSelectedButtonDrawable(this, radiusDp = 9f)
+                isAutoActive -> TrinidadTheme.stoneButtonDrawable(
+                    this,
+                    topHex = "#2A3248",
+                    bottomHex = "#1A2233",
+                    borderHex = TrinidadTheme.GOLD_MID,
+                    radiusDp = 9f
+                )
+                else -> TrinidadTheme.stoneButtonDrawable(this, radiusDp = 9f)
             }
             button.setTextColor(
-                if (isSelected) Color.parseColor("#1A1205")
-                else Color.parseColor(TrinidadTheme.TEXT_IVORY)
+                when {
+                    isSelected -> Color.parseColor("#1A1205")
+                    isAutoActive -> Color.parseColor(TrinidadTheme.GOLD_BRIGHT)
+                    else -> Color.parseColor(TrinidadTheme.TEXT_IVORY)
+                }
             )
         }
     }
 
-    private fun createHeaderButton(
+    private fun createGrimoireButton(
         label: String,
-        bgHex: String,
         fgHex: String,
         borderHex: String = TrinidadTheme.GOLD_BORDER_IDLE,
-        isGold: Boolean = false,
         onClick: () -> Unit
     ): Button {
         return Button(this).apply {
@@ -2845,42 +3363,27 @@ class MainActivity : Activity() {
             isAllCaps = false
             minWidth = 0
             minimumWidth = 0
-            setTextSize(TypedValue.COMPLEX_UNIT_SP, 10f)
+            setTextSize(TypedValue.COMPLEX_UNIT_SP, 12f)
             setTypeface(typeface, Typeface.BOLD)
-            setPadding(dp(5), 0, dp(5), 0)
+            setPadding(dp(8), 0, dp(8), 0)
             setTextColor(Color.parseColor(fgHex))
-            background = if (isGold) {
-                TrinidadTheme.goldSelectedButtonDrawable(this@MainActivity, radiusDp = 8f)
-            } else {
-                TrinidadTheme.stoneButtonDrawable(
-                    this@MainActivity,
-                    topHex = bgHex,
-                    bottomHex = "#101521",
-                    borderHex = borderHex,
-                    radiusDp = 8f
-                )
-            }
+            isFocusable = true
+            background = TrinidadTheme.grimoireActionRowDrawable(
+                this@MainActivity,
+                selected = false,
+                accentHex = borderHex
+            )
             setOnClickListener { onClick() }
         }
     }
 
-    private fun headerBtnParams(): LinearLayout.LayoutParams {
-        return LinearLayout.LayoutParams(
-            LinearLayout.LayoutParams.WRAP_CONTENT,
-            dp(30)
-        ).apply {
-            marginStart = dp(4)
-        }
-    }
-
-    private fun headerActionBtnParams(): LinearLayout.LayoutParams {
+    private fun grimoireHalfBtnParams(isLeft: Boolean): LinearLayout.LayoutParams {
         return LinearLayout.LayoutParams(
             0,
-            dp(28),
+            dp(38),
             1f
         ).apply {
-            marginStart = dp(2)
-            marginEnd = dp(2)
+            if (isLeft) marginEnd = dp(3) else marginStart = dp(3)
         }
     }
 
@@ -2899,6 +3402,8 @@ class MainActivity : Activity() {
         private const val REQUEST_PICK_BSO_FOLDER = 1002
         private const val PREFS_NAME = "soleil_prefs"
         private const val KEY_ASPECT_MODE_V2 = "aspect_mode_v2"
+        private const val KEY_ASPECT_AUTO = "aspect_auto_v1"
+        private const val KEY_LAST_SCREEN_ASPECT = "last_screen_aspect_v1"
         private const val KEY_BIND_A = "bind_a"
         private const val KEY_BIND_B = "bind_b"
         private const val KEY_BIND_C = "bind_c"

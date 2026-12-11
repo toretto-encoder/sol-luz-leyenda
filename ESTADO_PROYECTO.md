@@ -1,6 +1,6 @@
 # Estado del Proyecto — Sol, Luz y Leyenda (Trilogía RPG Mega Drive para Android)
 
-> Última actualización: **Fase 9A — Edición Definitiva («La Trinidad Dorada»): Launcher adaptativo + Menú en partida estilo Grimorio** (en pruebas en Android; **Trilogía cerrada al 100 % en `4:3`, `16:9`, `8:7` y `1:1` + BSO remasterizadas sin tocar nada del motor C++**). Siguiente en Fase 9: Save States, Filtros visuales (CRT/Scanlines/LCD), Vibración háptica, Remapeo independiente por juego, Sistema de logros offline (Opción C Híbrida + capturas + tarjeta Telegram), Exportar/Importar `.sllbackup`, Sección oficial de Cheats y retirada final de `DEBUG_TOOLS_ENABLED`.
+> Última actualización: **Fase 9B — Edición Definitiva («La Trinidad Dorada»): Fullscreen real, auto-resolución multi-pantalla, Menú Grimorio centrado, Continuar partida, Controles globales + por acción y BSO en Launcher** (en pruebas en Android; **motor C++ de los 3 juegos 100 % intacto**).
 
 ## 1. ROMs locales analizadas (NUNCA suben a GitHub — bloqueadas en `.gitignore`)
 - **`rom_local/Soleil (Spain).md`**: `2 MB` (`GM MK-01182-00`, oct 1994), binario directo, Región `'E'` (PAL → motor a 60 Hz), 3 botones (`'J'`), SRAM `8 KB` (`0x200001–0x203FFF`), checksum `0x9878`.
@@ -794,7 +794,20 @@
   3. **Menú en partida superpuesto estilo Grimorio (`MainActivity.kt`, `TrinidadTheme.kt`):**
      - `gameRootLayout` convertido a `FrameLayout` para que el menú (`Select` / `Atrás`) flote superpuesto sobre el juego sin encoger ni mover el `ViewportView`, con bordes dorados, mini-medallón del juego activo y botones estilo piedra tallada/oro metálico conservando todas las funciones actuales (`Debug` aún activo hasta el cierre de Fase 9).
   4. **APK Fase 9A (`NativeEngine.kt`, `build.gradle.kts`, `android-apk.yml`):**
-     - Títulos `Soleil 9A`, `Thor 9A`, `Light 9A` y artefacto `sol-luz-leyenda-fase9a-debug.apk` (`versionCode = 104`, `versionName = "1.0.0-fase9a"`).
+     - Títulos `Soleil 9A`, `Thor 9A`, `Light 9A` y artefacto `sol-luz-leyenda-fase9a-debug.apk` (`versionCode = 104`, `versionName = "1.0.0-fase9a"`, commit `67da5d1` con artes originales aprobados).
+- **Fase 9B (en curso — Pulido total del Launcher y Menú Grimorio «La Trinidad Dorada»; motor C++ 100 % intacto):**
+  1. **Pantalla completa inmersiva 100 % en toda la app (`MainActivity.kt`, `themes.xml`):**
+     - Oculta permanentemente las barras superior e inferior de Android en el Launcher, el juego y el Menú Grimorio (sin recortes en `1:1` RG Rotate ni franjas de sistema).
+  2. **Adaptación automática de resolución en doble pantalla (`MainActivity.kt`):**
+     - Lee `windowManager.currentWindowMetrics.bounds` (en lugar de `maximumWindowMetrics`) y activa modo `Auto` por defecto; al cambiar de pantalla (ej. `16:9` ↔ `4:3` en Retroid Pocket DUO) adapta automáticamente tanto el Launcher como la relación de aspecto del juego (manteniendo selector `Auto / 4:3 / 16:9 / 8:7 / 1:1` en el Grimorio).
+  3. **Menú en partida estilo Grimorio centrado + «Continuar partida» en Launcher (`MainActivity.kt`, `TrinidadTheme.kt`):**
+     - Sustituye las dos barras antiguas de Debug por un panel modal Grimorio centrado sobre la partida pausada/oscurecida (navegable con mando y táctil): `▶ Reanudar partida`, `Controles del juego`, `BSO`, `Sonido`, `Táctil`, `Relación de aspecto`, `Reiniciar juego`, `Debug` (temporal) y **`Volver al menú principal`** (retirados `Juegos` y `Salir` de dentro del juego).
+     - Al volver al Launcher, la partida queda suspendida en memoria (guardando SRAM) y aparece **`▶ Continuar partida · <Juego>`** (y botón `Continuar` en su tarjeta) para reanudar exactamente en el mismo fotograma.
+  4. **Controles en dos niveles + BSO por juego desde el Launcher (`MainActivity.kt`, `BsoPlayer.kt`):**
+     - Botón **`Controles`** en el pie del Launcher para mapear globalmente `A/B/C/X/Y/Z/Mode/Start/Menú` compartido por los 3 juegos; dentro del Grimorio de cada juego, **`Controles del juego`** permite reasignar cada acción concreta (`Espada`, `Saltar`, `Magia`, `Mapa`, `Inventario`, etc.) de forma independiente por juego.
+     - Botón **`BSO` / `BSO♪`** añadido junto a `ROM` en cada tarjeta del Launcher para configurar carpetas `.ogg` y volumen por juego directamente sin entrar en partida.
+  5. **APK Fase 9B (`NativeEngine.kt`, `build.gradle.kts`, `android-apk.yml`):**
+     - Títulos `Soleil 9B`, `Thor 9B`, `Light 9B` y artefacto `sol-luz-leyenda-fase9b-debug.apk` (`versionCode = 105`, `versionName = "1.0.1-fase9b"`).
 
 ## 3. Resumen del estado actual y hoja de ruta
 - **Launcher y juegos:** Pantalla **«Sol, Luz y Leyenda»** con *Soleil*, *The Story of Thor* y *Light Crusader* funcionando a 60 Hz, ROM y guardado SRAM independientes por juego (`soleil_save.srm`, `thor_save.srm`, `lightcrusader_save.srm`).
