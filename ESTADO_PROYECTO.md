@@ -1,6 +1,6 @@
 # Estado del Proyecto — Sol, Luz y Leyenda (Trilogía RPG Mega Drive para Android)
 
-> Última actualización: **Fase 9J — Pastilla flotante contextual multi-modo en los 3 juegos**: *The Story of Thor* restaurada en Selector de Diario y Diario (`Start`) sin salir en gameplay; *Light Crusader* con textos exactos por pantalla (`[Aceptar] · [START] Volver` en `MENU` y accesos directos, `[START] Volver` en `MAPA`, `[Aceptar] · [Atrás]` en submenús y diálogos `¿Guardar? [SI]/[NO]`). Motor gráfico/audio 100 % intacto.
+> Última actualización: **Fase 9K — Detección matemática exacta de la pastilla flotante en *The Story of Thor* (`$FF185D`) y pila real de submenús de *Light Crusader* (`$FFEC12` + `$FFEC14+depth`, sin título `0x0C` y modo `[Atrás]` solo en Mapa desde pausa)** (en pruebas en Android; motor gráfico/audio 100 % intacto).
 
 ## 1. ROMs locales analizadas (NUNCA suben a GitHub — bloqueadas en `.gitignore`)
 - **`rom_local/Soleil (Spain).md`**: `2 MB` (`GM MK-01182-00`, oct 1994), binario directo, Región `'E'` (PAL → motor a 60 Hz), 3 botones (`'J'`), SRAM `8 KB` (`0x200001–0x203FFF`), checksum `0x9878`.
@@ -890,7 +890,15 @@
      - ***The Story of Thor* (`2`):** `[Aceptar] · [Atrás]` en Selector de Diario (`!thorCtx_.active`), Diario (`Start`), Mapa, Armas y Objetos, desapareciendo al 100 % en gameplay.
      - ***Light Crusader*:** `MENU` principal y accesos directos Inventario/Magia sin padre (`3`) → `[Aceptar] · [START] Volver`; `MAPA` (`4`) → `[START] Volver`; submenús desde `MENU`, selector `INICIO`/`SELECCIONAR` y diálogos `¿Guardar? [SI]/[NO]` (`$EB88`/`$EB8A`, `2`) → `[Aceptar] · [Atrás]`.
   2. **APK Fase 9J (`NativeEngine.kt`, `build.gradle.kts`, `android-apk.yml`):**
-     - Títulos `Soleil 9J`, `Thor 9J`, `Light 9J` y artefacto `sol-luz-leyenda-fase9j-debug.apk` (`versionCode = 113`, `versionName = "1.0.9-fase9j"`).
+     - Títulos `Soleil 9J`, `Thor 9J`, `Light 9J` y artefacto `sol-luz-leyenda-fase9j-debug.apk` (`versionCode = 113`, `versionName = "1.0.9-fase9j"`, commit `02a76a4`).
+- **Fase 9K (en curso — Precisión 100 % de la pastilla flotante en *The Story of Thor* y *Light Crusader*):**
+  1. ***The Story of Thor* (`core/src/vdp.cpp`):**
+     - Detecta la bandera oficial de menú/pausa **`$FF185D`** (limpiada al salir en `0x3EC4`), mostrando `[Aceptar] · [Atrás]` en el Selector de Diario y en **todos** los menús en partida (`Start` vertical, `Weapon`, `Item`, `Map`, `Diary`), desapareciendo al 100 % en gameplay.
+  2. ***Light Crusader* (`core/src/vdp.cpp`, `MainActivity.kt`):**
+     - Retirado `mainMode == 0x000C` (pantalla de título `PRESS START`).
+     - Lee la profundidad real de la pila de menús **`$FFEC12`** (`0` = raíz, `4+` = submenú) y la pantalla activa **`$FFEC14 + depth`**: `MENU` y accesos directos `INVENTARIO`/`MAGIA` → `[Aceptar] · [START] Volver`; submenús desde `MENU` → `[Aceptar] · [Atrás]`; `MAPA` por acceso directo → `[START] Volver`; `MAPA` desde `MENU` → solo `[Atrás]` (modo `5`).
+  3. **APK Fase 9K (`NativeEngine.kt`, `build.gradle.kts`, `android-apk.yml`):**
+     - Títulos `Soleil 9K`, `Thor 9K`, `Light 9K` y artefacto `sol-luz-leyenda-fase9k-debug.apk` (`versionCode = 114`, `versionName = "1.0.10-fase9k"`).
 
 ## 3. Resumen del estado actual y hoja de ruta
 - **Launcher y juegos:** Pantalla **«Sol, Luz y Leyenda»** con *Soleil*, *The Story of Thor* y *Light Crusader* funcionando a 60 Hz, ROM y guardado SRAM independientes por juego (`soleil_save.srm`, `thor_save.srm`, `lightcrusader_save.srm`).

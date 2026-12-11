@@ -104,9 +104,10 @@ bool Vdp::isLightCrusaderMapActive() const {
 int Vdp::getInGameMenuHintMode() const {
     // 0 = oculta
     // 1 = [Aceptar] (Soleil)
-    // 2 = [Aceptar] · [Atrás] (Thor diario/menús; LC selector, submenús desde MENU, diálogos SI/NO)
-    // 3 = [Aceptar] · [START] Volver (LC menú raíz MENU y accesos directos Inventario/Magia)
-    // 4 = [START] Volver (LC Mapa)
+    // 2 = [Aceptar] · [Atrás] (Thor diario/pausa/menús; LC selector, submenús desde MENU, diálogos SI/NO)
+    // 3 = [Aceptar] · [START] Volver (LC MENU principal y accesos directos Inventario/Magia)
+    // 4 = [START] Volver (LC Mapa abierto por acceso directo)
+    // 5 = [Atrás] (LC Mapa abierto desde MENU de pausa)
     if (rom_ == nullptr || !rom_->isLoaded() || workRam_ == nullptr) {
         return 0;
     }
@@ -119,39 +120,36 @@ int Vdp::getInGameMenuHintMode() const {
     }
     if (gid == GameId::StoryOfThor) {
         const uint16_t mainState = readWramWord(0x10AEU);
-        // En gameplay normal thorCtx_.active == true y $185E/$1983/Window estan a 0.
-        // En Selector de Diario (0x0008 con !thorCtx_.active) y en Diario/Pausa/Mapa/Armas/Objetos
-        // durante la partida (0x0008/0x000C con !thorCtx_.active o flags activos), mostrar la pastilla.
+        // Selector de Diario (0x0008 con !thorCtx_.active) o menú de pausa/armas/objetos/mapa ($FF185D != 0)
         if (mainState == 0x0008U || mainState == 0x000CU) {
-            const bool menuOrDiary = !thorCtx_.active ||
-                                     workRam_[0x185EU] != 0U ||
-                                     workRam_[0x1983U] != 0U ||
-                                     (regs_[18] & 0x1FU) != 0U;
-            return menuOrDiary ? 2 : 0;
+            const bool inMenu = !thorCtx_.active ||
+                                workRam_[0x185DU] != 0U ||
+                                workRam_[0x185EU] != 0U;
+            return inMenu ? 2 : 0;
         }
         return 0;
     }
     if (gid == GameId::LightCrusader) {
         const uint16_t mainMode = readWramWord(0xEA04U);
         const uint8_t ea06 = static_cast<uint8_t>(readWramWord(0xEA06U) & 0xFFU);
-        if (mainMode == 0x000CU || mainMode == 0x0010U || mainMode == 0x0014U ||
-            mainMode == 0x0018U || mainMode == 0x0020U) {
+        // Selector INICIO/SELECCIONAR (0x10..0x18) y pausa (0x20); omitir 0x0C (pantalla de título)
+        if (mainMode == 0x0010U || mainMode == 0x0014U || mainMode == 0x0018U || mainMode == 0x0020U) {
             return 2;
         }
         if (mainMode == 0x001CU) {
-            // Menu de pausa y todos sus submenus (ea06 == 0x14..0x1A)
+            // Menu de pausa y todos sus submenus (ea06 == 0x14..0x1A):
+            // $FFEC12 = profundidad de pila (0 = raiz, 4+ = submenu);
+            // $FFEC14 + depth = puntero de pantalla activa actual.
             if (ea06 >= 0x14U && ea06 <= 0x1AU) {
-                const uint32_t ec14 = (static_cast<uint32_t>(readWramWord(0xEC14U)) << 16) |
-                                      static_cast<uint32_t>(readWramWord(0xEC16U));
-                const uint32_t ec10 = (static_cast<uint32_t>(readWramWord(0xEC10U)) << 16) |
-                                      static_cast<uint32_t>(readWramWord(0xEC12U));
-                if (ec14 == 0x00027172U) {
-                    return 4; // MAPA: solo [START] Volver
+                const uint16_t depth = readWramWord(0xEC12U);
+                const uint16_t ptrAddr = static_cast<uint16_t>(0xEC14U + (depth & 0x001CU));
+                const uint32_t activeScreen = (static_cast<uint32_t>(readWramWord(ptrAddr)) << 16) |
+                                              static_cast<uint32_t>(readWramWord(static_cast<uint16_t>(ptrAddr + 2U)));
+                const bool isMap = (activeScreen == 0x00027172U);
+                if (depth == 0U) {
+                    return isMap ? 4 : 3;
                 }
-                if (ec14 == 0x000266A8U || ec10 == 0U) {
-                    return 3; // MENU principal o acceso directo sin pantalla padre: [Aceptar] · [START] Volver
-                }
-                return 2; // Submenu abierto desde MENU: [Aceptar] · [Atrás]
+                return isMap ? 5 : 2;
             }
             // Dialogos SI/NO (ej. ¿Guardar?) o cuadro de texto interactivo ($EB88/$EB8A/$EBAA bit 6)
             if (readWramWord(0xEB88U) != 0U || readWramWord(0xEB8AU) != 0U ||

@@ -1981,6 +1981,10 @@ class MainActivity : Activity() {
                 "[$acc] Aceptar   ·   [$startLbl] Volver"
             }
             4 -> "[$startLbl] Volver"
+            5 -> {
+                val can = effectiveButtonLabel(slot, PadBits.B, "B")
+                "[$can] Atrás"
+            }
             else -> ""
         }
     }
