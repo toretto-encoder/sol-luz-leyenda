@@ -57,12 +57,11 @@ class MainActivity : Activity() {
     private lateinit var muteButton: Button
     private lateinit var bsoButton: Button
     private lateinit var returnLauncherButton: Button
-    private lateinit var aspectAutoButton: Button
+    private lateinit var aspectMenuButton: Button
     private lateinit var continueSessionButton: Button
     private lateinit var globalControlsButton: Button
     private lateinit var launcherExitButton: Button
 
-    private val aspectButtons = mutableMapOf<AspectMode, Button>()
     private val launcherCards = mutableMapOf<GameSlot, LauncherCardViews>()
 
     private var activeSlot: GameSlot = GameSlot.SOLEIL
@@ -185,10 +184,18 @@ class MainActivity : Activity() {
                 false
             }
         }
-        touchControlsView = TouchControlsView(this) { mask ->
-            touchPadMask = mask
-            syncPadState()
-        }
+        touchControlsView = TouchControlsView(
+            context = this,
+            onTouchMaskChanged = { mask ->
+                touchPadMask = mask
+                syncPadState()
+            },
+            onMenuRequested = {
+                if (!isLauncherVisible && isFullscreen) {
+                    setFullscreen(false)
+                }
+            }
+        )
 
         rootFrame = FrameLayout(this).apply {
             setBackgroundColor(Color.parseColor(TrinidadTheme.BG_VOID))
@@ -369,60 +376,12 @@ class MainActivity : Activity() {
         row2.addView(muteButton, grimoireHalfBtnParams(isLeft = true))
         row2.addView(toggleControlsButton, grimoireHalfBtnParams(isLeft = false))
 
-        // Sección Pantalla: Auto / 4:3 / 16:9 / 8:7 / 1:1
-        val screenLabel = TextView(this).apply {
-            text = "Relación de aspecto"
-            setTextColor(Color.parseColor(TrinidadTheme.GOLD_MUTED))
-            setTextSize(TypedValue.COMPLEX_UNIT_SP, 11f)
-            typeface = Typeface.create(Typeface.SERIF, Typeface.BOLD)
-            setPadding(dp(2), dp(8), 0, dp(4))
+        // Fila 3: Relación de aspecto (submenú)
+        aspectMenuButton = createGrimoireButton("Pantalla: Auto", TrinidadTheme.GOLD_BRIGHT) {
+            openAspectRatioMenu()
         }
 
-        val aspectRow = LinearLayout(this).apply {
-            orientation = LinearLayout.HORIZONTAL
-            gravity = Gravity.CENTER
-        }
-
-        aspectAutoButton = Button(this).apply {
-            text = "Auto"
-            isAllCaps = false
-            minWidth = 0
-            minimumWidth = 0
-            setPadding(0, 0, 0, 0)
-            setTextSize(TypedValue.COMPLEX_UNIT_SP, 11.5f)
-            setTypeface(typeface, Typeface.BOLD)
-            isFocusable = true
-            setOnClickListener { enableAutoAspectMode() }
-        }
-        aspectRow.addView(
-            aspectAutoButton,
-            LinearLayout.LayoutParams(0, dp(34), 1f).apply { setMargins(dp(2), 0, dp(2), 0) }
-        )
-
-        AspectMode.values().forEach { mode ->
-            val button = Button(this).apply {
-                text = mode.label
-                isAllCaps = false
-                minWidth = 0
-                minimumWidth = 0
-                setPadding(0, 0, 0, 0)
-                setTextSize(TypedValue.COMPLEX_UNIT_SP, 11.5f)
-                setTypeface(typeface, Typeface.BOLD)
-                isFocusable = true
-                setOnClickListener {
-                    aspectAutoMode = false
-                    saveAspectAutoPref(false)
-                    selectAspectMode(mode)
-                }
-            }
-            aspectButtons[mode] = button
-            aspectRow.addView(
-                button,
-                LinearLayout.LayoutParams(0, dp(34), 1f).apply { setMargins(dp(2), 0, dp(2), 0) }
-            )
-        }
-
-        // Fila 3: Reiniciar juego | Debug (solo temporal)
+        // Fila 4: Reiniciar juego | Debug (solo temporal)
         resetButton = createGrimoireButton("Reiniciar juego", "#FBBF24") {
             confirmResetGame()
         }
@@ -486,13 +445,14 @@ class MainActivity : Activity() {
         )
         grimoireCard.addView(
             row2,
-            LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT)
-        )
-        grimoireCard.addView(screenLabel)
-        grimoireCard.addView(
-            aspectRow,
             LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT).apply {
-                bottomMargin = dp(8)
+                bottomMargin = dp(6)
+            }
+        )
+        grimoireCard.addView(
+            aspectMenuButton,
+            LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, dp(38)).apply {
+                bottomMargin = dp(6)
             }
         )
         grimoireCard.addView(
@@ -1400,12 +1360,9 @@ class MainActivity : Activity() {
             bsoButton,
             muteButton,
             toggleControlsButton,
-            aspectAutoButton
+            aspectMenuButton,
+            resetButton
         )
-        AspectMode.values().forEach { mode ->
-            aspectButtons[mode]?.let { list.add(it) }
-        }
-        list.add(resetButton)
         if (DEBUG_TOOLS_ENABLED) {
             list.add(debugButton)
         }
@@ -1427,6 +1384,7 @@ class MainActivity : Activity() {
         gameControlsButton.background = TrinidadTheme.grimoireActionRowDrawable(this, selected = false)
         muteButton.background = TrinidadTheme.grimoireActionRowDrawable(this, selected = false)
         toggleControlsButton.background = TrinidadTheme.grimoireActionRowDrawable(this, selected = false)
+        aspectMenuButton.background = TrinidadTheme.grimoireActionRowDrawable(this, selected = false)
         resetButton.background = TrinidadTheme.grimoireActionRowDrawable(this, selected = false)
         if (DEBUG_TOOLS_ENABLED) {
             debugButton.background = TrinidadTheme.grimoireActionRowDrawable(this, selected = false, accentHex = "#8B5CF6")
@@ -1450,14 +1408,6 @@ class MainActivity : Activity() {
             returnLauncherButton -> {
                 returnLauncherButton.background = TrinidadTheme.goldSelectedButtonDrawable(this, radiusDp = 11f)
                 returnLauncherButton.setTextColor(Color.parseColor("#1A1205"))
-            }
-            aspectAutoButton -> {
-                aspectAutoButton.background = TrinidadTheme.goldSelectedButtonDrawable(this, radiusDp = 9f)
-                aspectAutoButton.setTextColor(Color.parseColor("#1A1205"))
-            }
-            in aspectButtons.values -> {
-                focusedBtn.background = TrinidadTheme.goldSelectedButtonDrawable(this, radiusDp = 9f)
-                focusedBtn.setTextColor(Color.parseColor("#1A1205"))
             }
             else -> {
                 focusedBtn.background = TrinidadTheme.grimoireActionRowDrawable(
@@ -1897,22 +1847,21 @@ class MainActivity : Activity() {
 
     private fun actionsForSlot(slot: GameSlot): List<GameActionSpec> = when (slot) {
         GameSlot.SOLEIL -> listOf(
-            GameActionSpec(PadBits.A, "Habilidad Animal 1", "Botón A"),
-            GameActionSpec(PadBits.B, "Espada / Acción / Hablar", "Botón B"),
-            GameActionSpec(PadBits.C, "Saltar / Habilidad Animal 2", "Botón C")
+            GameActionSpec(PadBits.A, "Espada / Hablar / Acción", "Botón A"),
+            GameActionSpec(PadBits.B, "Saltar", "Botón B"),
+            GameActionSpec(PadBits.C, "Habilidad Animal", "Botón C")
         )
         GameSlot.STORY_OF_THOR -> listOf(
             GameActionSpec(PadBits.A, "Invocar / Magia Espíritu", "Botón A"),
             GameActionSpec(PadBits.B, "Atacar / Hablar / Coger", "Botón B"),
-            GameActionSpec(PadBits.C, "Saltar", "Botón C"),
-            GameActionSpec(PadBits.X, "Menú Objetos", "Botón X"),
+            GameActionSpec(PadBits.C, "Saltar / Esquivar", "Botón C"),
+            GameActionSpec(PadBits.X, "Mapa", "Botón X"),
             GameActionSpec(PadBits.Y, "Menú Armas", "Botón Y"),
-            GameActionSpec(PadBits.Z, "Mapa", "Botón Z"),
-            GameActionSpec(PadBits.MODE, "Menú rápido", "Botón Mode")
+            GameActionSpec(PadBits.Z, "Menú Objetos", "Botón Z")
         )
         GameSlot.LIGHT_CRUSADER -> listOf(
-            GameActionSpec(PadBits.A, "Espada / Atacar", "Botón A"),
-            GameActionSpec(PadBits.B, "Usar / Acción / Magia", "Botón B"),
+            GameActionSpec(PadBits.A, "Magia", "Botón A"),
+            GameActionSpec(PadBits.B, "Espada / Hablar", "Botón B"),
             GameActionSpec(PadBits.C, "Saltar", "Botón C"),
             GameActionSpec(PadBits.X, "Mapa", "Botón X"),
             GameActionSpec(PadBits.Y, "Inventario", "Botón Y"),
@@ -3537,38 +3486,39 @@ class MainActivity : Activity() {
         )
     }
 
-    private fun updateButtonStyles() {
-        aspectAutoButton.background = if (aspectAutoMode) {
-            TrinidadTheme.goldSelectedButtonDrawable(this, radiusDp = 9f)
-        } else {
-            TrinidadTheme.stoneButtonDrawable(this, radiusDp = 9f)
-        }
-        aspectAutoButton.setTextColor(
-            if (aspectAutoMode) Color.parseColor("#1A1205")
-            else Color.parseColor(TrinidadTheme.TEXT_IVORY)
+    private fun openAspectRatioMenu() {
+        val detected = detectConsoleAspectMode()
+        val items = listOf(
+            "Auto — Pantalla actual (${detected.label})" + if (aspectAutoMode) "  ✓" else "",
+            "4:3 — Clásico Mega Drive" + if (!aspectAutoMode && activeMode == AspectMode.RATIO_4_3) "  ✓" else "",
+            "16:9 — Panorámico" + if (!aspectAutoMode && activeMode == AspectMode.RATIO_16_9) "  ✓" else "",
+            "8:7 — Pantalla casi cuadrada" + if (!aspectAutoMode && activeMode == AspectMode.RATIO_8_7) "  ✓" else "",
+            "1:1 — Pantalla cuadrada" + if (!aspectAutoMode && activeMode == AspectMode.RATIO_1_1) "  ✓" else ""
         )
-
-        aspectButtons.forEach { (mode, button) ->
-            val isSelected = (!aspectAutoMode && mode == activeMode)
-            val isAutoActive = (aspectAutoMode && mode == activeMode)
-            button.background = when {
-                isSelected -> TrinidadTheme.goldSelectedButtonDrawable(this, radiusDp = 9f)
-                isAutoActive -> TrinidadTheme.stoneButtonDrawable(
-                    this,
-                    topHex = "#2A3248",
-                    bottomHex = "#1A2233",
-                    borderHex = TrinidadTheme.GOLD_MID,
-                    radiusDp = 9f
-                )
-                else -> TrinidadTheme.stoneButtonDrawable(this, radiusDp = 9f)
+        GrimoireDialog.showList(
+            activity = this,
+            title = "Relación de aspecto",
+            subtitle = "Auto se adapta al instante a la pantalla en la que juegas",
+            items = items
+        ) { which ->
+            when (which) {
+                0 -> enableAutoAspectMode()
+                1 -> { aspectAutoMode = false; saveAspectAutoPref(false); selectAspectMode(AspectMode.RATIO_4_3) }
+                2 -> { aspectAutoMode = false; saveAspectAutoPref(false); selectAspectMode(AspectMode.RATIO_16_9) }
+                3 -> { aspectAutoMode = false; saveAspectAutoPref(false); selectAspectMode(AspectMode.RATIO_8_7) }
+                4 -> { aspectAutoMode = false; saveAspectAutoPref(false); selectAspectMode(AspectMode.RATIO_1_1) }
             }
-            button.setTextColor(
-                when {
-                    isSelected -> Color.parseColor("#1A1205")
-                    isAutoActive -> Color.parseColor(TrinidadTheme.GOLD_BRIGHT)
-                    else -> Color.parseColor(TrinidadTheme.TEXT_IVORY)
-                }
-            )
+            if (!isFullscreen) {
+                refreshGrimoireFocusVisuals()
+            }
+        }
+    }
+
+    private fun updateButtonStyles() {
+        aspectMenuButton.text = if (aspectAutoMode) {
+            "Pantalla: Auto (${activeMode.label})"
+        } else {
+            "Pantalla: ${activeMode.label}"
         }
     }
 

@@ -48,7 +48,18 @@ object GrimoireDialog {
         val rowButtons = mutableListOf<Button>()
         var selectedIdx = 0
 
+        val closeBtn = Button(activity).apply {
+            text = "Cerrar"
+            isAllCaps = false
+            setTextSize(TypedValue.COMPLEX_UNIT_SP, 12.5f)
+            setTypeface(typeface, Typeface.BOLD)
+            setOnClickListener { dialog.dismiss() }
+        }
+
         fun refreshRowSelection() {
+            val totalCount = rowButtons.size + 1
+            if (selectedIdx !in 0 until totalCount) selectedIdx = 0
+
             rowButtons.forEachIndexed { idx, btn ->
                 val isSel = (idx == selectedIdx)
                 btn.background = TrinidadTheme.grimoireActionRowDrawable(
@@ -60,6 +71,27 @@ object GrimoireDialog {
                     Color.parseColor(if (isSel) TrinidadTheme.GOLD_BRIGHT else TrinidadTheme.TEXT_IVORY)
                 )
             }
+
+            val closeSelected = (selectedIdx == rowButtons.size)
+            closeBtn.background = if (closeSelected) {
+                TrinidadTheme.stoneButtonDrawable(
+                    activity,
+                    topHex = "#991B1B",
+                    bottomHex = "#6B1418",
+                    borderHex = TrinidadTheme.GOLD_BRIGHT,
+                    radiusDp = 10f
+                )
+            } else {
+                TrinidadTheme.stoneButtonDrawable(
+                    activity,
+                    topHex = "#5A1A20",
+                    bottomHex = "#380E12",
+                    borderHex = "#B85A5A",
+                    radiusDp = 10f
+                )
+            }
+            closeBtn.setTextColor(Color.parseColor(if (closeSelected) "#FFFFFF" else "#FDE2E2"))
+
             if (selectedIdx in rowButtons.indices) {
                 val target = rowButtons[selectedIdx]
                 target.post {
@@ -95,7 +127,7 @@ object GrimoireDialog {
         }
 
         scroll.addView(listLayout)
-        val maxListHeight = (activity.resources.displayMetrics.heightPixels * 0.56f).toInt()
+        val maxListHeight = (activity.resources.displayMetrics.heightPixels * 0.54f).toInt()
         card.addView(
             scroll,
             LinearLayout.LayoutParams(
@@ -108,15 +140,6 @@ object GrimoireDialog {
             }
         )
 
-        val closeBtn = Button(activity).apply {
-            text = "Cerrar"
-            isAllCaps = false
-            setTextColor(Color.parseColor(TrinidadTheme.GOLD_MUTED))
-            setTextSize(TypedValue.COMPLEX_UNIT_SP, 12.5f)
-            setTypeface(typeface, Typeface.BOLD)
-            background = TrinidadTheme.stoneButtonDrawable(activity, radiusDp = 10f)
-            setOnClickListener { dialog.dismiss() }
-        }
         card.addView(
             closeBtn,
             LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, dp(activity, 36)).apply {
@@ -128,29 +151,26 @@ object GrimoireDialog {
         dialog.setContentView(wrapCard(activity, card))
 
         var lastAxisDir = 0
+        val totalNavCount = rowButtons.size + 1
         dialog.setOnKeyListener { _, keyCode, event ->
             if (event.action != KeyEvent.ACTION_DOWN || event.repeatCount != 0) return@setOnKeyListener false
             when (keyCode) {
                 KeyEvent.KEYCODE_DPAD_UP, KeyEvent.KEYCODE_W -> {
-                    if (rowButtons.isNotEmpty()) {
-                        selectedIdx = (selectedIdx - 1 + rowButtons.size) % rowButtons.size
-                        refreshRowSelection()
-                    }
+                    selectedIdx = (selectedIdx - 1 + totalNavCount) % totalNavCount
+                    refreshRowSelection()
                     true
                 }
                 KeyEvent.KEYCODE_DPAD_DOWN, KeyEvent.KEYCODE_S -> {
-                    if (rowButtons.isNotEmpty()) {
-                        selectedIdx = (selectedIdx + 1) % rowButtons.size
-                        refreshRowSelection()
-                    }
+                    selectedIdx = (selectedIdx + 1) % totalNavCount
+                    refreshRowSelection()
                     true
                 }
                 KeyEvent.KEYCODE_BUTTON_A,
                 KeyEvent.KEYCODE_BUTTON_START,
                 KeyEvent.KEYCODE_ENTER,
                 KeyEvent.KEYCODE_DPAD_CENTER -> {
+                    dialog.dismiss()
                     if (selectedIdx in rowButtons.indices) {
-                        dialog.dismiss()
                         onSelected(selectedIdx)
                     }
                     true
@@ -165,8 +185,7 @@ object GrimoireDialog {
 
         card.setOnGenericMotionListener { _, event ->
             if ((event.source and InputDevice.SOURCE_JOYSTICK) == InputDevice.SOURCE_JOYSTICK &&
-                event.action == MotionEvent.ACTION_MOVE &&
-                rowButtons.isNotEmpty()
+                event.action == MotionEvent.ACTION_MOVE
             ) {
                 val y = event.getAxisValue(MotionEvent.AXIS_Y)
                 val hatY = event.getAxisValue(MotionEvent.AXIS_HAT_Y)
@@ -176,7 +195,7 @@ object GrimoireDialog {
                     else -> 0
                 }
                 if (dir != 0 && dir != lastAxisDir) {
-                    selectedIdx = (selectedIdx + dir + rowButtons.size) % rowButtons.size
+                    selectedIdx = (selectedIdx + dir + totalNavCount) % totalNavCount
                     refreshRowSelection()
                 }
                 lastAxisDir = dir

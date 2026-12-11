@@ -1,6 +1,6 @@
 # Estado del Proyecto — Sol, Luz y Leyenda (Trilogía RPG Mega Drive para Android)
 
-> Última actualización: **Fase 9C — Edición Definitiva («La Trinidad Dorada»): Diálogos Grimorio, navegación 100 % con mando en Launcher/Grimorio, asistente único A-B-C-X-Y-Z, acciones corregidas por juego y mando táctil estilo Mega Drive real** (en pruebas en Android; **motor C++ de los 3 juegos 100 % intacto**).
+> Última actualización: **Fase 9D — Edición Definitiva («La Trinidad Dorada»): Acciones oficiales verificadas en los 3 juegos, botón Cerrar navegable y destacado, submenú de Relación de aspecto, mando táctil Mega Drive con letras inclinadas + flechas diagonales y botón MENÚ discreto** (en pruebas en Android; **motor C++ de los 3 juegos 100 % intacto**).
 
 ## 1. ROMs locales analizadas (NUNCA suben a GitHub — bloqueadas en `.gitignore`)
 - **`rom_local/Soleil (Spain).md`**: `2 MB` (`GM MK-01182-00`, oct 1994), binario directo, Región `'E'` (PAL → motor a 60 Hz), 3 botones (`'J'`), SRAM `8 KB` (`0x200001–0x203FFF`), checksum `0x9878`.
@@ -820,7 +820,21 @@
   4. **Controles táctiles estilo mando real de Mega Drive (`TouchControlsView.kt`):**
      - Cruceta circular con aro cóncavo y 4 flechas triangulares grabadas, botones `A/B/C` negros brillantes en arco abajo, `X/Y/Z` gris plata más pequeños en arco arriba (6 botones), botón `START` azul-lavanda con etiqueta superior y `MODE` discreto.
   5. **APK Fase 9C (`NativeEngine.kt`, `build.gradle.kts`, `android-apk.yml`):**
-     - Títulos `Soleil 9C`, `Thor 9C`, `Light 9C` y artefacto `sol-luz-leyenda-fase9c-debug.apk` (`versionCode = 106`, `versionName = "1.0.2-fase9c"`).
+     - Títulos `Soleil 9C`, `Thor 9C`, `Light 9C` y artefacto `sol-luz-leyenda-fase9c-debug.apk` (`versionCode = 106`, `versionName = "1.0.2-fase9c"`, commit `2045a45`).
+- **Fase 9D (en curso — Pulido fino de controles por acción, diálogos Grimorio, submenú de pantalla y mando táctil Mega Drive; motor C++ 100 % intacto):**
+  1. **Acciones oficiales verificadas 1:1 en los 3 juegos (`MainActivity.kt`):**
+     - ***Soleil*:** `A` Espada / Hablar / Acción · `B` Saltar · `C` Habilidad Animal.
+     - ***The Story of Thor*:** `A` Invocar / Magia Espíritu · `B` Atacar / Hablar / Coger · `C` Saltar / Esquivar · `X` Mapa · `Y` Menú Armas · `Z` Menú Objetos.
+     - ***Light Crusader*:** `A` Magia · `B` Espada / Hablar · `C` Saltar · `X` Mapa · `Y` Inventario · `Z` Menú Magia.
+  2. **Botón `Cerrar` navegable con mando y en color rubí diferenciado (`GrimoireDialog.kt`):**
+     - Incluido dentro del ciclo de navegación por cruceta/stick en todos los diálogos de lista, con tono granate/rubí y borde dorado brillante al enfocarlo.
+  3. **Submenú limpio de Relación de aspecto (`MainActivity.kt`):**
+     - Sustituidos los 5 botones directos en el Grimorio por un único botón **`Pantalla: Auto (16:9)`** que abre el selector Grimorio `Auto / 4:3 / 16:9 / 8:7 / 1:1`.
+  4. **Mando táctil fiel al Mega Drive real + botón `MENÚ` discreto (`TouchControlsView.kt`, `MainActivity.kt`):**
+     - Retirado `MODE`; añadido botón discreto **`MENÚ`** en la esquina superior derecha para abrir el Menú Grimorio.
+     - Letras de `A/B/C` y `X/Y/Z` inclinadas (`-22°`) siguiendo el arco real del mando de Mega Drive, y **4 flechitas triangulares grabadas en las diagonales** de la cruceta circular.
+  5. **APK Fase 9D (`NativeEngine.kt`, `build.gradle.kts`, `android-apk.yml`):**
+     - Títulos `Soleil 9D`, `Thor 9D`, `Light 9D` y artefacto `sol-luz-leyenda-fase9d-debug.apk` (`versionCode = 107`, `versionName = "1.0.3-fase9d"`).
 
 ## 3. Resumen del estado actual y hoja de ruta
 - **Launcher y juegos:** Pantalla **«Sol, Luz y Leyenda»** con *Soleil*, *The Story of Thor* y *Light Crusader* funcionando a 60 Hz, ROM y guardado SRAM independientes por juego (`soleil_save.srm`, `thor_save.srm`, `lightcrusader_save.srm`).

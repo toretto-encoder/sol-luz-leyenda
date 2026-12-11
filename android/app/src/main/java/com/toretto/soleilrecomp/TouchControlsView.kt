@@ -12,19 +12,23 @@ import android.graphics.Shader
 import android.graphics.Typeface
 import android.view.MotionEvent
 import android.view.View
+import kotlin.math.cos
 import kotlin.math.hypot
 import kotlin.math.min
+import kotlin.math.sin
 
 /**
  * Controles táctiles inspirados en el mando oficial de 3 / 6 botones de Sega Mega Drive:
- * - Cruceta circular de 8 direcciones con flechas triangulares grabadas y aro cóncavo brillante.
- * - Botones A, B, C en arco inferior (negro brillante con relieve convexo 3D).
- * - Botones X, Y, Z en arco superior (gris plata clásico de Mega Drive, ligeramente más pequeños).
- * - Botón START azul-lavanda Sega con etiqueta superior + MODE discreto en modo 6 botones.
+ * - Cruceta circular de 8 direcciones con aro cóncavo brillante y flechitas grabadas en las 4 diagonales.
+ * - Botones A, B, C en arco inferior (negro brillante con relieve 3D y letras inclinadas estilo Sega).
+ * - Botones X, Y, Z en arco superior (gris plata clásico Mega Drive, más pequeños y letras inclinadas).
+ * - Botón START azul-lavanda Sega con etiqueta superior.
+ * - Botón MENÚ discreto en la esquina superior derecha para abrir el Menú Grimorio.
  */
 class TouchControlsView(
     context: Context,
-    private val onTouchMaskChanged: (Int) -> Unit
+    private val onTouchMaskChanged: (Int) -> Unit,
+    private val onMenuRequested: () -> Unit
 ) : View(context) {
 
     private val fillPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
@@ -68,7 +72,8 @@ class TouchControlsView(
     private var topBtnRadius = 0f
 
     private val startRect = RectF()
-    private val modeRect = RectF()
+    private val menuRect = RectF()
+    private var menuPressed = false
     private var currentMask = 0
 
     fun setSixButtonMode(enabled: Boolean) {
@@ -84,8 +89,9 @@ class TouchControlsView(
     }
 
     fun clearTouchState() {
-        if (currentMask != 0) {
+        if (currentMask != 0 || menuPressed) {
             currentMask = 0
+            menuPressed = false
             invalidate()
         }
     }
@@ -97,6 +103,18 @@ class TouchControlsView(
 
     private fun recomputeLayout(w: Int, h: Int) {
         val unit = min(w, h).toFloat()
+
+        // Botón MENÚ discreto en la esquina superior derecha
+        val menuW = (unit * 0.135f).coerceIn(76f, 118f)
+        val menuH = (unit * 0.058f).coerceIn(32f, 46f)
+        val marginTop = (unit * 0.028f).coerceIn(12f, 24f)
+        val marginRight = (unit * 0.032f).coerceIn(14f, 28f)
+        menuRect.set(
+            w - marginRight - menuW,
+            marginTop,
+            w - marginRight,
+            marginTop + menuH
+        )
 
         if (sixButtonMode) {
             dpadRadius = (unit * 0.21f).coerceIn(84f, 170f)
@@ -136,16 +154,6 @@ class TouchControlsView(
                 w * 0.5f + startW * 0.5f,
                 bottomY
             )
-
-            // MODE discreto arriba a la derecha de la zona de botones
-            val modeW = (btnRadius * 1.65f).coerceAtLeast(72f)
-            val modeH = (btnRadius * 0.56f).coerceAtLeast(26f)
-            modeRect.set(
-                rightEdge - modeW + btnRadius * 0.4f,
-                btnZy - topBtnRadius - modeH - btnRadius * 0.55f,
-                rightEdge + btnRadius * 0.4f,
-                btnZy - topBtnRadius - btnRadius * 0.55f
-            )
         } else {
             dpadRadius = (unit * 0.22f).coerceIn(90f, 175f)
             dpadCx = dpadRadius + unit * 0.06f
@@ -167,7 +175,6 @@ class TouchControlsView(
 
             val startW = (btnRadius * 2.25f).coerceAtLeast(98f)
             val startH = (btnRadius * 0.68f).coerceAtLeast(32f)
-            modeRect.setEmpty()
             startRect.set(
                 w * 0.5f - startW * 0.5f,
                 h - startH - unit * 0.035f,
@@ -182,6 +189,29 @@ class TouchControlsView(
 
     override fun onTouchEvent(event: MotionEvent): Boolean {
         val action = event.actionMasked
+
+        // Detectar toque sobre el botón discreto MENÚ en la esquina superior derecha
+        if (action == MotionEvent.ACTION_DOWN || action == MotionEvent.ACTION_POINTER_DOWN) {
+            val idx = event.actionIndex
+            if (menuRect.contains(event.getX(idx), event.getY(idx))) {
+                menuPressed = true
+                invalidate()
+                return true
+            }
+        } else if (action == MotionEvent.ACTION_UP || action == MotionEvent.ACTION_POINTER_UP) {
+            val idx = event.actionIndex
+            if (menuPressed && menuRect.contains(event.getX(idx), event.getY(idx))) {
+                menuPressed = false
+                if (currentMask != 0) {
+                    currentMask = 0
+                    onTouchMaskChanged(0)
+                }
+                invalidate()
+                onMenuRequested()
+                return true
+            }
+        }
+
         val upIndex = if (action == MotionEvent.ACTION_UP ||
             action == MotionEvent.ACTION_POINTER_UP ||
             action == MotionEvent.ACTION_CANCEL
@@ -192,18 +222,27 @@ class TouchControlsView(
         }
 
         var mask = 0
+        var stillMenu = false
         if (action != MotionEvent.ACTION_CANCEL) {
             for (i in 0 until event.pointerCount) {
                 if (i == upIndex) continue
                 val x = event.getX(i)
                 val y = event.getY(i)
-                mask = mask or evaluatePointer(x, y)
+                if (menuRect.contains(x, y)) {
+                    stillMenu = true
+                } else {
+                    mask = mask or evaluatePointer(x, y)
+                }
             }
         }
 
+        val changed = (mask != currentMask) || (stillMenu != menuPressed)
+        menuPressed = stillMenu
         if (mask != currentMask) {
             currentMask = mask
             onTouchMaskChanged(mask)
+        }
+        if (changed) {
             invalidate()
         }
         return true
@@ -233,7 +272,6 @@ class TouchControlsView(
             if (hypot(x - btnXx, y - btnXy) <= topHitR) mask = mask or PadBits.X
             if (hypot(x - btnYx, y - btnYy) <= topHitR) mask = mask or PadBits.Y
             if (hypot(x - btnZx, y - btnZy) <= topHitR) mask = mask or PadBits.Z
-            if (modeRect.contains(x, y)) mask = mask or PadBits.MODE
         }
 
         if (startRect.contains(x, y)) mask = mask or PadBits.START
@@ -246,21 +284,23 @@ class TouchControlsView(
 
         drawMegaDriveDpad(canvas)
 
-        // Botones A, B, C (negro brillante con relieve 3D)
+        // Botones A, B, C (negro brillante con relieve 3D y letras inclinadas)
         drawMegaDriveButton(canvas, btnAx, btnAy, btnRadius, "A", isTopRow = false, pressed = (currentMask and PadBits.A) != 0)
         drawMegaDriveButton(canvas, btnBx, btnBy, btnRadius, "B", isTopRow = false, pressed = (currentMask and PadBits.B) != 0)
         drawMegaDriveButton(canvas, btnCx, btnCy, btnRadius, "C", isTopRow = false, pressed = (currentMask and PadBits.C) != 0)
 
-        // Botones X, Y, Z (gris plata clásico Mega Drive) + MODE
+        // Botones X, Y, Z (gris plata clásico Mega Drive y letras inclinadas)
         if (sixButtonMode) {
             drawMegaDriveButton(canvas, btnXx, btnXy, topBtnRadius, "X", isTopRow = true, pressed = (currentMask and PadBits.X) != 0)
             drawMegaDriveButton(canvas, btnYx, btnYy, topBtnRadius, "Y", isTopRow = true, pressed = (currentMask and PadBits.Y) != 0)
             drawMegaDriveButton(canvas, btnZx, btnZy, topBtnRadius, "Z", isTopRow = true, pressed = (currentMask and PadBits.Z) != 0)
-            drawModePill(canvas, modeRect, (currentMask and PadBits.MODE) != 0)
         }
 
         // Botón START azul-lavanda icónico de Mega Drive
         drawStartPill(canvas, startRect, (currentMask and PadBits.START) != 0)
+
+        // Botón MENÚ discreto en esquina superior derecha
+        drawMenuPill(canvas, menuRect, menuPressed)
     }
 
     private fun drawMegaDriveDpad(canvas: Canvas) {
@@ -301,51 +341,68 @@ class TouchControlsView(
         fillPaint.shader = null
 
         // Cruz en relieve característica
-        val arm = dpadRadius * 0.28f
+        val arm = dpadRadius * 0.27f
         val reach = dpadRadius * 0.84f
         fillPaint.color = Color.argb(185, 58, 62, 70)
         canvas.drawRoundRect(dpadCx - arm, dpadCy - reach, dpadCx + arm, dpadCy + reach, arm * 0.35f, arm * 0.35f, fillPaint)
         canvas.drawRoundRect(dpadCx - reach, dpadCy - arm, dpadCx + reach, dpadCy + arm, arm * 0.35f, arm * 0.35f, fillPaint)
 
+        val upPressed = (currentMask and PadBits.UP) != 0
+        val downPressed = (currentMask and PadBits.DOWN) != 0
+        val leftPressed = (currentMask and PadBits.LEFT) != 0
+        val rightPressed = (currentMask and PadBits.RIGHT) != 0
+
         // Iluminación direccional al pulsar
-        drawDirHighlight(canvas, dpadCx - arm, dpadCy - reach, dpadCx + arm, dpadCy - arm * 0.7f, (currentMask and PadBits.UP) != 0)
-        drawDirHighlight(canvas, dpadCx - arm, dpadCy + arm * 0.7f, dpadCx + arm, dpadCy + reach, (currentMask and PadBits.DOWN) != 0)
-        drawDirHighlight(canvas, dpadCx - reach, dpadCy - arm, dpadCx - arm * 0.7f, dpadCy + arm, (currentMask and PadBits.LEFT) != 0)
-        drawDirHighlight(canvas, dpadCx + arm * 0.7f, dpadCy - arm, dpadCx + reach, dpadCy + arm, (currentMask and PadBits.RIGHT) != 0)
+        drawDirHighlight(canvas, dpadCx - arm, dpadCy - reach, dpadCx + arm, dpadCy - arm * 0.7f, upPressed)
+        drawDirHighlight(canvas, dpadCx - arm, dpadCy + arm * 0.7f, dpadCx + arm, dpadCy + reach, downPressed)
+        drawDirHighlight(canvas, dpadCx - reach, dpadCy - arm, dpadCx - arm * 0.7f, dpadCy + arm, leftPressed)
+        drawDirHighlight(canvas, dpadCx + arm * 0.7f, dpadCy - arm, dpadCx + reach, dpadCy + arm, rightPressed)
 
         // Centro cóncavo pequeño
-        fillPaint.color = Color.argb(180, 26, 28, 34)
-        canvas.drawCircle(dpadCx, dpadCy, arm * 0.56f, fillPaint)
+        fillPaint.color = Color.argb(185, 24, 26, 32)
+        canvas.drawCircle(dpadCx, dpadCy, arm * 0.54f, fillPaint)
 
-        // 4 flechas triangulares grabadas (arriba, abajo, izquierda, derecha)
-        val triDist = dpadRadius * 0.62f
-        val triSize = dpadRadius * 0.11f
-        drawTriangle(canvas, dpadCx, dpadCy - triDist - triSize, dpadCx - triSize, dpadCy - triDist + triSize * 0.7f, dpadCx + triSize, dpadCy - triDist + triSize * 0.7f, (currentMask and PadBits.UP) != 0)
-        drawTriangle(canvas, dpadCx, dpadCy + triDist + triSize, dpadCx - triSize, dpadCy + triDist - triSize * 0.7f, dpadCx + triSize, dpadCy + triDist - triSize * 0.7f, (currentMask and PadBits.DOWN) != 0)
-        drawTriangle(canvas, dpadCx - triDist - triSize, dpadCy, dpadCx - triDist + triSize * 0.7f, dpadCy - triSize, dpadCx - triDist + triSize * 0.7f, dpadCy + triSize, (currentMask and PadBits.LEFT) != 0)
-        drawTriangle(canvas, dpadCx + triDist + triSize, dpadCy, dpadCx + triDist - triSize * 0.7f, dpadCy - triSize, dpadCx + triDist - triSize * 0.7f, dpadCy + triSize, (currentMask and PadBits.RIGHT) != 0)
+        // 4 flechitas triangulares grabadas en las DIAGONALES (como en el mando real de Mega Drive)
+        val diagDist = dpadRadius * 0.62f
+        val diagSize = dpadRadius * 0.085f
+        drawDiagonalArrow(canvas, -135.0, diagDist, diagSize, upPressed && leftPressed)   // Arriba-Izquierda
+        drawDiagonalArrow(canvas, -45.0, diagDist, diagSize, upPressed && rightPressed)   // Arriba-Derecha
+        drawDiagonalArrow(canvas, 135.0, diagDist, diagSize, downPressed && leftPressed)  // Abajo-Izquierda
+        drawDiagonalArrow(canvas, 45.0, diagDist, diagSize, downPressed && rightPressed)  // Abajo-Derecha
+    }
+
+    private fun drawDiagonalArrow(
+        canvas: Canvas,
+        angleDeg: Double,
+        dist: Float,
+        size: Float,
+        pressed: Boolean
+    ) {
+        val rad = Math.toRadians(angleDeg)
+        val ux = cos(rad).toFloat()
+        val uy = sin(rad).toFloat()
+        val px = -uy
+        val py = ux
+
+        val tipX = dpadCx + ux * (dist + size * 1.15f)
+        val tipY = dpadCy + uy * (dist + size * 1.15f)
+        val baseCx = dpadCx + ux * (dist - size * 0.65f)
+        val baseCy = dpadCy + uy * (dist - size * 0.65f)
+
+        trianglePath.reset()
+        trianglePath.moveTo(tipX, tipY)
+        trianglePath.lineTo(baseCx + px * size, baseCy + py * size)
+        trianglePath.lineTo(baseCx - px * size, baseCy - py * size)
+        trianglePath.close()
+
+        fillPaint.color = if (pressed) Color.argb(235, 245, 208, 107) else Color.argb(175, 168, 178, 194)
+        canvas.drawPath(trianglePath, fillPaint)
     }
 
     private fun drawDirHighlight(canvas: Canvas, l: Float, t: Float, r: Float, b: Float, pressed: Boolean) {
         if (!pressed) return
         fillPaint.color = Color.argb(165, 245, 208, 107)
         canvas.drawRoundRect(l, t, r, b, 10f, 10f, fillPaint)
-    }
-
-    private fun drawTriangle(
-        canvas: Canvas,
-        x1: Float, y1: Float,
-        x2: Float, y2: Float,
-        x3: Float, y3: Float,
-        pressed: Boolean
-    ) {
-        trianglePath.reset()
-        trianglePath.moveTo(x1, y1)
-        trianglePath.lineTo(x2, y2)
-        trianglePath.lineTo(x3, y3)
-        trianglePath.close()
-        fillPaint.color = if (pressed) Color.argb(235, 30, 22, 8) else Color.argb(165, 165, 174, 190)
-        canvas.drawPath(trianglePath, fillPaint)
     }
 
     private fun drawMegaDriveButton(
@@ -398,22 +455,25 @@ class TouchControlsView(
         }
         canvas.drawCircle(cx, cy, radius, strokePaint)
 
+        // Letras inclinadas (-22°) siguiendo el ángulo real del arco del mando Mega Drive
         labelPaint.textSize = radius * 0.72f
         labelPaint.color = when {
             pressed -> Color.argb(240, 26, 18, 5)
             isTopRow -> Color.argb(225, 34, 38, 46)
             else -> Color.argb(215, 215, 222, 235)
         }
+        canvas.save()
+        canvas.rotate(-22f, cx, cy)
         canvas.drawText(
             label,
             cx,
             cy - (labelPaint.descent() + labelPaint.ascent()) * 0.5f,
             labelPaint
         )
+        canvas.restore()
     }
 
     private fun drawStartPill(canvas: Canvas, rect: RectF, pressed: Boolean) {
-        // Etiqueta "START" grabada justo encima (como en el mando real de Mega Drive)
         canvas.drawText("START", rect.centerX(), rect.top - 7f, smallLabelPaint)
 
         val r = rect.height() * 0.48f
@@ -435,19 +495,19 @@ class TouchControlsView(
         canvas.drawRoundRect(rect, r, r, strokePaint)
     }
 
-    private fun drawModePill(canvas: Canvas, rect: RectF, pressed: Boolean) {
-        val r = rect.height() * 0.48f
-        fillPaint.color = if (pressed) Color.argb(210, 245, 208, 107) else Color.argb(165, 34, 38, 48)
+    private fun drawMenuPill(canvas: Canvas, rect: RectF, pressed: Boolean) {
+        val r = rect.height() * 0.46f
+        fillPaint.color = if (pressed) Color.argb(215, 245, 208, 107) else Color.argb(140, 15, 20, 34)
         canvas.drawRoundRect(rect, r, r, fillPaint)
         strokePaint.strokeWidth = 2f
-        strokePaint.color = Color.argb(155, 140, 150, 168)
+        strokePaint.color = if (pressed) Color.argb(235, 255, 244, 204) else Color.argb(175, 212, 175, 55)
         canvas.drawRoundRect(rect, r, r, strokePaint)
 
         val oldSize = smallLabelPaint.textSize
-        smallLabelPaint.textSize = rect.height() * 0.48f
-        smallLabelPaint.color = if (pressed) Color.argb(240, 26, 18, 5) else Color.argb(210, 215, 222, 235)
+        smallLabelPaint.textSize = rect.height() * 0.44f
+        smallLabelPaint.color = if (pressed) Color.argb(240, 26, 18, 5) else Color.argb(225, 245, 208, 107)
         canvas.drawText(
-            "MODE",
+            "MENÚ",
             rect.centerX(),
             rect.centerY() - (smallLabelPaint.descent() + smallLabelPaint.ascent()) * 0.5f,
             smallLabelPaint
