@@ -1,6 +1,6 @@
 # Estado del Proyecto — Sol, Luz y Leyenda (Trilogía RPG Mega Drive para Android)
 
-> Última actualización: **Fase 9G — Cierre definitivo del bloque visual «La Trinidad Dorada»**: botón BSO en piedra oscura (sin amarillo confuso), foco de alto contraste en `▶ Reanudar partida` (incluso en *Soleil*), reinicio automático de overrides por juego al mapear globales en el Launcher, guía en vivo `Aceptar / Cancelar` por juego y área táctil ampliada para el botón `MENÚ`. Motor C++ 100 % intacto.
+> Última actualización: **Fase 9H — Pastilla flotante in-game `[Botón] Aceptar · [Botón] Atrás` en menús de los 3 juegos + borde limpio sin recorte en `▶ Reanudar partida`** (en pruebas en Android; lógica gráfica/audio de los 3 juegos 100 % intacta, solo lectura de estado de menú).
 
 ## 1. ROMs locales analizadas (NUNCA suben a GitHub — bloqueadas en `.gitignore`)
 - **`rom_local/Soleil (Spain).md`**: `2 MB` (`GM MK-01182-00`, oct 1994), binario directo, Región `'E'` (PAL → motor a 60 Hz), 3 botones (`'J'`), SRAM `8 KB` (`0x200001–0x203FFF`), checksum `0x9878`.
@@ -863,7 +863,16 @@
   5. **Área táctil amplia para el botón `MENÚ` (`TouchControlsView.kt`):**
      - Botón ligeramente más cómodo y zona táctil expandida `menuHitRect` hasta la esquina superior derecha para responder al instante.
   6. **APK Fase 9G (`NativeEngine.kt`, `build.gradle.kts`, `android-apk.yml`):**
-     - Títulos `Soleil 9G`, `Thor 9G`, `Light 9G` y artefacto `sol-luz-leyenda-fase9g-debug.apk` (`versionCode = 110`, `versionName = "1.0.6-fase9g"`).
+     - Títulos `Soleil 9G`, `Thor 9G`, `Light 9G` y artefacto `sol-luz-leyenda-fase9g-debug.apk` (`versionCode = 110`, `versionName = "1.0.6-fase9g"`, commit `0ef4cb6`).
+- **Fase 9H (en curso — Pastilla flotante in-game `Aceptar / Atrás` en menús + borde limpio en `Reanudar partida`):**
+  1. **Detección de solo lectura `isInGameMenuActive()` (`vdp.h/cpp`, `engine.h/cpp`, `jni_bridge.cpp`, `NativeEngine.kt`):**
+     - Detecta automáticamente cuándo cualquiera de los 3 juegos muestra su selector de partida o un menú en partida (*Soleil* `menuWallMode_ != None`, *The Story of Thor* `($10AE == 0x08 && HP == 0) || $10AE == 0x0C`, *Light Crusader* selector `0x0C..0x18`, pausa `0x20` / `$EA06 == 0x14` o ventana menú completa), sin modificar ni un píxel del motor.
+  2. **Pastilla flotante discreta abajo en menús in-game (`MainActivity.kt`):**
+     - Muestra `[X] Aceptar · [Y] Atrás` en pequeño con las teclas físicas efectivas configuradas por el jugador (cambiando en vivo si se remapean) y desaparece automáticamente al volver al juego (si el mando táctil está activo, sube arriba para no chocar con `START`).
+  3. **Borde limpio sin recortes en `▶ Reanudar partida` (`MainActivity.kt`):**
+     - Retirado `scaleX/scaleY = 1.03f` para que el borde blanco-marfil de `3dp` quede 100 % redondeado y simétrico a izquierda y derecha.
+  4. **APK Fase 9H (`NativeEngine.kt`, `build.gradle.kts`, `android-apk.yml`):**
+     - Títulos `Soleil 9H`, `Thor 9H`, `Light 9H` y artefacto `sol-luz-leyenda-fase9h-debug.apk` (`versionCode = 111`, `versionName = "1.0.7-fase9h"`).
 
 ## 3. Resumen del estado actual y hoja de ruta
 - **Launcher y juegos:** Pantalla **«Sol, Luz y Leyenda»** con *Soleil*, *The Story of Thor* y *Light Crusader* funcionando a 60 Hz, ROM y guardado SRAM independientes por juego (`soleil_save.srm`, `thor_save.srm`, `lightcrusader_save.srm`).

@@ -21,7 +21,7 @@ enum class GameSlot(
     SOLEIL(
         gameId = 1,
         title = "Soleil",
-        shortTitle = "Soleil 9G",
+        shortTitle = "Soleil 9H",
         subtitle = "Nextech · 1994",
         romFileName = "soleil_local_rom.bin",
         sramFileName = "soleil_save.srm",
@@ -30,7 +30,7 @@ enum class GameSlot(
     STORY_OF_THOR(
         gameId = 2,
         title = "The Story of Thor",
-        shortTitle = "Thor 9G",
+        shortTitle = "Thor 9H",
         subtitle = "Ancient · 1994",
         romFileName = "thor_local_rom.bin",
         sramFileName = "thor_save.srm",
@@ -39,7 +39,7 @@ enum class GameSlot(
     LIGHT_CRUSADER(
         gameId = 3,
         title = "Light Crusader",
-        shortTitle = "Light 9G",
+        shortTitle = "Light 9H",
         subtitle = "Treasure · 1995",
         romFileName = "lightcrusader_local_rom.bin",
         sramFileName = "lightcrusader_save.srm",
@@ -218,6 +218,9 @@ class NativeEngine {
     fun getBgmFadeGain(): Float =
         if (nativeHandle != 0L) nativeGetBgmFadeGain(nativeHandle) else 1.0f
 
+    fun isInGameMenuActive(): Boolean =
+        if (nativeHandle != 0L) nativeIsInGameMenuActive(nativeHandle) else false
+
     fun debugTriggerBgm(trackId: Int) {
         if (nativeHandle != 0L) {
             nativeDebugTriggerBgm(nativeHandle, trackId)
@@ -299,6 +302,7 @@ class NativeEngine {
     private external fun nativeGetBgmChangeSeq(handle: Long): Int
     private external fun nativeIsBgmPaused(handle: Long): Boolean
     private external fun nativeGetBgmFadeGain(handle: Long): Float
+    private external fun nativeIsInGameMenuActive(handle: Long): Boolean
     private external fun nativeDebugTriggerBgm(handle: Long, trackId: Int)
     private external fun nativeSetAspectRatio(handle: Long, mode: Int)
     private external fun nativeGetFrameWidth(handle: Long): Int

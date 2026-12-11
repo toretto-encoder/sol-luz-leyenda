@@ -323,6 +323,10 @@ float Engine::getBgmFadeGain() const {
     return audio_.getBgmState().fadeGain;
 }
 
+bool Engine::isInGameMenuActive() const {
+    return rom_.isLoaded() && vdp_.isInGameMenuActive();
+}
+
 void Engine::debugTriggerBgm(int trackId) {
     if (!rom_.isLoaded()) {
         return;

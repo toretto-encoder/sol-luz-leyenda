@@ -70,6 +70,7 @@ public:
     int getBgmChangeSeq() const;
     bool isBgmPaused() const;
     float getBgmFadeGain() const;
+    bool isInGameMenuActive() const;
     void debugTriggerBgm(int trackId);
 
     void setAspectRatio(AspectRatioMode mode);

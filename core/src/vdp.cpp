@@ -101,6 +101,47 @@ bool Vdp::isLightCrusaderMapActive() const {
     return lcCtx_.active;
 }
 
+bool Vdp::isInGameMenuActive() const {
+    if (rom_ == nullptr || !rom_->isLoaded() || wram_ == nullptr) {
+        return false;
+    }
+    if ((regs_[1] & 0x40U) == 0U) {
+        return false;
+    }
+    const GameId gid = rom_->header().gameId;
+    if (gid == GameId::Soleil) {
+        return menuWallMode_ != MenuWallMode::None;
+    }
+    if (gid == GameId::StoryOfThor) {
+        const uint16_t mainState = readWramWord(0x10AEU);
+        const uint16_t hp = readWramWord(0x1A70U);
+        return (mainState == 0x0008U && hp == 0U) || (mainState == 0x000CU);
+    }
+    if (gid == GameId::LightCrusader) {
+        const uint16_t mainMode = readWramWord(0xEA04U);
+        const uint8_t ea06 = static_cast<uint8_t>(readWramWord(0xEA06U) & 0xFFU);
+        if (mainMode == 0x000CU || mainMode == 0x0010U || mainMode == 0x0014U ||
+            mainMode == 0x0018U || mainMode == 0x0020U) {
+            return true;
+        }
+        if (mainMode == 0x001CU && ea06 == 0x0014U) {
+            return true;
+        }
+        if (mainMode == 0x001CU) {
+            const int winHPos = static_cast<int>(regs_[17] & 0x1FU) * 16;
+            const bool winRight = (regs_[17] & 0x80U) != 0U;
+            const int winVPos = static_cast<int>(regs_[18] & 0x1FU) * 8;
+            const bool winDown = (regs_[18] & 0x80U) != 0U;
+            const bool fullWin = (!winDown && winVPos >= 224) || (winDown && winVPos == 0) ||
+                                 (!winRight && winHPos >= 320) || (winRight && winHPos == 0);
+            if (fullWin) {
+                return true;
+            }
+        }
+    }
+    return false;
+}
+
 void Vdp::setLightCrusaderMapScreenActive(bool active) {
     lcMapScreenActive_ = active;
 }

@@ -49,6 +49,7 @@ class MainActivity : Activity() {
     private lateinit var titleView: TextView
     private lateinit var bgmBannerText: TextView
     private lateinit var statusText: TextView
+    private lateinit var inGameMenuHintView: TextView
     private lateinit var resumeGameButton: Button
     private lateinit var gameControlsButton: Button
     private lateinit var debugButton: Button
@@ -88,6 +89,8 @@ class MainActivity : Activity() {
     @Volatile
     private var lastReportedRoomId = Int.MIN_VALUE
     private var lastReportedBgmId = Int.MIN_VALUE
+    @Volatile
+    private var lastReportedInGameMenu = false
 
     @Volatile
     private var currentGameHasSixButton = false
@@ -152,6 +155,15 @@ class MainActivity : Activity() {
                 syncBsoFromEngineFrame()
             }
             frameTickCounter++
+            if (frameTickCounter % 8 == 0) {
+                val inMenu = viewportView.withEngineLock { engine.isInGameMenuActive() }
+                if (inMenu != lastReportedInGameMenu) {
+                    lastReportedInGameMenu = inMenu
+                    runOnUiThread {
+                        updateInGameMenuHint(inMenu)
+                    }
+                }
+            }
             if (!isFullscreen && (frameTickCounter % 10 == 0)) {
                 val (curRoom, curBgm) = viewportView.withEngineLock {
                     engine.getDebugCurrentRoom() to engine.getCurrentBgmId()
@@ -252,6 +264,33 @@ class MainActivity : Activity() {
                 FrameLayout.LayoutParams.MATCH_PARENT,
                 FrameLayout.LayoutParams.MATCH_PARENT
             )
+        )
+
+        // Pastilla flotante discreta abajo en menús in-game (Aceptar / Atrás según botones reales)
+        inGameMenuHintView = TextView(this).apply {
+            setTextColor(Color.parseColor(TrinidadTheme.TEXT_IVORY))
+            setTextSize(TypedValue.COMPLEX_UNIT_SP, 10.5f)
+            setTypeface(typeface, Typeface.BOLD)
+            gravity = Gravity.CENTER
+            setPadding(dp(12), dp(4), dp(12), dp(4))
+            background = GradientDrawable().apply {
+                cornerRadius = dp(12).toFloat()
+                setColor(Color.parseColor("#BF0B101C"))
+                setStroke(dp(1), Color.parseColor("#88D4AF37"))
+            }
+            visibility = View.GONE
+            isClickable = false
+            disableSystemHighlight(this)
+        }
+        gameContainer.addView(
+            inGameMenuHintView,
+            FrameLayout.LayoutParams(
+                FrameLayout.LayoutParams.WRAP_CONTENT,
+                FrameLayout.LayoutParams.WRAP_CONTENT,
+                Gravity.BOTTOM or Gravity.CENTER_HORIZONTAL
+            ).apply {
+                bottomMargin = dp(6)
+            }
         )
         layout.addView(
             gameContainer,
@@ -1379,9 +1418,7 @@ class MainActivity : Activity() {
         // Restaurar estilos base de todos los botones del Grimorio
         resumeGameButton.setTextColor(TrinidadTheme.gemButtonTextColor(activeSlot))
         resumeGameButton.background = TrinidadTheme.playButtonDrawable(this, activeSlot, romReady = true)
-        resumeGameButton.scaleX = 1.0f
-        resumeGameButton.scaleY = 1.0f
-        resumeGameButton.alpha = 0.86f
+        resumeGameButton.alpha = 0.84f
         gameControlsButton.background = TrinidadTheme.grimoireActionRowDrawable(this, selected = false)
         aspectMenuButton.background = TrinidadTheme.grimoireActionRowDrawable(this, selected = false)
         resetButton.background = TrinidadTheme.grimoireActionRowDrawable(this, selected = false)
@@ -1399,12 +1436,10 @@ class MainActivity : Activity() {
         updateBsoButton()
         updateButtonStyles()
 
-        // Resaltar el botón actualmente enfocado con contraste inconfundible
+        // Resaltar el botón actualmente enfocado con contraste inconfundible (sin escalar para no recortar bordes)
         when (focusedBtn) {
             resumeGameButton -> {
                 resumeGameButton.alpha = 1.0f
-                resumeGameButton.scaleX = 1.03f
-                resumeGameButton.scaleY = 1.03f
                 resumeGameButton.background = GradientDrawable(
                     GradientDrawable.Orientation.TOP_BOTTOM,
                     TrinidadTheme.gemButtonColors(activeSlot)
@@ -1916,18 +1951,40 @@ class MainActivity : Activity() {
         GameSlot.SOLEIL -> {
             val acc = effectiveButtonLabel(slot, PadBits.A, "A")
             val can = effectiveButtonLabel(slot, PadBits.B, "B")
-            "En menús · Aceptar: $acc  ·  Cancelar: $can"
+            "[$acc] Aceptar   ·   [$can] Atrás"
         }
         GameSlot.STORY_OF_THOR -> {
             val acc = effectiveButtonLabel(slot, PadBits.B, "B")
             val can = effectiveButtonLabel(slot, PadBits.C, "C")
-            "En menús · Aceptar: $acc  ·  Cancelar: $can"
+            "[$acc] Aceptar   ·   [$can] Atrás"
         }
         GameSlot.LIGHT_CRUSADER -> {
             val acc = effectiveButtonLabel(slot, PadBits.A, "A")
             val can = effectiveButtonLabel(slot, PadBits.B, "B")
-            "En menús · Aceptar: $acc  ·  Cancelar: $can"
+            "[$acc] Aceptar   ·   [$can] Atrás"
         }
+    }
+
+    private fun updateInGameMenuHint(inMenu: Boolean) {
+        val shouldShow = inMenu && isFullscreen && !isLauncherVisible
+        if (!shouldShow) {
+            inGameMenuHintView.visibility = View.GONE
+            return
+        }
+        inGameMenuHintView.text = acceptCancelHintForSlot(activeSlot)
+        val lp = inGameMenuHintView.layoutParams as FrameLayout.LayoutParams
+        val wantGravity = if (showTouchControls) {
+            Gravity.TOP or Gravity.CENTER_HORIZONTAL
+        } else {
+            Gravity.BOTTOM or Gravity.CENTER_HORIZONTAL
+        }
+        if (lp.gravity != wantGravity) {
+            lp.gravity = wantGravity
+            lp.topMargin = if (showTouchControls) dp(8) else 0
+            lp.bottomMargin = if (showTouchControls) 0 else dp(6)
+            inGameMenuHintView.layoutParams = lp
+        }
+        inGameMenuHintView.visibility = View.VISIBLE
     }
 
     private fun saveGameActionOverrides(slot: GameSlot) {
@@ -3413,8 +3470,10 @@ class MainActivity : Activity() {
                 audioOutput.start()
                 bsoPlayer.setAppPaused(false)
                 viewportView.startRendering()
+                updateInGameMenuHint(lastReportedInGameMenu)
             }
         } else {
+            inGameMenuHintView.visibility = View.GONE
             keyPadMask = 0
             touchPadMask = 0
             axisPadMask = 0
@@ -3562,6 +3621,7 @@ class MainActivity : Activity() {
     private fun updateControlsVisibility() {
         val visible = !isLauncherVisible && viewportView.withEngineLock { engine.isRomLoaded() } && showTouchControls
         touchControlsView.visibility = if (visible) View.VISIBLE else View.GONE
+        updateInGameMenuHint(lastReportedInGameMenu)
     }
 
     private fun openAspectRatioMenu() {
