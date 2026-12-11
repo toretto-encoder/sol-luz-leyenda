@@ -130,7 +130,7 @@ object AchievementHubDialog {
                 minimumHeight = 0
                 minWidth = 0
                 minimumWidth = 0
-                singleLine = true
+                setSingleLine(true)
                 disableSystemHighlight(this)
             }.also { btn ->
                 tabRow.addView(btn, LinearLayout.LayoutParams(0, dp(activity, 30), 1f).apply {
@@ -618,7 +618,7 @@ object AchievementHubDialog {
             setTextColor(Color.parseColor(TrinidadTheme.TEXT_IVORY))
             setTextSize(TypedValue.COMPLEX_UNIT_SP, 14f)
             inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS
-            singleLine = true
+            setSingleLine(true)
             setPadding(dp(activity, 12), dp(activity, 10), dp(activity, 12), dp(activity, 10))
             background = GradientDrawable().apply {
                 setColor(Color.parseColor("#0D1322"))
@@ -849,7 +849,7 @@ object AchievementHubDialog {
             setPadding(dp(activity, 8), dp(activity, 4), dp(activity, 8), dp(activity, 4))
             minHeight = 0
             minimumHeight = 0
-            singleLine = true
+            setSingleLine(true)
             ellipsize = TextUtils.TruncateAt.END
             disableSystemHighlight(this)
         }
