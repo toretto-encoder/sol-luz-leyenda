@@ -96,6 +96,7 @@ void MemoryBus::reset(bool clearSram) {
     lcXyzPressed_ = 0;
     lcXyzLatched_ = 0;
     lcPrevXyzBits_ = 0;
+    godModeDamageSeq_ = 0U;
 }
 
 void MemoryBus::setPad1State(uint16_t buttonsMask) {
@@ -134,10 +135,12 @@ void MemoryBus::applySoleilGodModeFrame() {
     }
     const uint16_t curHp = readWramWord(0xFE62U);
     if (curHp < maxHp) {
+        ++godModeDamageSeq_;
         writeWramWord(0xFE62U, maxHp);
     }
     const int16_t hpDelta = static_cast<int16_t>(readWramWord(0xB100U));
     if (hpDelta < 0) {
+        ++godModeDamageSeq_;
         writeWramWord(0xB100U, 0x0000U);
     }
 }
@@ -250,6 +253,7 @@ void MemoryBus::applyThorGodModeFrame() {
     const uint16_t maxHp = readWramWord(0x1A70U);
     if (maxHp >= 0x0040U && maxHp <= 0x03E7U) {
         if (readWramWord(0x1A72U) < maxHp) {
+            ++godModeDamageSeq_;
             writeWramWord(0x1A72U, maxHp);
         }
     }
@@ -452,6 +456,7 @@ void MemoryBus::applyLightCrusaderGodModeFrame() {
             return;
         }
         if (readWramWord(static_cast<uint16_t>(entPtr + 0x38U)) < maxHp) {
+            ++godModeDamageSeq_;
             writeWramWord(static_cast<uint16_t>(entPtr + 0x38U), maxHp);
         }
         healedDirect = true;
@@ -598,8 +603,16 @@ uint64_t MemoryBus::getHapticTelemetry(bool inGameMenuActive) const {
         return 0ULL;
     }
 
-    auto pack = [](uint16_t curHp, uint16_t maxHp, uint16_t curSp) -> uint64_t {
-        return (1ULL << 48) |
+    const uint64_t sfxSeq = (audio_ != nullptr) ? static_cast<uint64_t>(audio_->sfxHapticSeq() & 0xFFU) : 0ULL;
+    const uint64_t godDmgSeq = static_cast<uint64_t>(godModeDamageSeq_ & 0x3FU);
+
+    auto pack = [&](uint16_t curHp, uint16_t maxHp, uint16_t curSp, bool allowSfx) -> uint64_t {
+        const uint64_t sfxBits = allowSfx ? (sfxSeq << 49) : 0ULL;
+        const uint64_t sfxValidBit = allowSfx ? (1ULL << 63) : 0ULL;
+        return sfxValidBit |
+               (godDmgSeq << 57) |
+               sfxBits |
+               (1ULL << 48) |
                (static_cast<uint64_t>(curSp) << 32) |
                (static_cast<uint64_t>(maxHp) << 16) |
                static_cast<uint64_t>(curHp);
@@ -615,7 +628,7 @@ uint64_t MemoryBus::getHapticTelemetry(bool inGameMenuActive) const {
             if (curHp > maxHp) {
                 return 0ULL;
             }
-            return pack(curHp, maxHp, 0U);
+            return pack(curHp, maxHp, 0U, true);
         }
         case GameId::StoryOfThor: {
             const uint16_t state = readWramWord(0x10AEU);
@@ -629,7 +642,7 @@ uint64_t MemoryBus::getHapticTelemetry(bool inGameMenuActive) const {
             const uint16_t curHp = readWramWord(0x1A72U);
             const uint16_t maxSp = readWramWord(0x1A74U);
             const uint16_t curSp = (maxSp >= 0x0020U && maxSp <= 0x03E7U) ? readWramWord(0x1A76U) : 0U;
-            return pack(curHp, maxHp, curSp);
+            return pack(curHp, maxHp, curSp, true);
         }
         case GameId::LightCrusader: {
             const uint16_t mainMode = readWramWord(0xEA04U);
@@ -650,7 +663,8 @@ uint64_t MemoryBus::getHapticTelemetry(bool inGameMenuActive) const {
             if (curHp > maxHp + 200U) {
                 return 0ULL;
             }
-            return pack(curHp, maxHp, 0U);
+            const bool dialogueOpen = (readWramWord(0xEB88U) != 0U || readWramWord(0xEB8AU) != 0U);
+            return pack(curHp, maxHp, 0U, !dialogueOpen);
         }
         default:
             return 0ULL;

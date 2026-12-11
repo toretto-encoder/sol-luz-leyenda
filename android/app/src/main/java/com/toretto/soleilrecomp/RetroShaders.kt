@@ -1,0 +1,230 @@
+package com.toretto.soleilrecomp
+
+import android.opengl.GLES20
+
+/**
+ * Shaders GLSL OpenGL ES 2.0 estilo RetroArch (zfast-crt / crt-geom / zfast-lcd):
+ * - Corrección gamma real (colores 100 % fieles sin lavar ni quemar).
+ * - Scanlines dependientes de luminancia y rejilla RGB de energía neutra.
+ * - Matriz LCD alineada 1:1 a cada píxel nativo con antialiasing sin moiré.
+ * - CRT Curvo con distorsión de barril y esquinas redondeadas por SDF en GPU.
+ */
+object RetroShaders {
+
+    const val VERTEX_SHADER = """
+        attribute vec2 aPos;
+        attribute vec2 aTexCoord;
+        varying vec2 vTexCoord;
+        void main() {
+            vTexCoord = aTexCoord;
+            gl_Position = vec4(aPos, 0.0, 1.0);
+        }
+    """
+
+    private const val SHARP_UV_HELPER = """
+        vec2 sharpUv(vec2 uv, vec2 texSize) {
+            vec2 p = uv * texSize + 0.5;
+            vec2 i = floor(p);
+            vec2 f = p - i;
+            f = f * f * f * (f * (f * 6.0 - 15.0) + 10.0);
+            return (i + f - 0.5) / texSize;
+        }
+    """
+
+    // 1) Nitido (GL_NEAREST) y 2) Suavizado bilineal (GL_LINEAR)
+    const val FRAG_PASSTHROUGH = """
+        precision highp float;
+        uniform sampler2D uTexture;
+        varying vec2 vTexCoord;
+        void main() {
+            gl_FragColor = texture2D(uTexture, vTexCoord);
+        }
+    """
+
+    // 3) Scanlines clasicas estilo RetroArch (correccion gamma + haz dependiente de luminancia)
+    const val FRAG_SCANLINES = """
+        precision highp float;
+        uniform sampler2D uTexture;
+        uniform vec2 uTexSize;
+        uniform vec2 uOutSize;
+        varying vec2 vTexCoord;
+        $SHARP_UV_HELPER
+        void main() {
+            vec2 uv = sharpUv(vTexCoord, uTexSize);
+            vec3 col = texture2D(uTexture, uv).rgb;
+            vec3 lin = pow(max(col, vec3(0.0)), vec3(2.2));
+            float luma = dot(lin, vec3(0.299, 0.587, 0.114));
+
+            float yFrac = fract(vTexCoord.y * uTexSize.y);
+            float beam = 0.5 - 0.5 * cos(yFrac * 6.2831853);
+            float darkFloor = mix(0.46, 0.76, sqrt(luma));
+            float scan = mix(darkFloor, 1.08, pow(beam, mix(1.15, 0.78, luma)));
+            lin *= scan;
+
+            vec3 outCol = pow(clamp(lin, 0.0, 1.0), vec3(1.0 / 2.2));
+            gl_FragColor = vec4(outCol, 1.0);
+        }
+    """
+
+    // 4) Matriz LCD retro estilo RetroArch zfast-lcd (rejilla 1:1 nativa con AA, colores 100 % fieles)
+    const val FRAG_LCD = """
+        precision highp float;
+        uniform sampler2D uTexture;
+        uniform vec2 uTexSize;
+        uniform vec2 uOutSize;
+        varying vec2 vTexCoord;
+        $SHARP_UV_HELPER
+        void main() {
+            vec2 uv = sharpUv(vTexCoord, uTexSize);
+            vec3 col = texture2D(uTexture, uv).rgb;
+
+            vec2 cell = fract(vTexCoord * uTexSize);
+            vec2 pxScale = max(uOutSize / uTexSize, vec2(1.0));
+            vec2 aa = clamp(1.15 / pxScale, 0.07, 0.26);
+            vec2 border = smoothstep(vec2(0.0), aa, cell) * smoothstep(vec2(0.0), aa, 1.0 - cell);
+            float gridMask = mix(0.74, 1.04, border.x * border.y);
+
+            gl_FragColor = vec4(clamp(col * gridMask, 0.0, 1.0), 1.0);
+        }
+    """
+
+    // 5) CRT Plano (PVM / Trinitron estilo zfast-crt)
+    const val FRAG_CRT_FLAT = """
+        precision highp float;
+        uniform sampler2D uTexture;
+        uniform vec2 uTexSize;
+        uniform vec2 uOutSize;
+        varying vec2 vTexCoord;
+        $SHARP_UV_HELPER
+        void main() {
+            vec2 uv = sharpUv(vTexCoord, uTexSize);
+            vec3 col = texture2D(uTexture, uv).rgb;
+            vec3 lin = pow(max(col, vec3(0.0)), vec3(2.2));
+            float luma = dot(lin, vec3(0.299, 0.587, 0.114));
+
+            float yFrac = fract(vTexCoord.y * uTexSize.y);
+            float beam = 0.5 - 0.5 * cos(yFrac * 6.2831853);
+            float darkFloor = mix(0.36, 0.72, sqrt(luma));
+            float scan = mix(darkFloor, 1.12, pow(beam, mix(1.25, 0.72, luma)));
+            lin *= scan;
+
+            // Mascara RGB Aperture Grille de energia neutra (promedio 1.00, cero tinte)
+            float sub = mod(floor(gl_FragCoord.x), 3.0);
+            vec3 grille = (sub < 0.5) ? vec3(1.06, 0.97, 0.97)
+                        : (sub < 1.5) ? vec3(0.97, 1.06, 0.97)
+                                      : vec3(0.97, 0.97, 1.06);
+            lin *= grille;
+
+            // Viñeta muy sutil en bordes
+            vec2 vigUv = vTexCoord * 2.0 - 1.0;
+            float vig = 1.0 - dot(vigUv, vigUv) * 0.07;
+            lin *= clamp(vig, 0.82, 1.0);
+
+            vec3 outCol = pow(clamp(lin, 0.0, 1.0), vec3(1.0 / 2.2));
+            gl_FragColor = vec4(outCol, 1.0);
+        }
+    """
+
+    // 6) CRT Curvo (TV de tubo real con distorsion de barril y esquinas redondeadas por SDF)
+    const val FRAG_CRT_CURVED = """
+        precision highp float;
+        uniform sampler2D uTexture;
+        uniform vec2 uTexSize;
+        uniform vec2 uOutSize;
+        varying vec2 vTexCoord;
+        $SHARP_UV_HELPER
+        void main() {
+            vec2 centered = vTexCoord * 2.0 - 1.0;
+            vec2 offset = centered.yx * 0.24;
+            vec2 warped = centered + centered * offset * offset;
+            warped *= 1.032;
+
+            // Mascara SDF de esquinas curvas de televisor de tubo
+            vec2 q = abs(warped) - vec2(1.0 - 0.11);
+            float dist = length(max(q, 0.0)) + min(max(q.x, q.y), 0.0) - 0.11;
+            float tubeMask = 1.0 - smoothstep(-0.008, 0.005, dist);
+            if (tubeMask <= 0.001) {
+                gl_FragColor = vec4(0.0, 0.0, 0.0, 1.0);
+                return;
+            }
+
+            vec2 uv = warped * 0.5 + 0.5;
+            vec2 sampleUv = sharpUv(clamp(uv, 0.001, 0.999), uTexSize);
+            vec3 col = texture2D(uTexture, sampleUv).rgb;
+            vec3 lin = pow(max(col, vec3(0.0)), vec3(2.2));
+            float luma = dot(lin, vec3(0.299, 0.587, 0.114));
+
+            float yFrac = fract(uv.y * uTexSize.y);
+            float beam = 0.5 - 0.5 * cos(yFrac * 6.2831853);
+            float darkFloor = mix(0.36, 0.72, sqrt(luma));
+            float scan = mix(darkFloor, 1.12, pow(beam, mix(1.25, 0.72, luma)));
+            lin *= scan;
+
+            float sub = mod(floor(gl_FragCoord.x), 3.0);
+            vec3 grille = (sub < 0.5) ? vec3(1.06, 0.97, 0.97)
+                        : (sub < 1.5) ? vec3(0.97, 1.06, 0.97)
+                                      : vec3(0.97, 0.97, 1.06);
+            lin *= grille;
+
+            // Viñeta suave de cristal de tubo CRT
+            float vig = 1.0 - dot(warped, warped) * 0.11;
+            lin *= clamp(vig, 0.72, 1.0);
+
+            vec3 outCol = pow(clamp(lin, 0.0, 1.0), vec3(1.0 / 2.2));
+            // Borde biselado sutil del cristal del tubo
+            float rim = smoothstep(-0.022, -0.006, dist) * (1.0 - smoothstep(-0.006, 0.003, dist));
+            outCol = outCol * tubeMask + vec3(0.10, 0.11, 0.13) * rim;
+            gl_FragColor = vec4(outCol, 1.0);
+        }
+    """
+
+    fun fragmentSourceFor(mode: VisualFilterMode): String = when (mode) {
+        VisualFilterMode.NONE, VisualFilterMode.SMOOTH -> FRAG_PASSTHROUGH
+        VisualFilterMode.SCANLINES -> FRAG_SCANLINES
+        VisualFilterMode.LCD -> FRAG_LCD
+        VisualFilterMode.CRT -> FRAG_CRT_FLAT
+        VisualFilterMode.CRT_CURVED -> FRAG_CRT_CURVED
+    }
+
+    fun buildProgram(vertexSrc: String, fragmentSrc: String): Int {
+        val vs = compileShader(GLES20.GL_VERTEX_SHADER, vertexSrc)
+        if (vs == 0) return 0
+        val fs = compileShader(GLES20.GL_FRAGMENT_SHADER, fragmentSrc)
+        if (fs == 0) {
+            GLES20.glDeleteShader(vs)
+            return 0
+        }
+        val program = GLES20.glCreateProgram()
+        if (program == 0) {
+            GLES20.glDeleteShader(vs)
+            GLES20.glDeleteShader(fs)
+            return 0
+        }
+        GLES20.glAttachShader(program, vs)
+        GLES20.glAttachShader(program, fs)
+        GLES20.glLinkProgram(program)
+        val linkStatus = IntArray(1)
+        GLES20.glGetProgramiv(program, GLES20.GL_LINK_STATUS, linkStatus, 0)
+        GLES20.glDeleteShader(vs)
+        GLES20.glDeleteShader(fs)
+        if (linkStatus[0] == 0) {
+            GLES20.glDeleteProgram(program)
+            return 0
+        }
+        return program
+    }
+
+    private fun compileShader(type: Int, src: String): Int {
+        val shader = GLES20.glCreateShader(type)
+        if (shader == 0) return 0
+        GLES20.glShaderSource(shader, src)
+        GLES20.glCompileShader(shader)
+        val status = IntArray(1)
+        GLES20.glGetShaderiv(shader, GLES20.GL_COMPILE_STATUS, status, 0)
+        if (status[0] == 0) {
+            GLES20.glDeleteShader(shader)
+            return 0
+        }
+        return shader
+    }
+}

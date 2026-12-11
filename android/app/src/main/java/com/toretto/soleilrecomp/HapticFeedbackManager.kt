@@ -69,9 +69,12 @@ class HapticFeedbackManager(context: Context) {
     private var lastHp = -1
     private var lastMaxHp = -1
     private var lastSp = -1
+    private var lastSfxSeq = -1
+    private var lastGodDmgSeq = -1
     private var lastRoomId = Int.MIN_VALUE
     private var suppressUntilMs = 0L
     private var lastDamagePulseMs = 0L
+    private var lastActionPulseMs = 0L
     private var lastSoftPulseMs = 0L
     private var lastTouchPulseMs = 0L
 
@@ -81,6 +84,8 @@ class HapticFeedbackManager(context: Context) {
         lastHp = -1
         lastMaxHp = -1
         lastSp = -1
+        lastSfxSeq = -1
+        lastGodDmgSeq = -1
         lastRoomId = Int.MIN_VALUE
         suppressUntilMs = SystemClock.uptimeMillis() + suppressMs
     }
@@ -90,6 +95,8 @@ class HapticFeedbackManager(context: Context) {
             lastHp = -1
             lastMaxHp = -1
             lastSp = -1
+            lastSfxSeq = -1
+            lastGodDmgSeq = -1
             return
         }
 
@@ -98,12 +105,17 @@ class HapticFeedbackManager(context: Context) {
             lastHp = -1
             lastMaxHp = -1
             lastSp = -1
+            lastSfxSeq = -1
+            lastGodDmgSeq = -1
             return
         }
 
         val curHp = (telemetry and 0xFFFFL).toInt()
         val maxHp = ((telemetry ushr 16) and 0xFFFFL).toInt()
         val curSp = ((telemetry ushr 32) and 0xFFFFL).toInt()
+        val sfxSeq = ((telemetry ushr 49) and 0xFFL).toInt()
+        val godDmgSeq = ((telemetry ushr 57) and 0x3FL).toInt()
+        val allowSfx = ((telemetry ushr 63) and 1L) != 0L
         val now = SystemClock.uptimeMillis()
 
         if (roomId != lastRoomId || now < suppressUntilMs || lastHp < 0 || lastMaxHp != maxHp) {
@@ -111,22 +123,32 @@ class HapticFeedbackManager(context: Context) {
             lastHp = curHp
             lastMaxHp = maxHp
             lastSp = curSp
+            lastSfxSeq = if (allowSfx) sfxSeq else -1
+            lastGodDmgSeq = godDmgSeq
             return
         }
 
         if (curHp == 0 && lastHp > 0) {
             triggerDeath()
-        } else if (curHp < lastHp) {
+        } else if (curHp < lastHp || (lastGodDmgSeq >= 0 && godDmgSeq != lastGodDmgSeq)) {
             triggerDamage()
         } else if (curHp > lastHp) {
             triggerHealOrMagic()
         } else if (lastSp >= 0 && curSp < lastSp && (lastSp - curSp) >= 2) {
-            triggerHealOrMagic()
+            triggerActionImpact()
+        } else if (allowSfx && lastSfxSeq >= 0 && sfxSeq != lastSfxSeq) {
+            triggerActionImpact()
         }
 
         lastHp = curHp
         lastMaxHp = maxHp
         lastSp = curSp
+        if (allowSfx) {
+            lastSfxSeq = sfxSeq
+        } else {
+            lastSfxSeq = -1
+        }
+        lastGodDmgSeq = godDmgSeq
     }
 
     fun triggerTouchPress() {
@@ -159,6 +181,16 @@ class HapticFeedbackManager(context: Context) {
         lastDamagePulseMs = now
         val durMs = (52f + 44f * level.scale).roundToInt().toLong()
         vibrateOneShot(durMs, (245f * level.scale).roundToInt().coerceIn(115, 255))
+    }
+
+    private fun triggerActionImpact() {
+        val level = intensity
+        if (level == HapticIntensity.OFF) return
+        val now = SystemClock.uptimeMillis()
+        if (now - lastActionPulseMs < 115L || now - lastDamagePulseMs < 115L) return
+        lastActionPulseMs = now
+        val durMs = (28f + 22f * level.scale).roundToInt().toLong()
+        vibrateOneShot(durMs, (185f * level.scale).roundToInt().coerceIn(90, 235))
     }
 
     private fun triggerHealOrMagic() {

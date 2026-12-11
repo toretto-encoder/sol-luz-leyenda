@@ -1,6 +1,6 @@
 # Estado del Proyecto — Sol, Luz y Leyenda (Trilogía RPG Mega Drive para Android)
 
-> Última actualización: **Fase 9N2 (en curso — Filtros visuales mejorados CRT Plano / CRT Curvo TV de tubo / Scanlines / LCD sin moiré + Vibración háptica reparada para Android 14 y mandos integrados)**. Motor gráfico/audio de los 3 juegos 100 % intacto. Siguiente paso inmediato tras verificar 9N2: **Fase 9O — Sistema propio de logros offline + Perfil `@usuario` Telegram + tarjeta PNG compartible**, seguido de Exportar/Importar `.sllbackup` (9P), Sección Cheats y retirada final de `DEBUG_TOOLS_ENABLED` (9Q).
+> Última actualización: **Fase 9N3 (en curso — Shaders GLSL reales en OpenGL ES 2.0 estilo RetroArch zfast-crt / crt-curvo / zfast-lcd + Vibración háptica ampliada a impactos de combate, cajas, espada, magia y Modo Dios)**. Motor gráfico/audio de los 3 juegos 100 % intacto. Siguiente paso inmediato tras verificar 9N3: **Fase 9O — Sistema propio de logros offline + Perfil `@usuario` Telegram + tarjeta PNG compartible**, seguido de Exportar/Importar `.sllbackup` (9P), Sección Cheats y retirada final de `DEBUG_TOOLS_ENABLED` (9Q).
 
 ## 1. ROMs locales analizadas (NUNCA suben a GitHub — bloqueadas en `.gitignore`)
 - **`rom_local/Soleil (Spain).md`**: `2 MB` (`GM MK-01182-00`, oct 1994), binario directo, Región `'E'` (PAL → motor a 60 Hz), 3 botones (`'J'`), SRAM `8 KB` (`0x200001–0x203FFF`), checksum `0x9878`.
@@ -954,7 +954,19 @@
      - Periodo **entero exacto** en píxeles de pantalla para **Scanlines clásicas**, **Matriz LCD retro** (celdas cuadradas más grandes y legibles de `4..8 px`, cero moiré en Retroid Pocket Classic `1240×1080`) y **CRT Plano (PVM / Trinitron)** con contraste claramente visible y compensación de brillo AMOLED.
      - **Nuevo filtro `CRT Curvo (TV de tubo)`:** curvatura real de tubo mediante `drawBitmapMesh` (curva tanto la imagen como las scanlines y la rejilla fósforo), esquinas redondeadas de televisor de tubo con bisel negro y viñeta profunda.
   3. **APK Fase 9N2 (`NativeEngine.kt`, `build.gradle.kts`, `android-apk.yml`):**
-     - Títulos `Soleil 9N2`, `Thor 9N2`, `Light 9N2` y artefacto `sol-luz-leyenda-fase9n2-debug.apk` (`versionCode = 121`, `versionName = "1.0.17-fase9n2"`).
+     - Títulos `Soleil 9N2`, `Thor 9N2`, `Light 9N2` y artefacto `sol-luz-leyenda-fase9n2-debug.apk` (`versionCode = 121`, `versionName = "1.0.17-fase9n2"`, commit `5dbff8b`). Vibración operativa en ambas consolas; los filtros 2D por Canvas lavaban/alteraban los colores frente a shaders reales de RetroArch.
+- **Fase 9N3 (en curso — Shaders GLSL reales en OpenGL ES 2.0 estilo RetroArch + Vibración háptica completa de combate, cajas, espada, magia y Modo Dios):**
+  1. **Renderizador OpenGL ES 2.0 con shaders GLSL reales (`RetroShaders.kt`, `ViewportView.kt`, `MainActivity.kt`):**
+     - `ViewportView` migrado a `GLSurfaceView` (GLES 2.0, `RENDERMODE_WHEN_DIRTY`, 0 asignaciones/frame, 60 fps VSync intacto) con 6 shaders reales inspirados en RetroArch (`zfast-crt`, `crt-geom`, `zfast-lcd`):
+       - **Nítido (`GL_NEAREST`)** y **Suavizado bilineal (`GL_LINEAR`)**.
+       - **Scanlines clásicas** y **CRT Plano (PVM / Trinitron):** interpolación subpíxel nítida (*Quilez sharp-bilinear*), corrección gamma real (`2.2 → 1/2.2`), scanlines dependientes de luminancia (los colores brillantes mantienen toda su viveza sin quemarse) y máscara RGB *aperture grille* de energía neutra (promedio `1.00`, cero tinte).
+       - **CRT Curvo (TV de tubo):** distorsión de barril real en GPU + esquinas redondeadas por SDF suavizado + borde de cristal sutil.
+       - **Matriz LCD retro (`zfast-lcd`):** rejilla alineada 1:1 a cada píxel nativo con antialiasing adaptativo a `uOutSize / uTexSize` (cero moiré y colores 100 % fieles).
+  2. **Vibración háptica ampliada (`audio.h/cpp`, `memory_bus.h/cpp`, `HapticFeedbackManager.kt`):**
+     - Registra `godModeDamageSeq_` antes de rellenar vida en Modo Dios (recibir daño vibra también con Modo Dios activo).
+     - Conecta los comandos SFX reales de los 3 juegos (`handleSoleilSoundCommand`, `handleThorSoundCommand`, `handleLightCrusaderSoundCommand`) con filtro anti-bleep de texto y diálogos para vibrar al golpear enemigos, romper cajas/arbustos, cargar/lanzar espada en *Soleil* y lanzar magia/espíritus.
+  3. **APK Fase 9N3 (`NativeEngine.kt`, `build.gradle.kts`, `android-apk.yml`):**
+     - Títulos `Soleil 9N3`, `Thor 9N3`, `Light 9N3` y artefacto `sol-luz-leyenda-fase9n3-debug.apk` (`versionCode = 122`, `versionName = "1.0.18-fase9n3"`).
 
 ## 3. Resumen del estado actual y hoja de ruta
 - **Launcher y juegos:** Pantalla **«Sol, Luz y Leyenda»** con *Soleil*, *The Story of Thor* y *Light Crusader* funcionando a 60 Hz, ROM y guardado SRAM independientes por juego (`soleil_save.srm`, `thor_save.srm`, `lightcrusader_save.srm`).

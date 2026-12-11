@@ -1498,6 +1498,7 @@ class MainActivity : Activity() {
 
     override fun onResume() {
         super.onResume()
+        viewportView.onResume()
         applySystemBarsVisibility(true)
         applyAutoAspectIfEnabled()
         launcherMusicPlayer.onAppResume()
@@ -1512,6 +1513,7 @@ class MainActivity : Activity() {
 
     override fun onPause() {
         viewportView.stopRendering()
+        viewportView.onPause()
         audioOutput.pause()
         bsoPlayer.setAppPaused(true)
         launcherMusicPlayer.onAppPause()
