@@ -1,6 +1,6 @@
 # Estado del Proyecto — Sol, Luz y Leyenda (Trilogía RPG Mega Drive para Android)
 
-> Última actualización: **Fase 9N (en curso — Filtros visuales CRT / Scanlines / LCD / Suave sin moiré + Vibración háptica contextual opcional en los 3 juegos y mando táctil)**. Motor gráfico/audio de los 3 juegos 100 % intacto. Siguiente paso inmediato tras verificar 9N: **Fase 9O — Sistema propio de logros offline + Perfil `@usuario` Telegram + tarjeta PNG compartible**, seguido de Exportar/Importar `.sllbackup` (9P), Sección Cheats y retirada final de `DEBUG_TOOLS_ENABLED` (9Q).
+> Última actualización: **Fase 9N2 (en curso — Filtros visuales mejorados CRT Plano / CRT Curvo TV de tubo / Scanlines / LCD sin moiré + Vibración háptica reparada para Android 14 y mandos integrados)**. Motor gráfico/audio de los 3 juegos 100 % intacto. Siguiente paso inmediato tras verificar 9N2: **Fase 9O — Sistema propio de logros offline + Perfil `@usuario` Telegram + tarjeta PNG compartible**, seguido de Exportar/Importar `.sllbackup` (9P), Sección Cheats y retirada final de `DEBUG_TOOLS_ENABLED` (9Q).
 
 ## 1. ROMs locales analizadas (NUNCA suben a GitHub — bloqueadas en `.gitignore`)
 - **`rom_local/Soleil (Spain).md`**: `2 MB` (`GM MK-01182-00`, oct 1994), binario directo, Región `'E'` (PAL → motor a 60 Hz), 3 botones (`'J'`), SRAM `8 KB` (`0x200001–0x203FFF`), checksum `0x9878`.
@@ -945,7 +945,16 @@
      - 4 niveles desde el Menú Grimorio (**`Vibración: Off / Suave / Media / Fuerte`**, desactivada por defecto y con pulso de prueba instantáneo al elegir nivel).
      - Telemetría estrictamente de solo lectura (`getHapticTelemetry()`) sobre las direcciones reales de vida/magia de los 3 juegos: vibra al recibir daño, doble pulso intenso en K.O., pulso suave al curarse o usar magia/espíritu (en *Thor*) y micro-clic táctil al pulsar los botones en pantalla (suprimida automáticamente en menús, cambios de sala, carga de Save States y avance rápido).
   3. **APK Fase 9N (`NativeEngine.kt`, `build.gradle.kts`, `android-apk.yml`):**
-     - Títulos `Soleil 9N`, `Thor 9N`, `Light 9N` y artefacto `sol-luz-leyenda-fase9n-debug.apk` (`versionCode = 120`, `versionName = "1.0.16-fase9n"`).
+     - Títulos `Soleil 9N`, `Thor 9N`, `Light 9N` y artefacto `sol-luz-leyenda-fase9n-debug.apk` (`versionCode = 120`, `versionName = "1.0.16-fase9n"`, commit `dfe9293`). Primera prueba en Android: suavizado OK; filtros CRT/Scanlines/LCD demasiado sutiles (moiré en LCD en Classic) y vibración bloqueada en Android 14 / motores de mando integrado.
+- **Fase 9N2 (en curso — Vibración háptica real para consolas Android + Filtros marcados sin moiré + nuevo CRT Curvo TV de tubo):**
+  1. **Vibración háptica reparada (`HapticFeedbackManager.kt`):**
+     - Envía la vibración a **todos los motores disponibles**: motores de mandos integrados/físicos (`InputDevice.vibratorManager` / `InputDevice.vibrator`) + motor principal del sistema.
+     - Usa `VibrationAttributes.USAGE_MEDIA` (Android 13+) y `AudioAttributes.USAGE_GAME` (Android 8–12) para evitar que Android 14 silencie la vibración cuando el feedback táctil del sistema está desactivado, con duraciones reales para motores ERM/LRA (`28–145 ms`).
+  2. **Filtros visuales bien marcados y 100 % libres de moiré (`ViewportView.kt`):**
+     - Periodo **entero exacto** en píxeles de pantalla para **Scanlines clásicas**, **Matriz LCD retro** (celdas cuadradas más grandes y legibles de `4..8 px`, cero moiré en Retroid Pocket Classic `1240×1080`) y **CRT Plano (PVM / Trinitron)** con contraste claramente visible y compensación de brillo AMOLED.
+     - **Nuevo filtro `CRT Curvo (TV de tubo)`:** curvatura real de tubo mediante `drawBitmapMesh` (curva tanto la imagen como las scanlines y la rejilla fósforo), esquinas redondeadas de televisor de tubo con bisel negro y viñeta profunda.
+  3. **APK Fase 9N2 (`NativeEngine.kt`, `build.gradle.kts`, `android-apk.yml`):**
+     - Títulos `Soleil 9N2`, `Thor 9N2`, `Light 9N2` y artefacto `sol-luz-leyenda-fase9n2-debug.apk` (`versionCode = 121`, `versionName = "1.0.17-fase9n2"`).
 
 ## 3. Resumen del estado actual y hoja de ruta
 - **Launcher y juegos:** Pantalla **«Sol, Luz y Leyenda»** con *Soleil*, *The Story of Thor* y *Light Crusader* funcionando a 60 Hz, ROM y guardado SRAM independientes por juego (`soleil_save.srm`, `thor_save.srm`, `lightcrusader_save.srm`).

@@ -1,11 +1,14 @@
 package com.toretto.soleilrecomp
 
 import android.content.Context
+import android.media.AudioAttributes
 import android.os.Build
 import android.os.SystemClock
+import android.os.VibrationAttributes
 import android.os.VibrationEffect
 import android.os.Vibrator
 import android.os.VibratorManager
+import android.view.InputDevice
 import kotlin.math.roundToInt
 
 enum class HapticIntensity(
@@ -26,15 +29,15 @@ enum class HapticIntensity(
         id = "light",
         shortLabel = "Suave",
         title = "Suave",
-        description = "Impulsos ligeros en daño, magia y controles táctiles",
-        scale = 0.45f
+        description = "Impulsos suaves en daño, magia y controles táctiles",
+        scale = 0.55f
     ),
     MEDIUM(
         id = "medium",
         shortLabel = "Media",
         title = "Media (Recomendada)",
         description = "Equilibrada para impactos, K.O., magia y táctil",
-        scale = 0.75f
+        scale = 0.80f
     ),
     STRONG(
         id = "strong",
@@ -52,17 +55,13 @@ enum class HapticIntensity(
 
 class HapticFeedbackManager(context: Context) {
 
-    private val vibrator: Vibrator? = resolveVibrator(context.applicationContext)
-    private val hasHardwareVibrator: Boolean = try {
-        vibrator?.hasVibrator() == true
-    } catch (_: Throwable) {
-        false
-    }
-    private val hasAmplitudeControl: Boolean = try {
-        hasHardwareVibrator && vibrator?.hasAmplitudeControl() == true
-    } catch (_: Throwable) {
-        false
-    }
+    private val appContext = context.applicationContext
+    private val systemVibrator: Vibrator? = resolveSystemVibrator(appContext)
+
+    private val gameAudioAttributes: AudioAttributes = AudioAttributes.Builder()
+        .setUsage(AudioAttributes.USAGE_GAME)
+        .setContentType(AudioAttributes.CONTENT_TYPE_SONIFICATION)
+        .build()
 
     @Volatile
     var intensity: HapticIntensity = HapticIntensity.OFF
@@ -76,7 +75,7 @@ class HapticFeedbackManager(context: Context) {
     private var lastSoftPulseMs = 0L
     private var lastTouchPulseMs = 0L
 
-    fun isHardwareSupported(): Boolean = hasHardwareVibrator
+    fun isHardwareSupported(): Boolean = collectTargetVibrators().isNotEmpty()
 
     fun resetContext(suppressMs: Long = 450L) {
         lastHp = -1
@@ -87,7 +86,7 @@ class HapticFeedbackManager(context: Context) {
     }
 
     fun onTelemetrySample(telemetry: Long, roomId: Int, fastForward: Boolean) {
-        if (intensity == HapticIntensity.OFF || !hasHardwareVibrator || fastForward) {
+        if (intensity == HapticIntensity.OFF || fastForward) {
             lastHp = -1
             lastMaxHp = -1
             lastSp = -1
@@ -132,83 +131,143 @@ class HapticFeedbackManager(context: Context) {
 
     fun triggerTouchPress() {
         val level = intensity
-        if (level == HapticIntensity.OFF || !hasHardwareVibrator) return
+        if (level == HapticIntensity.OFF) return
         val now = SystemClock.uptimeMillis()
-        if (now - lastTouchPulseMs < 28L) return
+        if (now - lastTouchPulseMs < 35L) return
         lastTouchPulseMs = now
         val durMs = when (level) {
-            HapticIntensity.LIGHT -> 9L
-            HapticIntensity.MEDIUM -> 12L
-            HapticIntensity.STRONG -> 15L
+            HapticIntensity.LIGHT -> 18L
+            HapticIntensity.MEDIUM -> 26L
+            HapticIntensity.STRONG -> 34L
             HapticIntensity.OFF -> return
         }
-        vibrateOneShot(durMs, (95f * level.scale).roundToInt().coerceIn(28, 130))
+        vibrateOneShot(durMs, (150f * level.scale).roundToInt().coerceIn(70, 210))
     }
 
     fun triggerPreviewPulse() {
         val level = intensity
-        if (level == HapticIntensity.OFF || !hasHardwareVibrator) return
-        val durMs = (24f + 14f * level.scale).roundToInt().toLong()
-        vibrateOneShot(durMs, (210f * level.scale).roundToInt().coerceIn(60, 255))
+        if (level == HapticIntensity.OFF) return
+        val durMs = (55f + 45f * level.scale).roundToInt().toLong()
+        vibrateOneShot(durMs, (240f * level.scale).roundToInt().coerceIn(110, 255))
     }
 
     private fun triggerDamage() {
         val level = intensity
-        if (level == HapticIntensity.OFF || !hasHardwareVibrator) return
+        if (level == HapticIntensity.OFF) return
         val now = SystemClock.uptimeMillis()
-        if (now - lastDamagePulseMs < 140L) return
+        if (now - lastDamagePulseMs < 150L) return
         lastDamagePulseMs = now
-        val durMs = (26f + 16f * level.scale).roundToInt().toLong()
-        vibrateOneShot(durMs, (220f * level.scale).roundToInt().coerceIn(70, 255))
+        val durMs = (52f + 44f * level.scale).roundToInt().toLong()
+        vibrateOneShot(durMs, (245f * level.scale).roundToInt().coerceIn(115, 255))
     }
 
     private fun triggerHealOrMagic() {
         val level = intensity
-        if (level == HapticIntensity.OFF || !hasHardwareVibrator) return
+        if (level == HapticIntensity.OFF) return
         val now = SystemClock.uptimeMillis()
         if (now - lastSoftPulseMs < 180L) return
         lastSoftPulseMs = now
-        val durMs = (14f + 8f * level.scale).roundToInt().toLong()
-        vibrateOneShot(durMs, (135f * level.scale).roundToInt().coerceIn(45, 190))
+        val durMs = (28f + 22f * level.scale).roundToInt().toLong()
+        vibrateOneShot(durMs, (175f * level.scale).roundToInt().coerceIn(85, 225))
     }
 
     private fun triggerDeath() {
         val level = intensity
-        if (level == HapticIntensity.OFF || !hasHardwareVibrator) return
-        val now = SystemClock.uptimeMillis()
-        lastDamagePulseMs = now
-        val amp1 = (210f * level.scale).roundToInt().coerceIn(75, 255)
-        val amp2 = (255f * level.scale).roundToInt().coerceIn(95, 255)
-        try {
-            val vib = vibrator ?: return
-            val effect = if (hasAmplitudeControl) {
-                VibrationEffect.createWaveform(
-                    longArrayOf(0L, 48L, 45L, 90L),
-                    intArrayOf(0, amp1, 0, amp2),
-                    -1
-                )
-            } else {
-                VibrationEffect.createWaveform(longArrayOf(0L, 48L, 45L, 90L), -1)
+        if (level == HapticIntensity.OFF) return
+        lastDamagePulseMs = SystemClock.uptimeMillis()
+        val amp1 = (230f * level.scale).roundToInt().coerceIn(110, 255)
+        val amp2 = (255f * level.scale).roundToInt().coerceIn(135, 255)
+        val timings = longArrayOf(0L, 75L, 55L, 145L)
+        val amps = intArrayOf(0, amp1, 0, amp2)
+        for (vib in collectTargetVibrators()) {
+            try {
+                val hasAmp = try { vib.hasAmplitudeControl() } catch (_: Throwable) { false }
+                val effect = if (hasAmp) {
+                    VibrationEffect.createWaveform(timings, amps, -1)
+                } else {
+                    VibrationEffect.createWaveform(timings, -1)
+                }
+                dispatchVibration(vib, effect)
+            } catch (_: Throwable) {
+                // Continuar con el siguiente motor disponible
             }
-            vib.vibrate(effect)
-        } catch (_: Throwable) {
-            // Ignorar si el dispositivo restringe vibracion en modo ahorro
         }
     }
 
     private fun vibrateOneShot(durationMs: Long, amplitude: Int) {
-        val vib = vibrator ?: return
+        val safeDur = durationMs.coerceAtLeast(16L)
+        val safeAmp = amplitude.coerceIn(1, 255)
+        for (vib in collectTargetVibrators()) {
+            try {
+                val hasAmp = try { vib.hasAmplitudeControl() } catch (_: Throwable) { false }
+                val effect = VibrationEffect.createOneShot(
+                    safeDur,
+                    if (hasAmp) safeAmp else VibrationEffect.DEFAULT_AMPLITUDE
+                )
+                dispatchVibration(vib, effect)
+            } catch (_: Throwable) {
+                // Continuar con el siguiente motor disponible
+            }
+        }
+    }
+
+    @Suppress("DEPRECATION")
+    private fun dispatchVibration(vib: Vibrator, effect: VibrationEffect) {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+            val attrs = VibrationAttributes.Builder()
+                .setUsage(VibrationAttributes.USAGE_MEDIA)
+                .build()
+            vib.vibrate(effect, attrs)
+        } else {
+            vib.vibrate(effect, gameAudioAttributes)
+        }
+    }
+
+    @Suppress("DEPRECATION")
+    private fun collectTargetVibrators(): List<Vibrator> {
+        val result = ArrayList<Vibrator>(3)
+        // 1) Motores de mandos fisicos/integrados (Retroid, Anbernic, Bluetooth)
         try {
-            val amp = if (hasAmplitudeControl) amplitude.coerceIn(1, 255) else VibrationEffect.DEFAULT_AMPLITUDE
-            vib.vibrate(VibrationEffect.createOneShot(durationMs.coerceAtLeast(6L), amp))
+            for (deviceId in InputDevice.getDeviceIds()) {
+                val dev = InputDevice.getDevice(deviceId) ?: continue
+                val sources = dev.sources
+                val isGamepad = (sources and InputDevice.SOURCE_GAMEPAD) == InputDevice.SOURCE_GAMEPAD ||
+                    (sources and InputDevice.SOURCE_JOYSTICK) == InputDevice.SOURCE_JOYSTICK
+                if (!isGamepad) continue
+
+                val devVib: Vibrator? = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+                    val vm = dev.vibratorManager
+                    if (vm.vibratorIds.isNotEmpty()) vm.defaultVibrator else null
+                } else {
+                    dev.vibrator
+                }
+                if (devVib != null && safeHasVibrator(devVib) && result.none { it === devVib }) {
+                    result.add(devVib)
+                }
+            }
         } catch (_: Throwable) {
-            // Ignorar si el dispositivo restringe vibracion
+            // Ignorar si el sistema no permite consultar InputDevice
+        }
+
+        // 2) Motor vibrador principal del dispositivo Android
+        val sysVib = systemVibrator
+        if (sysVib != null && safeHasVibrator(sysVib) && result.none { it === sysVib }) {
+            result.add(sysVib)
+        }
+        return result
+    }
+
+    private fun safeHasVibrator(vib: Vibrator): Boolean {
+        return try {
+            vib.hasVibrator()
+        } catch (_: Throwable) {
+            false
         }
     }
 
     companion object {
         @Suppress("DEPRECATION")
-        private fun resolveVibrator(context: Context): Vibrator? {
+        private fun resolveSystemVibrator(context: Context): Vibrator? {
             return try {
                 if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
                     val manager = context.getSystemService(Context.VIBRATOR_MANAGER_SERVICE) as? VibratorManager

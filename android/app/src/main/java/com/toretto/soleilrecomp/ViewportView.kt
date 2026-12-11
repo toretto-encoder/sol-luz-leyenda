@@ -7,8 +7,10 @@ import android.graphics.Color
 import android.graphics.ColorMatrix
 import android.graphics.ColorMatrixColorFilter
 import android.graphics.Paint
+import android.graphics.Path
 import android.graphics.RadialGradient
 import android.graphics.Rect
+import android.graphics.RectF
 import android.graphics.Shader
 import android.os.Process
 import android.view.Choreographer
@@ -17,9 +19,9 @@ import java.util.concurrent.Semaphore
 import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicInteger
 import java.util.concurrent.locks.LockSupport
-import kotlin.math.abs
-import kotlin.math.floor
 import kotlin.math.hypot
+import kotlin.math.min
+import kotlin.math.roundToInt
 
 enum class VisualFilterMode(
     val id: String,
@@ -33,29 +35,35 @@ enum class VisualFilterMode(
         title = "Nítido (Original)",
         description = "Píxel perfecto sin filtros"
     ),
-    SCANLINES(
-        id = "scanlines",
-        shortLabel = "Scanlines",
-        title = "Scanlines suaves",
-        description = "Líneas de barrido horizontales alineadas sin moiré"
-    ),
-    CRT(
-        id = "crt",
-        shortLabel = "CRT",
-        title = "CRT Clásico (TV / PVM)",
-        description = "Scanlines + rejilla fósforo + viñeta sutil"
-    ),
-    LCD(
-        id = "lcd",
-        shortLabel = "LCD",
-        title = "Matriz LCD retro",
-        description = "Rejilla fina de píxeles estilo portátil"
-    ),
     SMOOTH(
         id = "smooth",
         shortLabel = "Suave",
         title = "Suavizado bilineal",
         description = "Escalado suave sin líneas de barrido"
+    ),
+    SCANLINES(
+        id = "scanlines",
+        shortLabel = "Scanlines",
+        title = "Scanlines clásicas",
+        description = "Líneas horizontales marcadas y uniformes sin moiré"
+    ),
+    LCD(
+        id = "lcd",
+        shortLabel = "LCD",
+        title = "Matriz LCD retro",
+        description = "Rejilla de píxeles bien definida sin moiré"
+    ),
+    CRT(
+        id = "crt",
+        shortLabel = "CRT",
+        title = "CRT Plano (PVM / Trinitron)",
+        description = "Scanlines marcadas + fósforo RGB + viñeta"
+    ),
+    CRT_CURVED(
+        id = "crt_curved",
+        shortLabel = "CRT Curvo",
+        title = "CRT Curvo (TV de tubo)",
+        description = "Tubo curvo con esquinas redondeadas, scanlines y bisel"
     );
 
     companion object {
@@ -83,13 +91,22 @@ class ViewportView(
         style = Paint.Style.FILL
         isAntiAlias = false
     }
+    private val bezelFillPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        style = Paint.Style.FILL
+        color = Color.BLACK
+    }
+    private val bezelRimPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        style = Paint.Style.STROKE
+        strokeWidth = 3f
+        color = Color.argb(105, 165, 180, 205)
+    }
 
     private val scanlineColorFilter = ColorMatrixColorFilter(
         ColorMatrix(
             floatArrayOf(
-                1.07f, 0f, 0f, 0f, 0f,
-                0f, 1.07f, 0f, 0f, 0f,
-                0f, 0f, 1.07f, 0f, 0f,
+                1.18f, 0f, 0f, 0f, 0f,
+                0f, 1.18f, 0f, 0f, 0f,
+                0f, 0f, 1.18f, 0f, 0f,
                 0f, 0f, 0f, 1f, 0f
             )
         )
@@ -97,9 +114,9 @@ class ViewportView(
     private val crtColorFilter = ColorMatrixColorFilter(
         ColorMatrix(
             floatArrayOf(
-                1.14f, 0f, 0f, 0f, 0f,
-                0f, 1.12f, 0f, 0f, 0f,
-                0f, 0f, 1.09f, 0f, 0f,
+                1.30f, 0f, 0f, 0f, 0f,
+                0f, 1.26f, 0f, 0f, 0f,
+                0f, 0f, 1.22f, 0f, 0f,
                 0f, 0f, 0f, 1f, 0f
             )
         )
@@ -107,9 +124,9 @@ class ViewportView(
     private val lcdColorFilter = ColorMatrixColorFilter(
         ColorMatrix(
             floatArrayOf(
-                1.05f, 0f, 0f, 0f, 0f,
-                0f, 1.06f, 0f, 0f, 0f,
-                0f, 0f, 1.03f, 0f, 0f,
+                1.15f, 0f, 0f, 0f, 0f,
+                0f, 1.18f, 0f, 0f, 0f,
+                0f, 0f, 1.11f, 0f, 0f,
                 0f, 0f, 0f, 1f, 0f
             )
         )
@@ -126,6 +143,9 @@ class ViewportView(
     private var cachedFilterTop = Int.MIN_VALUE
     private var horizontalOverlayStrip: Bitmap? = null
     private var verticalOverlayStrip: Bitmap? = null
+    private var crtMeshVerts: FloatArray? = null
+    private val crtTubePath = Path()
+    private val crtBezelMaskPath = Path()
 
     private val engineLock = Any()
     private val bitmapLock = Any()
@@ -268,8 +288,6 @@ class ViewportView(
             }
 
             if (useVsyncLock) {
-                // Esperar la senal VSync del hardware (el hilo UI solo libera el semaforo, 0 carga ahi):
-                // mantiene fase exacta 1:1 con pantallas de 60 Hz eliminando cualquier micro-tiron.
                 try {
                     vsyncSemaphore.tryAcquire(25L, TimeUnit.MILLISECONDS)
                 } catch (_: InterruptedException) {
@@ -336,8 +354,6 @@ class ViewportView(
             }
 
             if (!useVsyncLock) {
-                // Pantallas de >60 Hz (90/120 Hz): reloj preciso a 60.00 Hz con ajuste muy suave
-                // (+/-0.15 ms) acoplado al buffer de audio para evitar saltos visibles.
                 val bufferedFrames = audioOutput.getBufferedFrames()
                 val adjustNs = when {
                     bufferedFrames < 0L -> 0L
@@ -402,29 +418,57 @@ class ViewportView(
             }
             if (!destRect.isEmpty) {
                 val filterMode = visualFilterMode
-                pixelPaint.isFilterBitmap = (filterMode == VisualFilterMode.CRT || filterMode == VisualFilterMode.SMOOTH)
+                val isCrt = (filterMode == VisualFilterMode.CRT || filterMode == VisualFilterMode.CRT_CURVED)
+                pixelPaint.isFilterBitmap = (isCrt || filterMode == VisualFilterMode.SMOOTH)
                 pixelPaint.colorFilter = when (filterMode) {
                     VisualFilterMode.SCANLINES -> scanlineColorFilter
-                    VisualFilterMode.CRT -> crtColorFilter
+                    VisualFilterMode.CRT, VisualFilterMode.CRT_CURVED -> crtColorFilter
                     VisualFilterMode.LCD -> lcdColorFilter
                     VisualFilterMode.NONE, VisualFilterMode.SMOOTH -> null
                 }
-                canvas.drawBitmap(bmp, null, destRect, pixelPaint)
 
-                if (filterMode != VisualFilterMode.NONE && filterMode != VisualFilterMode.SMOOTH) {
+                if (filterMode == VisualFilterMode.CRT_CURVED) {
                     ensureFilterOverlays(filterMode, destRect, bmp.width, bmp.height)
-                    horizontalOverlayStrip?.let { strip ->
-                        if (!strip.isRecycled) {
-                            canvas.drawBitmap(strip, null, destRect, overlayPaint)
+                    val verts = crtMeshVerts
+                    if (verts != null) {
+                        canvas.drawBitmapMesh(bmp, CRT_MESH_COLS, CRT_MESH_ROWS, verts, 0, null, 0, pixelPaint)
+                        horizontalOverlayStrip?.let { strip ->
+                            if (!strip.isRecycled) {
+                                canvas.drawBitmapMesh(strip, CRT_MESH_COLS, CRT_MESH_ROWS, verts, 0, null, 0, overlayPaint)
+                            }
                         }
-                    }
-                    verticalOverlayStrip?.let { strip ->
-                        if (!strip.isRecycled) {
-                            canvas.drawBitmap(strip, null, destRect, overlayPaint)
+                        verticalOverlayStrip?.let { strip ->
+                            if (!strip.isRecycled) {
+                                canvas.drawBitmapMesh(strip, CRT_MESH_COLS, CRT_MESH_ROWS, verts, 0, null, 0, overlayPaint)
+                            }
                         }
+                    } else {
+                        canvas.drawBitmap(bmp, null, destRect, pixelPaint)
                     }
-                    if (filterMode == VisualFilterMode.CRT && vignettePaint.shader != null) {
+                    if (vignettePaint.shader != null) {
                         canvas.drawRect(destRect, vignettePaint)
+                    }
+                    // Marco exterior de tele de tubo con esquinas curvas y fino bisel de cristal
+                    canvas.drawPath(crtBezelMaskPath, bezelFillPaint)
+                    canvas.drawPath(crtTubePath, bezelRimPaint)
+                } else {
+                    canvas.drawBitmap(bmp, null, destRect, pixelPaint)
+
+                    if (filterMode != VisualFilterMode.NONE && filterMode != VisualFilterMode.SMOOTH) {
+                        ensureFilterOverlays(filterMode, destRect, bmp.width, bmp.height)
+                        horizontalOverlayStrip?.let { strip ->
+                            if (!strip.isRecycled) {
+                                canvas.drawBitmap(strip, null, destRect, overlayPaint)
+                            }
+                        }
+                        verticalOverlayStrip?.let { strip ->
+                            if (!strip.isRecycled) {
+                                canvas.drawBitmap(strip, null, destRect, overlayPaint)
+                            }
+                        }
+                        if (filterMode == VisualFilterMode.CRT && vignettePaint.shader != null) {
+                            canvas.drawRect(destRect, vignettePaint)
+                        }
                     }
                 }
             }
@@ -449,6 +493,9 @@ class ViewportView(
         horizontalOverlayStrip = null
         verticalOverlayStrip?.recycle()
         verticalOverlayStrip = null
+        crtMeshVerts = null
+        crtTubePath.reset()
+        crtBezelMaskPath.reset()
         vignettePaint.shader = null
         cachedFilterDestW = -1
         cachedFilterDestH = -1
@@ -484,56 +531,85 @@ class ViewportView(
         cachedFilterLeft = rect.left
         cachedFilterTop = rect.top
 
-        // 1) Tira horizontal (1 x dstH) alineada en coma flotante a cada linea nativa del juego: cero moire
+        val isCrt = (mode == VisualFilterMode.CRT || mode == VisualFilterMode.CRT_CURVED)
+
+        // 1) Tira horizontal (1 x dstH) con periodo ENTERO exacto: cero moire garantizado en cualquier resolucion
         val hPixels = IntArray(dstH)
-        for (y in 0 until dstH) {
-            val gameY = (y + 0.5f) * srcH.toFloat() / dstH.toFloat()
-            val frac = gameY - floor(gameY)
-            val dist = abs(frac - 0.5f) * 2f
-            val alpha = when (mode) {
-                VisualFilterMode.SCANLINES -> (dist * dist * 72f).toInt().coerceIn(0, 255)
-                VisualFilterMode.CRT -> (dist * dist * 108f).toInt().coerceIn(0, 255)
-                VisualFilterMode.LCD -> if (dist > 0.72f) {
-                    (((dist - 0.72f) / 0.28f) * 70f).toInt().coerceIn(0, 255)
-                } else {
-                    0
+        if (mode == VisualFilterMode.LCD) {
+            // Celdas LCD cuadradas enteras y bien legibles (4..8 px) sin moire
+            val cell = (dstH.toFloat() / 180f).roundToInt().coerceIn(4, 8)
+            for (y in 0 until dstH) {
+                val pos = y % cell
+                val alpha = when (pos) {
+                    cell - 1 -> 148
+                    0 -> 34
+                    else -> 0
                 }
-                else -> 0
+                hPixels[y] = if (alpha > 0) Color.argb(alpha, 0, 0, 0) else 0
             }
-            hPixels[y] = if (alpha > 0) Color.argb(alpha, 0, 0, 0) else 0
+        } else {
+            val period = (dstH.toFloat() / srcH.toFloat()).roundToInt().coerceIn(3, 6)
+            val pattern = if (isCrt) {
+                when (period) {
+                    3 -> intArrayOf(0, 48, 188)
+                    4 -> intArrayOf(0, 16, 110, 194)
+                    5 -> intArrayOf(0, 0, 52, 160, 200)
+                    else -> intArrayOf(0, 0, 34, 132, 200, 172)
+                }
+            } else {
+                // Scanlines clasicas bien visibles pero limpias
+                when (period) {
+                    3 -> intArrayOf(0, 32, 155)
+                    4 -> intArrayOf(0, 0, 76, 166)
+                    5 -> intArrayOf(0, 0, 28, 132, 174)
+                    else -> intArrayOf(0, 0, 18, 96, 174, 146)
+                }
+            }
+            for (y in 0 until dstH) {
+                val alpha = pattern[y % pattern.size]
+                hPixels[y] = if (alpha > 0) Color.argb(alpha, 0, 0, 0) else 0
+            }
         }
         horizontalOverlayStrip = Bitmap.createBitmap(1, dstH, Bitmap.Config.ARGB_8888).apply {
             setPixels(hPixels, 0, 1, 0, 0, 1, dstH)
         }
 
-        // 2) Tira vertical (dstW x 1): rejilla de pixeles en LCD o mascara aperture grille sutil en CRT
-        if (mode == VisualFilterMode.LCD || mode == VisualFilterMode.CRT) {
+        // 2) Tira vertical (dstW x 1): cuadricula LCD entera o rejilla fosforo CRT (Aperture Grille)
+        if (mode == VisualFilterMode.LCD || isCrt) {
             val vPixels = IntArray(dstW)
-            for (x in 0 until dstW) {
-                val alpha = if (mode == VisualFilterMode.LCD) {
-                    val gameX = (x + 0.5f) * srcW.toFloat() / dstW.toFloat()
-                    val frac = gameX - floor(gameX)
-                    val dist = abs(frac - 0.5f) * 2f
-                    if (dist > 0.72f) {
-                        (((dist - 0.72f) / 0.28f) * 64f).toInt().coerceIn(0, 255)
-                    } else {
-                        0
+            if (mode == VisualFilterMode.LCD) {
+                val cell = (dstH.toFloat() / 180f).roundToInt().coerceIn(4, 8)
+                for (x in 0 until dstW) {
+                    val pos = x % cell
+                    val alpha = when (pos) {
+                        cell - 1 -> 136
+                        0 -> 28
+                        else -> 0
                     }
-                } else {
-                    if (x % 3 == 2) 30 else 0
+                    vPixels[x] = if (alpha > 0) Color.argb(alpha, 0, 0, 0) else 0
                 }
-                vPixels[x] = if (alpha > 0) Color.argb(alpha, 0, 0, 0) else 0
+            } else {
+                for (x in 0 until dstW) {
+                    val alpha = when (x % 3) {
+                        2 -> 74
+                        1 -> 24
+                        else -> 0
+                    }
+                    vPixels[x] = if (alpha > 0) Color.argb(alpha, 0, 0, 0) else 0
+                }
             }
             verticalOverlayStrip = Bitmap.createBitmap(dstW, 1, Bitmap.Config.ARGB_8888).apply {
                 setPixels(vPixels, 0, dstW, 0, 0, dstW, 1)
             }
         }
 
-        // 3) Viñeta sutil de tubo CRT que preserva negros puros AMOLED
-        if (mode == VisualFilterMode.CRT) {
+        // 3) Viñeta CRT (preservando negros puros AMOLED)
+        if (isCrt) {
             val cx = rect.exactCenterX()
             val cy = rect.exactCenterY()
-            val radius = hypot(dstW * 0.5f, dstH * 0.5f) * 1.04f
+            val radius = hypot(dstW * 0.5f, dstH * 0.5f) * 1.02f
+            val edgeAlpha = if (mode == VisualFilterMode.CRT_CURVED) 178 else 136
+            val midAlpha = if (mode == VisualFilterMode.CRT_CURVED) 82 else 58
             vignettePaint.shader = RadialGradient(
                 cx,
                 cy,
@@ -541,12 +617,59 @@ class ViewportView(
                 intArrayOf(
                     Color.argb(0, 0, 0, 0),
                     Color.argb(0, 0, 0, 0),
-                    Color.argb(56, 0, 0, 0),
-                    Color.argb(122, 0, 0, 0)
+                    Color.argb(midAlpha, 0, 0, 0),
+                    Color.argb(edgeAlpha, 0, 0, 0)
                 ),
-                floatArrayOf(0f, 0.74f, 0.92f, 1f),
+                floatArrayOf(0f, 0.68f, 0.89f, 1f),
                 Shader.TileMode.CLAMP
             )
+        }
+
+        // 4) Geometria curva real de televisor de tubo (malla 20x16 + mascara de esquinas curvas)
+        if (mode == VisualFilterMode.CRT_CURVED) {
+            val verts = FloatArray((CRT_MESH_COLS + 1) * (CRT_MESH_ROWS + 1) * 2)
+            val cx = rect.exactCenterX()
+            val cy = rect.exactCenterY()
+            val halfW = dstW * 0.492f
+            val halfH = dstH * 0.492f
+            val barrelK = 0.055f
+
+            var idx = 0
+            for (row in 0..CRT_MESH_ROWS) {
+                val ny = (row.toFloat() / CRT_MESH_ROWS.toFloat()) * 2f - 1f
+                for (col in 0..CRT_MESH_COLS) {
+                    val nx = (col.toFloat() / CRT_MESH_COLS.toFloat()) * 2f - 1f
+                    val sx = nx * (1f - barrelK * ny * ny)
+                    val sy = ny * (1f - barrelK * nx * nx)
+                    verts[idx++] = cx + sx * halfW
+                    verts[idx++] = cy + sy * halfH
+                }
+            }
+            crtMeshVerts = verts
+
+            // Contorno de tubo curvo con esquinas redondeadas limpias
+            val insetX = dstW * 0.018f
+            val insetY = dstH * 0.018f
+            val tubeRect = RectF(
+                rect.left + insetX,
+                rect.top + insetY,
+                rect.right - insetX,
+                rect.bottom - insetY
+            )
+            val cornerR = min(dstW, dstH) * 0.088f
+            crtTubePath.reset()
+            crtTubePath.addRoundRect(tubeRect, cornerR, cornerR, Path.Direction.CW)
+
+            crtBezelMaskPath.reset()
+            crtBezelMaskPath.fillType = Path.FillType.EVEN_ODD
+            crtBezelMaskPath.addRect(
+                rect.left.toFloat() - 2f,
+                rect.top.toFloat() - 2f,
+                rect.right.toFloat() + 2f,
+                rect.bottom.toFloat() + 2f,
+                Path.Direction.CW
+            )
+            crtBezelMaskPath.addRoundRect(tubeRect, cornerR, cornerR, Path.Direction.CW)
         }
     }
 
@@ -559,5 +682,10 @@ class ViewportView(
         val created = Bitmap.createBitmap(frameW, frameH, Bitmap.Config.ARGB_8888)
         backBitmap = created
         return created
+    }
+
+    companion object {
+        private const val CRT_MESH_COLS = 20
+        private const val CRT_MESH_ROWS = 16
     }
 }
