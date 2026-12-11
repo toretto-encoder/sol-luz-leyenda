@@ -102,7 +102,7 @@ bool Vdp::isLightCrusaderMapActive() const {
 }
 
 bool Vdp::isInGameMenuActive() const {
-    if (rom_ == nullptr || !rom_->isLoaded() || wram_ == nullptr) {
+    if (rom_ == nullptr || !rom_->isLoaded() || workRam_ == nullptr) {
         return false;
     }
     if ((regs_[1] & 0x40U) == 0U) {
