@@ -186,7 +186,7 @@ object RetroShaders {
         }
     """
 
-    // 7) CRT CURVO+ (+10 % mas curvatura que CRT CURVO, sin marco)
+    // 7) CRT CURVO+ (curvatura claramente mas pronunciada que CRT CURVO sin pasarse)
     const val FRAG_CRT_CURVED_PLUS = """
         precision highp float;
         uniform sampler2D uTexture;
@@ -196,12 +196,12 @@ object RetroShaders {
         $SHARP_UV_HELPER
         void main() {
             vec2 centered = vTexCoord * 2.0 - 1.0;
-            vec2 offset = centered.yx * 0.160;
+            vec2 offset = centered.yx * 0.195;
             vec2 warped = centered + centered * offset * offset;
-            warped *= 1.018;
+            warped *= 1.024;
 
-            vec2 q = abs(warped) - vec2(1.0 - 0.085);
-            float dist = length(max(q, 0.0)) + min(max(q.x, q.y), 0.0) - 0.085;
+            vec2 q = abs(warped) - vec2(1.0 - 0.098);
+            float dist = length(max(q, 0.0)) + min(max(q.x, q.y), 0.0) - 0.098;
             float tubeMask = 1.0 - smoothstep(-0.007, 0.004, dist);
             if (tubeMask <= 0.001) {
                 gl_FragColor = vec4(0.0, 0.0, 0.0, 1.0);

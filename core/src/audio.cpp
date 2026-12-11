@@ -292,13 +292,15 @@ void AudioSubsystem::handleSoleilSoundCommand(uint8_t value) {
     } else if (value == 0x5FU) {
         // Soleil: carga de espada en curso (se dispara cada 8 frames hasta lanzar la espada)
         ++soleilChargeSeq_;
-    } else if (value == 0x43U || value == 0x44U || value == 0x45U ||
-               value == 0x4DU || value == 0x4EU ||
-               value == 0x52U || value == 0x53U ||
-               (value >= 0x54U && value <= 0x58U) || value == 0x5EU) {
-        // Soleil: cortar hierba/arbusto (0x43), golpes/rotura cajas (0x44/45/4D/4E/52/53), habilidades (0x54..58), lanzar espada (0x5E)
-        // Excluidos: 0x60 (tocar hierba), 0x47 (monedas), 0x42 (salto), 0x4B (espada al aire), 0x72..0x78 (texto/menu)
-        ++soleilLightSfxSeq_;
+    } else if (value >= 0x41U && value <= 0xFCU) {
+        // Lista negra de SFX que NO deben vibrar en Soleil:
+        // 0x60 tocar hierba, 0x47 monedas, 0x42 salto, 0x4B espada al aire, 0x72..0x78 texto/menu
+        const bool mutedSfx = (value == 0x60U || value == 0x47U || value == 0x42U ||
+                               value == 0x4BU || (value >= 0x72U && value <= 0x78U));
+        if (!mutedSfx) {
+            // Cubre romper cajas/objetos, cortar hierba (0x43), pasos en mapa mundial, habilidades y lanzar espada
+            ++soleilLightSfxSeq_;
+        }
     }
 }
 

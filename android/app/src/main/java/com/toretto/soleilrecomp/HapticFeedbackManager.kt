@@ -243,11 +243,11 @@ class HapticFeedbackManager(context: Context) {
         val level = intensity
         if (level == HapticIntensity.OFF) return
         val now = SystemClock.uptimeMillis()
-        // Pulso muy suave cada ~240 ms mientras cargas la espada en Soleil (no cansa al sostenerla)
-        if (now - lastChargePulseMs < 240L) return
+        // Punto medio ideal: claramente perceptible en cualquier motor ERM/LRA sin resultar pesado
+        if (now - lastChargePulseMs < 180L) return
         lastChargePulseMs = now
-        val durMs = (14f + 8f * level.scale).roundToInt().toLong()
-        vibrateOneShot(durMs, (48f * level.scale).roundToInt().coerceIn(18, 72))
+        val durMs = (24f + 14f * level.scale).roundToInt().toLong()
+        vibrateOneShot(durMs, (90f * level.scale).roundToInt().coerceIn(42, 130))
     }
 
     private fun triggerLightCut() {
