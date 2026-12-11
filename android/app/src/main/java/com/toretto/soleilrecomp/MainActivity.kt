@@ -22,6 +22,7 @@ import android.view.WindowInsetsController
 import android.view.WindowManager
 import android.widget.Button
 import android.widget.FrameLayout
+import android.widget.ImageView
 import android.widget.LinearLayout
 import android.widget.ScrollView
 import android.widget.SeekBar
@@ -36,9 +37,10 @@ class MainActivity : Activity() {
     private lateinit var bsoPlayer: BsoPlayer
 
     private lateinit var rootFrame: FrameLayout
-    private lateinit var gameRootLayout: LinearLayout
-    private lateinit var launcherOverlay: ScrollView
+    private lateinit var gameRootLayout: FrameLayout
+    private lateinit var launcherOverlay: FrameLayout
     private lateinit var headerLayout: LinearLayout
+    private lateinit var headerMedallionView: ImageView
     private lateinit var controlsBar: LinearLayout
     private lateinit var viewportView: ViewportView
     private lateinit var touchControlsView: TouchControlsView
@@ -107,6 +109,8 @@ class MainActivity : Activity() {
 
     private data class LauncherCardViews(
         val container: LinearLayout,
+        val medallionView: ImageView,
+        val auraView: View,
         val statusView: TextView,
         val playButton: Button
     )
@@ -171,7 +175,7 @@ class MainActivity : Activity() {
         }
 
         rootFrame = FrameLayout(this).apply {
-            setBackgroundColor(Color.parseColor("#090D16"))
+            setBackgroundColor(Color.parseColor(TrinidadTheme.BG_VOID))
         }
 
         gameRootLayout = buildGameScreenLayout()
@@ -199,124 +203,10 @@ class MainActivity : Activity() {
         showLauncher(true)
     }
 
-    private fun buildGameScreenLayout(): LinearLayout {
-        val layout = LinearLayout(this).apply {
-            orientation = LinearLayout.VERTICAL
-            setBackgroundColor(Color.parseColor("#090D16"))
-            fitsSystemWindows = true
+    private fun buildGameScreenLayout(): FrameLayout {
+        val layout = FrameLayout(this).apply {
+            setBackgroundColor(Color.parseColor(TrinidadTheme.BG_VOID))
         }
-
-        // Cabecera compacta (visible al pulsar Select o Atras durante la partida)
-        headerLayout = LinearLayout(this).apply {
-            orientation = LinearLayout.VERTICAL
-            setPadding(dp(8), dp(6), dp(8), dp(6))
-            setBackgroundColor(Color.parseColor("#111827"))
-        }
-
-        val headerTopRow = LinearLayout(this).apply {
-            orientation = LinearLayout.HORIZONTAL
-            gravity = Gravity.CENTER_VERTICAL
-        }
-
-        titleView = TextView(this).apply {
-            text = "Soleil 8E"
-            maxLines = 1
-            ellipsize = TextUtils.TruncateAt.END
-            setTextColor(Color.parseColor("#F8FAFC"))
-            setTextSize(TypedValue.COMPLEX_UNIT_SP, 13f)
-            setTypeface(typeface, Typeface.BOLD)
-        }
-
-        gamesButton = createHeaderButton("Juegos", "#FACC15", "#0F172A") {
-            returnToLauncher()
-        }
-
-        exitButton = createHeaderButton("Salir", "#DC2626", "#FEF2F2") {
-            confirmExitApp()
-        }
-
-        debugButton = createHeaderButton("Debug", "#7C3AED", "#F8FAFC") {
-            openDebugMenu()
-        }
-
-        muteButton = createHeaderButton("Audio", "#1E293B", "#34D399") {
-            audioOutput.setMuted(!audioOutput.muted)
-            bsoPlayer.setGlobalMuted(audioOutput.muted)
-            updateMuteButton()
-        }
-
-        bsoButton = createHeaderButton("BSO", "#1E293B", "#FACC15") {
-            openBsoDialog()
-        }
-
-        remapButton = createHeaderButton("Botones", "#334155", "#38BDF8") {
-            openButtonRemapMenu()
-        }
-
-        toggleControlsButton = createHeaderButton("Táctil", "#334155", "#E2E8F0") {
-            showTouchControls = !showTouchControls
-            updateControlsVisibility()
-        }
-
-        resetButton = createHeaderButton("Reset", "#334155", "#FACC15") {
-            saveSramIfDirty()
-            bsoPlayer.stopPlayback()
-            lastEngineBgmMuted = false
-            viewportView.withEngineLock {
-                engine.resetGame()
-            }
-            viewportView.resetTiming()
-            Toast.makeText(this, "Consola reiniciada.", Toast.LENGTH_SHORT).show()
-        }
-
-        val titleParams = LinearLayout.LayoutParams(
-            0,
-            LinearLayout.LayoutParams.WRAP_CONTENT,
-            1f
-        ).apply {
-            marginEnd = dp(4)
-        }
-
-        headerTopRow.addView(titleView, titleParams)
-        headerTopRow.addView(gamesButton, headerBtnParams())
-        headerTopRow.addView(exitButton, headerBtnParams())
-
-        headerActionsRow = LinearLayout(this).apply {
-            orientation = LinearLayout.HORIZONTAL
-            gravity = Gravity.CENTER_VERTICAL
-            setPadding(0, dp(4), 0, 0)
-        }
-        if (DEBUG_TOOLS_ENABLED) {
-            headerActionsRow.addView(debugButton, headerActionBtnParams())
-        }
-        headerActionsRow.addView(muteButton, headerActionBtnParams())
-        headerActionsRow.addView(bsoButton, headerActionBtnParams())
-        headerActionsRow.addView(remapButton, headerActionBtnParams())
-        headerActionsRow.addView(toggleControlsButton, headerActionBtnParams())
-        headerActionsRow.addView(resetButton, headerActionBtnParams())
-
-        bgmBannerText = TextView(this).apply {
-            maxLines = 1
-            ellipsize = TextUtils.TruncateAt.END
-            setTextColor(Color.parseColor("#FACC15"))
-            setTextSize(TypedValue.COMPLEX_UNIT_SP, 11.5f)
-            setTypeface(typeface, Typeface.BOLD)
-            setPadding(0, dp(3), 0, 0)
-            visibility = View.GONE
-        }
-
-        statusText = TextView(this).apply {
-            maxLines = 1
-            ellipsize = TextUtils.TruncateAt.END
-            setTextColor(Color.parseColor("#94A3B8"))
-            setTextSize(TypedValue.COMPLEX_UNIT_SP, 10.5f)
-            setPadding(0, dp(2), 0, 0)
-        }
-
-        headerLayout.addView(headerTopRow)
-        headerLayout.addView(headerActionsRow)
-        headerLayout.addView(bgmBannerText)
-        headerLayout.addView(statusText)
 
         val gameContainer = FrameLayout(this)
         gameContainer.addView(
@@ -333,18 +223,145 @@ class MainActivity : Activity() {
                 FrameLayout.LayoutParams.MATCH_PARENT
             )
         )
-
-        val viewportParams = LinearLayout.LayoutParams(
-            LinearLayout.LayoutParams.MATCH_PARENT,
-            0,
-            1f
+        layout.addView(
+            gameContainer,
+            FrameLayout.LayoutParams(
+                FrameLayout.LayoutParams.MATCH_PARENT,
+                FrameLayout.LayoutParams.MATCH_PARENT
+            )
         )
 
+        // Cabecera superpuesta estilo grimorio «La Trinidad Dorada» (Select / Atrás)
+        headerLayout = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(10), dp(8), dp(10), dp(10))
+            background = TrinidadTheme.grimoireBarBackground(this@MainActivity, borderOnBottom = true)
+            fitsSystemWindows = true
+            isClickable = true
+        }
+
+        val headerTopRow = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+        }
+
+        headerMedallionView = ImageView(this).apply {
+            setImageResource(TrinidadTheme.medallionDrawableRes(activeSlot))
+            scaleType = ImageView.ScaleType.FIT_CENTER
+        }
+
+        titleView = TextView(this).apply {
+            text = activeSlot.shortTitle
+            maxLines = 1
+            ellipsize = TextUtils.TruncateAt.END
+            setTextColor(Color.parseColor(TrinidadTheme.GOLD_BRIGHT))
+            setTextSize(TypedValue.COMPLEX_UNIT_SP, 13.5f)
+            typeface = Typeface.create(Typeface.SERIF, Typeface.BOLD)
+            setShadowLayer(4f, 0f, 1.5f, Color.parseColor("#CC000000"))
+        }
+
+        gamesButton = createHeaderButton("Juegos", "#F5D06B", "#1A1205", isGold = true) {
+            returnToLauncher()
+        }
+
+        exitButton = createHeaderButton("Salir", "#7F1D1D", "#FEE2E2", borderHex = "#C86464") {
+            confirmExitApp()
+        }
+
+        debugButton = createHeaderButton("Debug", "#4C1D95", "#F3E8FF", borderHex = "#A78BFA") {
+            openDebugMenu()
+        }
+
+        muteButton = createHeaderButton("Audio", "#1B2336", "#4ADE80") {
+            audioOutput.setMuted(!audioOutput.muted)
+            bsoPlayer.setGlobalMuted(audioOutput.muted)
+            updateMuteButton()
+        }
+
+        bsoButton = createHeaderButton("BSO", "#1B2336", TrinidadTheme.GOLD_BRIGHT) {
+            openBsoDialog()
+        }
+
+        remapButton = createHeaderButton("Botones", "#1B2336", "#7DD3FC") {
+            openButtonRemapMenu()
+        }
+
+        toggleControlsButton = createHeaderButton("Táctil", "#1B2336", TrinidadTheme.TEXT_IVORY) {
+            showTouchControls = !showTouchControls
+            updateControlsVisibility()
+        }
+
+        resetButton = createHeaderButton("Reset", "#1B2336", "#FBBF24") {
+            saveSramIfDirty()
+            bsoPlayer.stopPlayback()
+            lastEngineBgmMuted = false
+            viewportView.withEngineLock {
+                engine.resetGame()
+            }
+            viewportView.resetTiming()
+            Toast.makeText(this, "Consola reiniciada.", Toast.LENGTH_SHORT).show()
+        }
+
+        val medallionParams = LinearLayout.LayoutParams(dp(24), dp(24)).apply {
+            marginEnd = dp(7)
+        }
+        val titleParams = LinearLayout.LayoutParams(
+            0,
+            LinearLayout.LayoutParams.WRAP_CONTENT,
+            1f
+        ).apply {
+            marginEnd = dp(4)
+        }
+
+        headerTopRow.addView(headerMedallionView, medallionParams)
+        headerTopRow.addView(titleView, titleParams)
+        headerTopRow.addView(gamesButton, headerBtnParams())
+        headerTopRow.addView(exitButton, headerBtnParams())
+
+        headerActionsRow = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            setPadding(0, dp(6), 0, 0)
+        }
+        if (DEBUG_TOOLS_ENABLED) {
+            headerActionsRow.addView(debugButton, headerActionBtnParams())
+        }
+        headerActionsRow.addView(muteButton, headerActionBtnParams())
+        headerActionsRow.addView(bsoButton, headerActionBtnParams())
+        headerActionsRow.addView(remapButton, headerActionBtnParams())
+        headerActionsRow.addView(toggleControlsButton, headerActionBtnParams())
+        headerActionsRow.addView(resetButton, headerActionBtnParams())
+
+        bgmBannerText = TextView(this).apply {
+            maxLines = 1
+            ellipsize = TextUtils.TruncateAt.END
+            setTextColor(Color.parseColor(TrinidadTheme.GOLD_BRIGHT))
+            setTextSize(TypedValue.COMPLEX_UNIT_SP, 11.5f)
+            setTypeface(typeface, Typeface.BOLD)
+            setPadding(0, dp(4), 0, 0)
+            visibility = View.GONE
+        }
+
+        statusText = TextView(this).apply {
+            maxLines = 1
+            ellipsize = TextUtils.TruncateAt.END
+            setTextColor(Color.parseColor(TrinidadTheme.TEXT_MUTED))
+            setTextSize(TypedValue.COMPLEX_UNIT_SP, 10.5f)
+            setPadding(0, dp(2), 0, 0)
+        }
+
+        headerLayout.addView(headerTopRow)
+        headerLayout.addView(headerActionsRow)
+        headerLayout.addView(bgmBannerText)
+        headerLayout.addView(statusText)
+
+        // Barra inferior superpuesta estilo grimorio
         controlsBar = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER
-            setPadding(dp(10), dp(6), dp(10), dp(8))
-            setBackgroundColor(Color.parseColor("#111827"))
+            setPadding(dp(10), dp(10), dp(10), dp(10))
+            background = TrinidadTheme.grimoireBarBackground(this@MainActivity, borderOnBottom = false)
+            isClickable = true
         }
 
         AspectMode.values().forEach { mode ->
@@ -353,7 +370,7 @@ class MainActivity : Activity() {
                 isAllCaps = false
                 minWidth = 0
                 minimumWidth = 0
-                setTextSize(TypedValue.COMPLEX_UNIT_SP, 13f)
+                setTextSize(TypedValue.COMPLEX_UNIT_SP, 12.5f)
                 setTypeface(typeface, Typeface.BOLD)
                 setOnClickListener { selectAspectMode(mode) }
             }
@@ -373,13 +390,16 @@ class MainActivity : Activity() {
             isAllCaps = false
             minWidth = 0
             minimumWidth = 0
-            setTextSize(TypedValue.COMPLEX_UNIT_SP, 13f)
+            setTextSize(TypedValue.COMPLEX_UNIT_SP, 12.5f)
             setTypeface(typeface, Typeface.BOLD)
-            setTextColor(Color.parseColor("#0F172A"))
-            background = GradientDrawable().apply {
-                cornerRadius = dp(9).toFloat()
-                setColor(Color.parseColor("#38BDF8"))
-            }
+            setTextColor(Color.parseColor("#F0F7FF"))
+            background = TrinidadTheme.stoneButtonDrawable(
+                this@MainActivity,
+                topHex = "#2B5AA8",
+                bottomHex = "#1B3A75",
+                borderHex = "#93C5FD",
+                radiusDp = 9f
+            )
             setOnClickListener { setFullscreen(true) }
         }
         val fullBtnParams = LinearLayout.LayoutParams(
@@ -391,118 +411,359 @@ class MainActivity : Activity() {
         }
         controlsBar.addView(fullscreenButton, fullBtnParams)
 
-        layout.addView(headerLayout)
-        layout.addView(gameContainer, viewportParams)
-        layout.addView(controlsBar)
+        layout.addView(
+            headerLayout,
+            FrameLayout.LayoutParams(
+                FrameLayout.LayoutParams.MATCH_PARENT,
+                FrameLayout.LayoutParams.WRAP_CONTENT,
+                Gravity.TOP
+            )
+        )
+        layout.addView(
+            controlsBar,
+            FrameLayout.LayoutParams(
+                FrameLayout.LayoutParams.MATCH_PARENT,
+                FrameLayout.LayoutParams.WRAP_CONTENT,
+                Gravity.BOTTOM
+            )
+        )
         return layout
     }
 
-    private fun buildLauncherOverlay(): ScrollView {
-        val scroll = ScrollView(this).apply {
-            setBackgroundColor(Color.parseColor("#090D16"))
-            isFillViewport = true
-            fitsSystemWindows = true
+    private fun isWideLauncherScreen(): Boolean {
+        val dm = resources.displayMetrics
+        val w = dm.widthPixels.coerceAtLeast(1).toFloat()
+        val h = dm.heightPixels.coerceAtLeast(1).toFloat()
+        return (w / h) >= 1.35f
+    }
+
+    private fun buildLauncherOverlay(): FrameLayout {
+        val wide = isWideLauncherScreen()
+
+        val root = FrameLayout(this).apply {
+            setBackgroundColor(Color.parseColor(TrinidadTheme.BG_VOID))
         }
 
-        val container = LinearLayout(this).apply {
+        val bgImage = ImageView(this).apply {
+            setImageResource(R.drawable.bg_trinidad)
+            scaleType = ImageView.ScaleType.CENTER_CROP
+        }
+        root.addView(
+            bgImage,
+            FrameLayout.LayoutParams(
+                FrameLayout.LayoutParams.MATCH_PARENT,
+                FrameLayout.LayoutParams.MATCH_PARENT
+            )
+        )
+
+        val scrimView = View(this).apply {
+            background = TrinidadTheme.launcherScrimDrawable()
+        }
+        root.addView(
+            scrimView,
+            FrameLayout.LayoutParams(
+                FrameLayout.LayoutParams.MATCH_PARENT,
+                FrameLayout.LayoutParams.MATCH_PARENT
+            )
+        )
+
+        val scroll = ScrollView(this).apply {
+            isFillViewport = true
+            fitsSystemWindows = true
+            isVerticalScrollBarEnabled = false
+        }
+
+        val outerContainer = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
-            gravity = Gravity.CENTER_HORIZONTAL
-            setPadding(dp(16), dp(18), dp(16), dp(18))
+            gravity = Gravity.CENTER
+            setPadding(dp(if (wide) 18 else 14), dp(if (wide) 12 else 14), dp(if (wide) 18 else 14), dp(12))
         }
 
         val appTitle = TextView(this).apply {
-            text = "Sol, Luz y Leyenda"
+            text = "SOL, LUZ Y LEYENDA"
             gravity = Gravity.CENTER
-            setTextColor(Color.parseColor("#FACC15"))
-            setTextSize(TypedValue.COMPLEX_UNIT_SP, 21f)
-            setTypeface(typeface, Typeface.BOLD)
+            setTextColor(Color.parseColor(TrinidadTheme.GOLD_BRIGHT))
+            setTextSize(TypedValue.COMPLEX_UNIT_SP, if (wide) 22f else 20f)
+            typeface = Typeface.create(Typeface.SERIF, Typeface.BOLD)
+            letterSpacing = 0.08f
+            setShadowLayer(8f, 0f, 2f, Color.parseColor("#E6000000"))
         }
 
         val appSubtitle = TextView(this).apply {
-            text = "Fase 5N · Cierre definitivo Soleil (60 Hz)"
+            text = "— LA TRINIDAD DORADA —"
             gravity = Gravity.CENTER
-            setTextColor(Color.parseColor("#94A3B8"))
-            setTextSize(TypedValue.COMPLEX_UNIT_SP, 12f)
-            setPadding(0, dp(2), 0, dp(14))
+            setTextColor(Color.parseColor(TrinidadTheme.GOLD_MUTED))
+            setTextSize(TypedValue.COMPLEX_UNIT_SP, if (wide) 12f else 11.5f)
+            typeface = Typeface.create(Typeface.SERIF, Typeface.BOLD)
+            letterSpacing = 0.14f
+            setShadowLayer(5f, 0f, 1f, Color.parseColor("#CC000000"))
+            setPadding(0, dp(2), 0, dp(6))
         }
 
-        container.addView(appTitle)
-        container.addView(appSubtitle)
+        val divider = View(this).apply {
+            background = TrinidadTheme.ornamentDivider(this@MainActivity)
+        }
+
+        outerContainer.addView(appTitle)
+        outerContainer.addView(appSubtitle)
+        outerContainer.addView(
+            divider,
+            LinearLayout.LayoutParams(
+                dp(if (wide) 280 else 210),
+                dp(2)
+            ).apply {
+                bottomMargin = dp(if (wide) 14 else 12)
+            }
+        )
+
+        val cardsHost = LinearLayout(this).apply {
+            orientation = if (wide) LinearLayout.HORIZONTAL else LinearLayout.VERTICAL
+            gravity = Gravity.CENTER
+        }
 
         GameSlot.values().forEachIndexed { index, slot ->
-            val card = LinearLayout(this).apply {
-                orientation = LinearLayout.HORIZONTAL
-                gravity = Gravity.CENTER_VERTICAL
-                setPadding(dp(12), dp(12), dp(12), dp(12))
-                setOnClickListener {
-                    selectedLauncherIndex = index
-                    refreshLauncherCards()
-                    launchOrPickSlot(slot)
+            val card = buildTrinidadGameCard(slot, index, wide)
+            val cardParams = if (wide) {
+                LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f).apply {
+                    val side = dp(6)
+                    setMargins(side, 0, side, 0)
+                }
+            } else {
+                LinearLayout.LayoutParams(
+                    LinearLayout.LayoutParams.MATCH_PARENT,
+                    LinearLayout.LayoutParams.WRAP_CONTENT
+                ).apply {
+                    bottomMargin = dp(10)
                 }
             }
+            cardsHost.addView(card, cardParams)
+        }
 
+        outerContainer.addView(
+            cardsHost,
+            LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT,
+                LinearLayout.LayoutParams.WRAP_CONTENT
+            )
+        )
+
+        val footerRow = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER
+            setPadding(0, dp(if (wide) 12 else 6), 0, dp(2))
+        }
+
+        val launcherExitBtn = Button(this).apply {
+            text = "Salir de la app"
+            isAllCaps = false
+            setTextColor(Color.parseColor("#FDE2E2"))
+            setTextSize(TypedValue.COMPLEX_UNIT_SP, 12f)
+            setTypeface(typeface, Typeface.BOLD)
+            setPadding(dp(18), 0, dp(18), 0)
+            background = TrinidadTheme.stoneButtonDrawable(
+                this@MainActivity,
+                topHex = "#6B1D22",
+                bottomHex = "#421014",
+                borderHex = "#B85A5A",
+                radiusDp = 10f
+            )
+            setOnClickListener { exitApp() }
+        }
+        footerRow.addView(
+            launcherExitBtn,
+            LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.WRAP_CONTENT,
+                dp(34)
+            )
+        )
+        outerContainer.addView(footerRow)
+
+        val hintText = TextView(this).apply {
+            text = if (wide) {
+                "Cruceta + A/Start para jugar · Select abre el menú en partida"
+            } else {
+                "Cruceta + A/Start para jugar · Select abre el menú"
+            }
+            gravity = Gravity.CENTER
+            setTextColor(Color.parseColor("#B8B0A0"))
+            setTextSize(TypedValue.COMPLEX_UNIT_SP, 10.5f)
+            setShadowLayer(4f, 0f, 1f, Color.parseColor("#CC000000"))
+            setPadding(0, dp(5), 0, 0)
+        }
+        outerContainer.addView(hintText)
+
+        scroll.addView(outerContainer)
+        root.addView(
+            scroll,
+            FrameLayout.LayoutParams(
+                FrameLayout.LayoutParams.MATCH_PARENT,
+                FrameLayout.LayoutParams.MATCH_PARENT
+            )
+        )
+        return root
+    }
+
+    private fun buildTrinidadGameCard(slot: GameSlot, index: Int, verticalCard: Boolean): LinearLayout {
+        val medallionDp = if (verticalCard) 92 else 66
+        val auraDp = if (verticalCard) 110 else 78
+
+        val medallionBox = FrameLayout(this).apply {
+            clipChildren = false
+        }
+        val auraView = View(this)
+        val medallionView = ImageView(this).apply {
+            setImageResource(TrinidadTheme.medallionDrawableRes(slot))
+            scaleType = ImageView.ScaleType.FIT_CENTER
+        }
+        medallionBox.addView(
+            auraView,
+            FrameLayout.LayoutParams(dp(auraDp), dp(auraDp), Gravity.CENTER)
+        )
+        medallionBox.addView(
+            medallionView,
+            FrameLayout.LayoutParams(dp(medallionDp), dp(medallionDp), Gravity.CENTER)
+        )
+
+        val gameTitle = TextView(this).apply {
+            text = slot.title
+            gravity = if (verticalCard) Gravity.CENTER else Gravity.START
+            maxLines = 1
+            ellipsize = TextUtils.TruncateAt.END
+            setTextColor(Color.parseColor(TrinidadTheme.TEXT_IVORY))
+            setTextSize(TypedValue.COMPLEX_UNIT_SP, if (verticalCard) 15.5f else 16f)
+            typeface = Typeface.create(Typeface.SERIF, Typeface.BOLD)
+            setShadowLayer(4f, 0f, 1.5f, Color.parseColor("#CC000000"))
+        }
+
+        val gameSub = TextView(this).apply {
+            text = slot.subtitle
+            gravity = if (verticalCard) Gravity.CENTER else Gravity.START
+            maxLines = 1
+            setTextColor(Color.parseColor(TrinidadTheme.GOLD_MUTED))
+            setTextSize(TypedValue.COMPLEX_UNIT_SP, 11f)
+            setPadding(0, dp(2), 0, dp(3))
+        }
+
+        val statusView = TextView(this).apply {
+            gravity = if (verticalCard) Gravity.CENTER else Gravity.START
+            maxLines = 1
+            ellipsize = TextUtils.TruncateAt.END
+            setTextSize(TypedValue.COMPLEX_UNIT_SP, 11f)
+            setTypeface(typeface, Typeface.BOLD)
+        }
+
+        val playBtn = Button(this).apply {
+            text = "Jugar"
+            isAllCaps = false
+            minWidth = 0
+            minimumWidth = 0
+            setPadding(dp(14), 0, dp(14), 0)
+            setTextSize(TypedValue.COMPLEX_UNIT_SP, 12.5f)
+            setTypeface(typeface, Typeface.BOLD)
+            setOnClickListener {
+                selectedLauncherIndex = index
+                refreshLauncherCards()
+                launchOrPickSlot(slot)
+            }
+        }
+
+        val romBtn = Button(this).apply {
+            text = "ROM"
+            isAllCaps = false
+            minWidth = 0
+            minimumWidth = 0
+            setPadding(dp(11), 0, dp(11), 0)
+            setTextSize(TypedValue.COMPLEX_UNIT_SP, 11.5f)
+            setTypeface(typeface, Typeface.BOLD)
+            setTextColor(Color.parseColor(TrinidadTheme.TEXT_IVORY))
+            background = TrinidadTheme.stoneButtonDrawable(this@MainActivity, radiusDp = 10f)
+            setOnClickListener {
+                selectedLauncherIndex = index
+                refreshLauncherCards()
+                openRomPickerForSlot(slot)
+            }
+        }
+
+        val card = LinearLayout(this).apply {
+            orientation = if (verticalCard) LinearLayout.VERTICAL else LinearLayout.HORIZONTAL
+            gravity = if (verticalCard) Gravity.CENTER_HORIZONTAL else Gravity.CENTER_VERTICAL
+            setPadding(
+                dp(if (verticalCard) 12 else 10),
+                dp(if (verticalCard) 14 else 10),
+                dp(if (verticalCard) 12 else 10),
+                dp(if (verticalCard) 14 else 10)
+            )
+            setOnClickListener {
+                selectedLauncherIndex = index
+                refreshLauncherCards()
+                launchOrPickSlot(slot)
+            }
+        }
+
+        if (verticalCard) {
+            card.addView(
+                medallionBox,
+                LinearLayout.LayoutParams(dp(auraDp), dp(auraDp)).apply {
+                    bottomMargin = dp(8)
+                }
+            )
+            card.addView(
+                gameTitle,
+                LinearLayout.LayoutParams(
+                    LinearLayout.LayoutParams.MATCH_PARENT,
+                    LinearLayout.LayoutParams.WRAP_CONTENT
+                )
+            )
+            card.addView(
+                gameSub,
+                LinearLayout.LayoutParams(
+                    LinearLayout.LayoutParams.MATCH_PARENT,
+                    LinearLayout.LayoutParams.WRAP_CONTENT
+                )
+            )
+            card.addView(
+                statusView,
+                LinearLayout.LayoutParams(
+                    LinearLayout.LayoutParams.MATCH_PARENT,
+                    LinearLayout.LayoutParams.WRAP_CONTENT
+                ).apply {
+                    bottomMargin = dp(12)
+                }
+            )
+            val btnRow = LinearLayout(this).apply {
+                orientation = LinearLayout.HORIZONTAL
+                gravity = Gravity.CENTER
+            }
+            btnRow.addView(
+                playBtn,
+                LinearLayout.LayoutParams(0, dp(36), 1f).apply {
+                    marginEnd = dp(6)
+                }
+            )
+            btnRow.addView(
+                romBtn,
+                LinearLayout.LayoutParams(LinearLayout.LayoutParams.WRAP_CONTENT, dp(36))
+            )
+            card.addView(
+                btnRow,
+                LinearLayout.LayoutParams(
+                    LinearLayout.LayoutParams.MATCH_PARENT,
+                    LinearLayout.LayoutParams.WRAP_CONTENT
+                )
+            )
+        } else {
+            card.addView(
+                medallionBox,
+                LinearLayout.LayoutParams(dp(auraDp), dp(auraDp)).apply {
+                    marginEnd = dp(8)
+                }
+            )
             val textCol = LinearLayout(this).apply {
                 orientation = LinearLayout.VERTICAL
             }
-
-            val gameTitle = TextView(this).apply {
-                text = slot.title
-                setTextColor(Color.parseColor("#F8FAFC"))
-                setTextSize(TypedValue.COMPLEX_UNIT_SP, 16f)
-                setTypeface(typeface, Typeface.BOLD)
-            }
-
-            val gameSub = TextView(this).apply {
-                text = slot.subtitle
-                setTextColor(Color.parseColor("#94A3B8"))
-                setTextSize(TypedValue.COMPLEX_UNIT_SP, 11f)
-                setPadding(0, dp(2), 0, dp(3))
-            }
-
-            val statusView = TextView(this).apply {
-                setTextSize(TypedValue.COMPLEX_UNIT_SP, 11f)
-                setTypeface(typeface, Typeface.BOLD)
-            }
-
             textCol.addView(gameTitle)
             textCol.addView(gameSub)
             textCol.addView(statusView)
-
-            val playBtn = Button(this).apply {
-                text = "Jugar"
-                isAllCaps = false
-                minWidth = 0
-                minimumWidth = 0
-                setPadding(dp(14), 0, dp(14), 0)
-                setTextSize(TypedValue.COMPLEX_UNIT_SP, 12.5f)
-                setTypeface(typeface, Typeface.BOLD)
-                setOnClickListener {
-                    selectedLauncherIndex = index
-                    refreshLauncherCards()
-                    launchOrPickSlot(slot)
-                }
-            }
-
-            val romBtn = Button(this).apply {
-                text = "ROM"
-                isAllCaps = false
-                minWidth = 0
-                minimumWidth = 0
-                setPadding(dp(11), 0, dp(11), 0)
-                setTextSize(TypedValue.COMPLEX_UNIT_SP, 12f)
-                setTypeface(typeface, Typeface.BOLD)
-                setTextColor(Color.parseColor("#E2E8F0"))
-                background = GradientDrawable().apply {
-                    cornerRadius = dp(9).toFloat()
-                    setColor(Color.parseColor("#334155"))
-                }
-                setOnClickListener {
-                    selectedLauncherIndex = index
-                    refreshLauncherCards()
-                    openRomPickerForSlot(slot)
-                }
-            }
-
             card.addView(
                 textCol,
                 LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f).apply {
@@ -519,91 +780,41 @@ class MainActivity : Activity() {
                 romBtn,
                 LinearLayout.LayoutParams(LinearLayout.LayoutParams.WRAP_CONTENT, dp(36))
             )
-
-            launcherCards[slot] = LauncherCardViews(card, statusView, playBtn)
-            container.addView(
-                card,
-                LinearLayout.LayoutParams(
-                    LinearLayout.LayoutParams.MATCH_PARENT,
-                    LinearLayout.LayoutParams.WRAP_CONTENT
-                ).apply {
-                    bottomMargin = dp(10)
-                }
-            )
         }
 
-        val launcherExitBtn = Button(this).apply {
-            text = "Salir de la app"
-            isAllCaps = false
-            setTextColor(Color.parseColor("#FEE2E2"))
-            setTextSize(TypedValue.COMPLEX_UNIT_SP, 13f)
-            setTypeface(typeface, Typeface.BOLD)
-            setPadding(dp(20), 0, dp(20), 0)
-            background = GradientDrawable().apply {
-                cornerRadius = dp(10).toFloat()
-                setColor(Color.parseColor("#991B1B"))
-            }
-            setOnClickListener { exitApp() }
-        }
-        container.addView(
-            launcherExitBtn,
-            LinearLayout.LayoutParams(
-                LinearLayout.LayoutParams.WRAP_CONTENT,
-                dp(38)
-            ).apply {
-                topMargin = dp(6)
-                bottomMargin = dp(4)
-            }
-        )
-
-        val hintText = TextView(this).apply {
-            text = "Cruceta + A/Start para jugar · Select abre el menú en partida"
-            gravity = Gravity.CENTER
-            setTextColor(Color.parseColor("#64748B"))
-            setTextSize(TypedValue.COMPLEX_UNIT_SP, 11f)
-            setPadding(0, dp(6), 0, 0)
-        }
-        container.addView(hintText)
-
-        scroll.addView(container)
-        return scroll
+        launcherCards[slot] = LauncherCardViews(card, medallionView, auraView, statusView, playBtn)
+        return card
     }
 
     private fun refreshLauncherCards() {
         val slots = GameSlot.values()
+        val wide = isWideLauncherScreen()
+        val auraRadiusDp = if (wide) 54f else 39f
         slots.forEachIndexed { index, slot ->
             val views = launcherCards[slot] ?: return@forEachIndexed
             val romExists = savedRomFile(slot).let { it.exists() && it.isFile && it.length() > 0L }
             val sramExists = savedSramFile(slot).let { it.exists() && it.isFile && it.length() > 0L }
             val isSelected = (index == selectedLauncherIndex)
 
-            views.container.background = GradientDrawable().apply {
-                cornerRadius = dp(12).toFloat()
-                setColor(Color.parseColor(if (isSelected) "#1E293B" else "#111827"))
-                setStroke(
-                    dp(if (isSelected) 2 else 1),
-                    Color.parseColor(if (isSelected) slot.accentHex else "#1F2937")
-                )
-            }
+            views.container.background = TrinidadTheme.cardBackground(this, slot, isSelected)
+            views.auraView.background = TrinidadTheme.medallionAura(this, slot, isSelected, auraRadiusDp)
+            val targetScale = if (isSelected) 1.06f else 0.96f
+            views.medallionView.scaleX = targetScale
+            views.medallionView.scaleY = targetScale
+            views.medallionView.alpha = if (isSelected) 1.0f else 0.88f
 
             if (romExists) {
-                views.statusView.text = if (sramExists) "ROM lista · Partida guardada" else "ROM lista · Sin partida"
-                views.statusView.setTextColor(Color.parseColor("#34D399"))
+                views.statusView.text = if (sramExists) "ROM lista · Partida guardada" else "ROM lista"
+                views.statusView.setTextColor(Color.parseColor(TrinidadTheme.STATUS_READY))
                 views.playButton.text = "Jugar"
-                views.playButton.setTextColor(Color.parseColor("#0F172A"))
-                views.playButton.background = GradientDrawable().apply {
-                    cornerRadius = dp(9).toFloat()
-                    setColor(Color.parseColor(slot.accentHex))
-                }
+                views.playButton.setTextColor(TrinidadTheme.gemButtonTextColor(slot))
+                views.playButton.background = TrinidadTheme.playButtonDrawable(this, slot, romReady = true)
             } else {
-                views.statusView.text = "Sin ROM — pulsa ROM para elegir archivo"
-                views.statusView.setTextColor(Color.parseColor("#94A3B8"))
+                views.statusView.text = "Sin ROM"
+                views.statusView.setTextColor(Color.parseColor(TrinidadTheme.TEXT_MUTED))
                 views.playButton.text = "Elegir"
-                views.playButton.setTextColor(Color.parseColor("#E2E8F0"))
-                views.playButton.background = GradientDrawable().apply {
-                    cornerRadius = dp(9).toFloat()
-                    setColor(Color.parseColor("#1E293B"))
-                }
+                views.playButton.setTextColor(Color.parseColor(TrinidadTheme.TEXT_IVORY))
+                views.playButton.background = TrinidadTheme.playButtonDrawable(this, slot, romReady = false)
             }
         }
     }
@@ -695,6 +906,7 @@ class MainActivity : Activity() {
 
         activeSlot = slot
         selectedLauncherIndex = GameSlot.values().indexOf(slot).coerceAtLeast(0)
+        headerMedallionView.setImageResource(TrinidadTheme.medallionDrawableRes(slot))
         loadSavedSramIfPresent(slot)
 
         val (detectedId, sixBtn) = viewportView.withEngineLock {
@@ -785,12 +997,18 @@ class MainActivity : Activity() {
             if (event.action == KeyEvent.ACTION_DOWN && event.repeatCount == 0) {
                 val slots = GameSlot.values()
                 when (event.keyCode) {
-                    KeyEvent.KEYCODE_DPAD_UP, KeyEvent.KEYCODE_W -> {
+                    KeyEvent.KEYCODE_DPAD_UP,
+                    KeyEvent.KEYCODE_DPAD_LEFT,
+                    KeyEvent.KEYCODE_W,
+                    KeyEvent.KEYCODE_A -> {
                         selectedLauncherIndex = (selectedLauncherIndex - 1 + slots.size) % slots.size
                         refreshLauncherCards()
                         return true
                     }
-                    KeyEvent.KEYCODE_DPAD_DOWN, KeyEvent.KEYCODE_S -> {
+                    KeyEvent.KEYCODE_DPAD_DOWN,
+                    KeyEvent.KEYCODE_DPAD_RIGHT,
+                    KeyEvent.KEYCODE_S,
+                    KeyEvent.KEYCODE_D -> {
                         selectedLauncherIndex = (selectedLauncherIndex + 1) % slots.size
                         refreshLauncherCards()
                         return true
@@ -875,8 +1093,8 @@ class MainActivity : Activity() {
 
             if (isLauncherVisible) {
                 val navDir = when {
-                    y < -0.5f || hatY < -0.5f -> -1
-                    y > 0.5f || hatY > 0.5f -> 1
+                    y < -0.5f || hatY < -0.5f || x < -0.5f || hatX < -0.5f -> -1
+                    y > 0.5f || hatY > 0.5f || x > 0.5f || hatX > 0.5f -> 1
                     else -> 0
                 }
                 if (navDir != 0 && navDir != launcherAxisNavDir) {
@@ -2055,10 +2273,13 @@ class MainActivity : Activity() {
         if (!supported) return
         val activeRemastered = bsoPlayer.remasteredEnabled && bsoPlayer.matchedTrackCount > 0
         bsoButton.text = if (activeRemastered) "BSO♪" else "BSO"
-        bsoButton.setTextColor(Color.parseColor(if (activeRemastered) "#0F172A" else "#FACC15"))
-        bsoButton.background = GradientDrawable().apply {
-            cornerRadius = dp(8).toFloat()
-            setColor(Color.parseColor(if (activeRemastered) "#FACC15" else "#1E293B"))
+        bsoButton.setTextColor(
+            Color.parseColor(if (activeRemastered) "#1A1205" else TrinidadTheme.GOLD_BRIGHT)
+        )
+        bsoButton.background = if (activeRemastered) {
+            TrinidadTheme.goldSelectedButtonDrawable(this, radiusDp = 8f)
+        } else {
+            TrinidadTheme.stoneButtonDrawable(this, radiusDp = 8f)
         }
     }
 
@@ -2446,14 +2667,12 @@ class MainActivity : Activity() {
         headerLayout.visibility = if (enabled) View.GONE else View.VISIBLE
         controlsBar.visibility = if (enabled) View.GONE else View.VISIBLE
 
-        gameRootLayout.fitsSystemWindows = !enabled
-        if (enabled) {
-            gameRootLayout.setPadding(0, 0, 0, 0)
-        } else {
+        if (!enabled) {
             updateUiState()
         }
         applySystemBarsVisibility(enabled)
-        gameRootLayout.requestApplyInsets()
+        headerLayout.requestApplyInsets()
+        controlsBar.requestApplyInsets()
         viewportView.invalidate()
     }
 
@@ -2601,21 +2820,26 @@ class MainActivity : Activity() {
     private fun updateButtonStyles() {
         aspectButtons.forEach { (mode, button) ->
             val isSelected = (mode == activeMode)
-            button.background = GradientDrawable().apply {
-                cornerRadius = dp(9).toFloat()
-                setColor(
-                    if (isSelected) Color.parseColor("#FACC15")
-                    else Color.parseColor("#1E293B")
-                )
+            button.background = if (isSelected) {
+                TrinidadTheme.goldSelectedButtonDrawable(this, radiusDp = 9f)
+            } else {
+                TrinidadTheme.stoneButtonDrawable(this, radiusDp = 9f)
             }
             button.setTextColor(
-                if (isSelected) Color.parseColor("#0F172A")
-                else Color.parseColor("#E2E8F0")
+                if (isSelected) Color.parseColor("#1A1205")
+                else Color.parseColor(TrinidadTheme.TEXT_IVORY)
             )
         }
     }
 
-    private fun createHeaderButton(label: String, bgHex: String, fgHex: String, onClick: () -> Unit): Button {
+    private fun createHeaderButton(
+        label: String,
+        bgHex: String,
+        fgHex: String,
+        borderHex: String = TrinidadTheme.GOLD_BORDER_IDLE,
+        isGold: Boolean = false,
+        onClick: () -> Unit
+    ): Button {
         return Button(this).apply {
             text = label
             isAllCaps = false
@@ -2625,9 +2849,16 @@ class MainActivity : Activity() {
             setTypeface(typeface, Typeface.BOLD)
             setPadding(dp(5), 0, dp(5), 0)
             setTextColor(Color.parseColor(fgHex))
-            background = GradientDrawable().apply {
-                cornerRadius = dp(8).toFloat()
-                setColor(Color.parseColor(bgHex))
+            background = if (isGold) {
+                TrinidadTheme.goldSelectedButtonDrawable(this@MainActivity, radiusDp = 8f)
+            } else {
+                TrinidadTheme.stoneButtonDrawable(
+                    this@MainActivity,
+                    topHex = bgHex,
+                    bottomHex = "#101521",
+                    borderHex = borderHex,
+                    radiusDp = 8f
+                )
             }
             setOnClickListener { onClick() }
         }

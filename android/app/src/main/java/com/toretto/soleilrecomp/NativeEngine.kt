@@ -21,29 +21,29 @@ enum class GameSlot(
     SOLEIL(
         gameId = 1,
         title = "Soleil",
-        shortTitle = "Soleil 8Z5",
-        subtitle = "Nextech · 1994 · 4:3 / 16:9 / 8:7 / 1:1 · BSO .ogg",
+        shortTitle = "Soleil 9A",
+        subtitle = "Nextech · 1994",
         romFileName = "soleil_local_rom.bin",
         sramFileName = "soleil_save.srm",
-        accentHex = "#FACC15"
+        accentHex = "#F59E0B"
     ),
     STORY_OF_THOR(
         gameId = 2,
         title = "The Story of Thor",
-        shortTitle = "Thor 8Z5",
-        subtitle = "Ancient · 1994 · 6 botones · 4:3 / 16:9 / 8:7 / 1:1 · BSO .ogg",
+        shortTitle = "Thor 9A",
+        subtitle = "Ancient · 1994",
         romFileName = "thor_local_rom.bin",
         sramFileName = "thor_save.srm",
-        accentHex = "#38BDF8"
+        accentHex = "#EF4444"
     ),
     LIGHT_CRUSADER(
         gameId = 3,
         title = "Light Crusader",
-        shortTitle = "Light 8Z5",
-        subtitle = "Treasure · 1995 · 6 botones · 4:3 / 16:9 / 8:7 / 1:1 · BSO .ogg",
+        shortTitle = "Light 9A",
+        subtitle = "Treasure · 1995",
         romFileName = "lightcrusader_local_rom.bin",
         sramFileName = "lightcrusader_save.srm",
-        accentHex = "#C084FC"
+        accentHex = "#3B82F6"
     )
 }
 

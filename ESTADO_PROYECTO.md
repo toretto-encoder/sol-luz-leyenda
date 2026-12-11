@@ -1,6 +1,6 @@
 # Estado del Proyecto — Sol, Luz y Leyenda (Trilogía RPG Mega Drive para Android)
 
-> Última actualización: **TRILOGÍA CERRADA AL 100 % EN TODAS LAS RESOLUCIONES (`4:3`, `16:9`, `8:7` y `1:1`) Y BSO REMASTERIZADAS — Fase 8Z5 VERIFICADA AL 100 % EN ANDROID (commit `cd97c00`)**: ***Soleil***, ***The Story of Thor*** y ***Light Crusader*** completados y verificados al 100 % de principio a fin sin ningún fallo gráfico ni de audio. **Regla estricta:** no tocar ni regresar nada del motor gráfico/audio de los 3 juegos. Siguiente etapa (próximas conversaciones): **Edición Definitiva («La Trinidad Dorada»)** — diseño visual final del launcher y menú en partida, retirada de `DEBUG_TOOLS_ENABLED`, remapeo independiente por juego, **sistema propio de logros offline (Opción C Híbrida + capturas + tarjeta Telegram)**, **exportar/importar progreso (`.sllbackup`)**, filtros visuales (CRT/Scanlines/LCD), vibración háptica, sección de **Cheats** y **Save States**.
+> Última actualización: **Fase 9A — Edición Definitiva («La Trinidad Dorada»): Launcher adaptativo + Menú en partida estilo Grimorio** (en pruebas en Android; **Trilogía cerrada al 100 % en `4:3`, `16:9`, `8:7` y `1:1` + BSO remasterizadas sin tocar nada del motor C++**). Siguiente en Fase 9: Save States, Filtros visuales (CRT/Scanlines/LCD), Vibración háptica, Remapeo independiente por juego, Sistema de logros offline (Opción C Híbrida + capturas + tarjeta Telegram), Exportar/Importar `.sllbackup`, Sección oficial de Cheats y retirada final de `DEBUG_TOOLS_ENABLED`.
 
 ## 1. ROMs locales analizadas (NUNCA suben a GitHub — bloqueadas en `.gitignore`)
 - **`rom_local/Soleil (Spain).md`**: `2 MB` (`GM MK-01182-00`, oct 1994), binario directo, Región `'E'` (PAL → motor a 60 Hz), 3 botones (`'J'`), SRAM `8 KB` (`0x200001–0x203FFF`), checksum `0x9878`.
@@ -783,6 +783,18 @@
      - **Diseño visual definitivo del Launcher y Menú en partida (*La Trinidad Dorada*) — APROBADO:**
        - Fondo ilustrado épico de ruinas y rayos dorados (sin personajes con copyright) + **3 medallones esculpidos en piedra y oro** (Sol/ámbar para *Soleil*, Brazalete/rubí para *The Story of Thor*, Espada y Escudo/zafiro para *Light Crusader*) recortados exactamente al anillo dorado exterior sin borde negro (`512×512` PNG transparentes listos).
        - **Distribución adaptativa:** en `16:9` 3 tarjetas verticales lado a lado; en `1:1`, `8:7` y `4:3` **Opción A (3 estandartes horizontales apilados)**. Paneles oscuros semitransparentes con bordes dorados limpios (sin esquinas interiores), aura dinámica del color de cada gema, texto de estado limpio (`ROM lista` sin tecnicismos como `60 Hz` / `127 sprites` / `HUD ES`) y menú superpuesto en partida (`Select`) con el mismo estilo grimorio.
+
+- **Fase 9A (en curso — Diseño visual definitivo «La Trinidad Dorada»: Launcher adaptativo + Menú en partida estilo Grimorio; motor C++ de los 3 juegos 100 % intacto):**
+  1. **Recursos gráficos propios de «La Trinidad Dorada» (`android/app/src/main/res/drawable-nodpi/`):**
+     - Fondo ilustrado épico de santuario en ruinas con musgo y rayos dorados (`bg_trinidad.jpg`, sin personajes ni texto con copyright) + **3 medallones esculpidos en piedra y oro** recortados al anillo exterior en PNG transparente `512×512` (`medallion_soleil.png` Sol/ámbar, `medallion_thor.png` Brazalete/rubí, `medallion_crusader.png` Espada y Escudo/zafiro), 100 % coherentes con `icono.png`.
+  2. **Launcher adaptativo y tema visual (`TrinidadTheme.kt`, `MainActivity.kt`, `NativeEngine.kt`):**
+     - En **`16:9` (panorámico, `w/h >= 1.35`)**: 3 tarjetas verticales lado a lado con aura radial del color de cada gema y navegación con cruceta izquierda/derecha + `A`/`Start`.
+     - En **`1:1`, `8:7` y `4:3`**: 3 estandartes horizontales apilados con medallón a la izquierda, texto limpio (`ROM lista · Partida guardada` / `ROM lista` / `Sin ROM`, sin tecnicismos) y navegación arriba/abajo (y también izquierda/derecha).
+     - Paneles oscuros semitransparentes con bordes dorados limpios (sin esquinas interiores) y escala/aura activa sobre el juego seleccionado.
+  3. **Menú en partida superpuesto estilo Grimorio (`MainActivity.kt`, `TrinidadTheme.kt`):**
+     - `gameRootLayout` convertido a `FrameLayout` para que el menú (`Select` / `Atrás`) flote superpuesto sobre el juego sin encoger ni mover el `ViewportView`, con bordes dorados, mini-medallón del juego activo y botones estilo piedra tallada/oro metálico conservando todas las funciones actuales (`Debug` aún activo hasta el cierre de Fase 9).
+  4. **APK Fase 9A (`NativeEngine.kt`, `build.gradle.kts`, `android-apk.yml`):**
+     - Títulos `Soleil 9A`, `Thor 9A`, `Light 9A` y artefacto `sol-luz-leyenda-fase9a-debug.apk` (`versionCode = 104`, `versionName = "1.0.0-fase9a"`).
 
 ## 3. Resumen del estado actual y hoja de ruta
 - **Launcher y juegos:** Pantalla **«Sol, Luz y Leyenda»** con *Soleil*, *The Story of Thor* y *Light Crusader* funcionando a 60 Hz, ROM y guardado SRAM independientes por juego (`soleil_save.srm`, `thor_save.srm`, `lightcrusader_save.srm`).
