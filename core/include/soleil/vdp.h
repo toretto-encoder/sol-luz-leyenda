@@ -33,7 +33,7 @@ public:
     bool isSoleilMapActive() const;
     bool isThorMapActive() const;
     bool isLightCrusaderMapActive() const;
-    bool isInGameMenuActive() const;
+    int getInGameMenuHintMode() const;
     void setLightCrusaderMapScreenActive(bool active);
     std::string lightCrusaderBossDiagLine() const;
     bool isSoleilWorldMap() const;

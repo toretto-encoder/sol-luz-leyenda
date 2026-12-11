@@ -90,7 +90,7 @@ class MainActivity : Activity() {
     private var lastReportedRoomId = Int.MIN_VALUE
     private var lastReportedBgmId = Int.MIN_VALUE
     @Volatile
-    private var lastReportedInGameMenu = false
+    private var lastReportedInGameMenuMode = 0
 
     @Volatile
     private var currentGameHasSixButton = false
@@ -156,11 +156,11 @@ class MainActivity : Activity() {
             }
             frameTickCounter++
             if (frameTickCounter % 8 == 0) {
-                val inMenu = viewportView.withEngineLock { engine.isInGameMenuActive() }
-                if (inMenu != lastReportedInGameMenu) {
-                    lastReportedInGameMenu = inMenu
+                val hintMode = viewportView.withEngineLock { engine.getInGameMenuHintMode() }
+                if (hintMode != lastReportedInGameMenuMode) {
+                    lastReportedInGameMenuMode = hintMode
                     runOnUiThread {
-                        updateInGameMenuHint(inMenu)
+                        updateInGameMenuHint(hintMode)
                     }
                 }
             }
@@ -1964,13 +1964,34 @@ class MainActivity : Activity() {
         }
     }
 
-    private fun updateInGameMenuHint(inMenu: Boolean) {
-        val shouldShow = inMenu && isFullscreen && !isLauncherVisible
+    private fun startButtonLabel(): String = keyLabel(customKeyStart, "START")
+
+    private fun hintTextForMode(slot: GameSlot, mode: Int): String {
+        val startLbl = startButtonLabel()
+        return when (mode) {
+            1 -> {
+                val acc = effectiveButtonLabel(slot, PadBits.A, "A")
+                "[$acc] Aceptar"
+            }
+            2 -> acceptCancelHintForSlot(slot)
+            3 -> {
+                val accBit = if (slot == GameSlot.LIGHT_CRUSADER) PadBits.C else PadBits.B
+                val accDef = if (slot == GameSlot.LIGHT_CRUSADER) "C" else "B"
+                val acc = effectiveButtonLabel(slot, accBit, accDef)
+                "[$acc] Aceptar   ·   [$startLbl] Volver"
+            }
+            4 -> "[$startLbl] Volver"
+            else -> ""
+        }
+    }
+
+    private fun updateInGameMenuHint(mode: Int) {
+        val shouldShow = mode > 0 && isFullscreen && !isLauncherVisible
         if (!shouldShow) {
             inGameMenuHintView.visibility = View.GONE
             return
         }
-        inGameMenuHintView.text = acceptCancelHintForSlot(activeSlot)
+        inGameMenuHintView.text = hintTextForMode(activeSlot, mode)
         val lp = inGameMenuHintView.layoutParams as FrameLayout.LayoutParams
         val wantGravity = if (showTouchControls) {
             Gravity.TOP or Gravity.CENTER_HORIZONTAL
@@ -3487,7 +3508,7 @@ class MainActivity : Activity() {
                 audioOutput.start()
                 bsoPlayer.setAppPaused(false)
                 viewportView.startRendering()
-                updateInGameMenuHint(lastReportedInGameMenu)
+                updateInGameMenuHint(lastReportedInGameMenuMode)
             }
         } else {
             inGameMenuHintView.visibility = View.GONE
@@ -3638,7 +3659,7 @@ class MainActivity : Activity() {
     private fun updateControlsVisibility() {
         val visible = !isLauncherVisible && viewportView.withEngineLock { engine.isRomLoaded() } && showTouchControls
         touchControlsView.visibility = if (visible) View.VISIBLE else View.GONE
-        updateInGameMenuHint(lastReportedInGameMenu)
+        updateInGameMenuHint(lastReportedInGameMenuMode)
     }
 
     private fun openAspectRatioMenu() {

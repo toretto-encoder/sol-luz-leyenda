@@ -265,10 +265,10 @@ Java_com_toretto_soleilrecomp_NativeEngine_nativeGetDebugCurrentRoom(JNIEnv*, jo
     return engine != nullptr ? static_cast<jint>(engine->getDebugCurrentRoom()) : -1;
 }
 
-JNIEXPORT jboolean JNICALL
-Java_com_toretto_soleilrecomp_NativeEngine_nativeIsInGameMenuActive(JNIEnv*, jobject, jlong handle) {
+JNIEXPORT jint JNICALL
+Java_com_toretto_soleilrecomp_NativeEngine_nativeGetInGameMenuHintMode(JNIEnv*, jobject, jlong handle) {
     auto* engine = fromHandle(handle);
-    return (engine != nullptr && engine->isInGameMenuActive()) ? JNI_TRUE : JNI_FALSE;
+    return engine != nullptr ? static_cast<jint>(engine->getInGameMenuHintMode()) : 0;
 }
 
 JNIEXPORT jintArray JNICALL

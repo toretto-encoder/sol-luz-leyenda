@@ -1,6 +1,6 @@
 # Estado del Proyecto — Sol, Luz y Leyenda (Trilogía RPG Mega Drive para Android)
 
-> Última actualización: **Fase 9I — Ajuste exacto de la pastilla flotante in-game en los 3 juegos + asistente secuencial de controles por juego** (en pruebas en Android; lógica gráfica/audio de los 3 juegos 100 % intacta). Verificados OK en 9H: botón táctil `MENÚ`, resplandor limpio de `Reanudar partida` y tamaño/colocación de la pastilla flotante.
+> Última actualización: **Fase 9J — Pastilla flotante contextual multi-modo en los 3 juegos**: *The Story of Thor* restaurada en Selector de Diario y Diario (`Start`) sin salir en gameplay; *Light Crusader* con textos exactos por pantalla (`[Aceptar] · [START] Volver` en `MENU` y accesos directos, `[START] Volver` en `MAPA`, `[Aceptar] · [Atrás]` en submenús y diálogos `¿Guardar? [SI]/[NO]`). Motor gráfico/audio 100 % intacto.
 
 ## 1. ROMs locales analizadas (NUNCA suben a GitHub — bloqueadas en `.gitignore`)
 - **`rom_local/Soleil (Spain).md`**: `2 MB` (`GM MK-01182-00`, oct 1994), binario directo, Región `'E'` (PAL → motor a 60 Hz), 3 botones (`'J'`), SRAM `8 KB` (`0x200001–0x203FFF`), checksum `0x9878`.
@@ -883,7 +883,14 @@
   3. **Asistente secuencial por juego y retirada de «Controles globales» dentro de partida (`MainActivity.kt`):**
      - Eliminada la opción `Controles globales` dentro de `Controles de <Juego>` (solo accesible desde el Launcher) y añadida al principio **`★ Configurar todos los controles de <Juego>`** (paso 1/N..N/N).
   4. **APK Fase 9I (`NativeEngine.kt`, `build.gradle.kts`, `android-apk.yml`):**
-     - Títulos `Soleil 9I`, `Thor 9I`, `Light 9I` y artefacto `sol-luz-leyenda-fase9i-debug.apk` (`versionCode = 112`, `versionName = "1.0.8-fase9i"`).
+     - Títulos `Soleil 9I`, `Thor 9I`, `Light 9I` y artefacto `sol-luz-leyenda-fase9i-debug.apk` (`versionCode = 112`, `versionName = "1.0.8-fase9i"`, commit `e65cd79`).
+- **Fase 9J (en curso — Pastilla flotante contextual multi-modo `getInGameMenuHintMode()` en los 3 juegos):**
+  1. **Detección multi-modo (`vdp.h/cpp`, `engine.h/cpp`, `jni_bridge.cpp`, `NativeEngine.kt`, `MainActivity.kt`):**
+     - ***Soleil* (`1`):** `[Aceptar]`.
+     - ***The Story of Thor* (`2`):** `[Aceptar] · [Atrás]` en Selector de Diario (`!thorCtx_.active`), Diario (`Start`), Mapa, Armas y Objetos, desapareciendo al 100 % en gameplay.
+     - ***Light Crusader*:** `MENU` principal y accesos directos Inventario/Magia sin padre (`3`) → `[Aceptar] · [START] Volver`; `MAPA` (`4`) → `[START] Volver`; submenús desde `MENU`, selector `INICIO`/`SELECCIONAR` y diálogos `¿Guardar? [SI]/[NO]` (`$EB88`/`$EB8A`, `2`) → `[Aceptar] · [Atrás]`.
+  2. **APK Fase 9J (`NativeEngine.kt`, `build.gradle.kts`, `android-apk.yml`):**
+     - Títulos `Soleil 9J`, `Thor 9J`, `Light 9J` y artefacto `sol-luz-leyenda-fase9j-debug.apk` (`versionCode = 113`, `versionName = "1.0.9-fase9j"`).
 
 ## 3. Resumen del estado actual y hoja de ruta
 - **Launcher y juegos:** Pantalla **«Sol, Luz y Leyenda»** con *Soleil*, *The Story of Thor* y *Light Crusader* funcionando a 60 Hz, ROM y guardado SRAM independientes por juego (`soleil_save.srm`, `thor_save.srm`, `lightcrusader_save.srm`).

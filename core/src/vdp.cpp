@@ -101,55 +101,66 @@ bool Vdp::isLightCrusaderMapActive() const {
     return lcCtx_.active;
 }
 
-bool Vdp::isInGameMenuActive() const {
+int Vdp::getInGameMenuHintMode() const {
+    // 0 = oculta
+    // 1 = [Aceptar] (Soleil)
+    // 2 = [Aceptar] · [Atrás] (Thor diario/menús; LC selector, submenús desde MENU, diálogos SI/NO)
+    // 3 = [Aceptar] · [START] Volver (LC menú raíz MENU y accesos directos Inventario/Magia)
+    // 4 = [START] Volver (LC Mapa)
     if (rom_ == nullptr || !rom_->isLoaded() || workRam_ == nullptr) {
-        return false;
+        return 0;
     }
     if ((regs_[1] & 0x40U) == 0U) {
-        return false;
+        return 0;
     }
     const GameId gid = rom_->header().gameId;
     if (gid == GameId::Soleil) {
-        return menuWallMode_ != MenuWallMode::None;
+        return (menuWallMode_ != MenuWallMode::None) ? 1 : 0;
     }
     if (gid == GameId::StoryOfThor) {
         const uint16_t mainState = readWramWord(0x10AEU);
-        const uint16_t hp = readWramWord(0x1A70U);
-        // Selector de diario (0x08 con HP == 0) o menu/pausa en partida ($185E/$1983/Window activos)
-        if (mainState == 0x0008U && hp == 0U) {
-            return true;
+        // En gameplay normal thorCtx_.active == true y $185E/$1983/Window estan a 0.
+        // En Selector de Diario (0x0008 con !thorCtx_.active) y en Diario/Pausa/Mapa/Armas/Objetos
+        // durante la partida (0x0008/0x000C con !thorCtx_.active o flags activos), mostrar la pastilla.
+        if (mainState == 0x0008U || mainState == 0x000CU) {
+            const bool menuOrDiary = !thorCtx_.active ||
+                                     workRam_[0x185EU] != 0U ||
+                                     workRam_[0x1983U] != 0U ||
+                                     (regs_[18] & 0x1FU) != 0U;
+            return menuOrDiary ? 2 : 0;
         }
-        if ((mainState == 0x0008U || mainState == 0x000CU) && hp > 0U) {
-            return workRam_[0x185EU] != 0U ||
-                   workRam_[0x1983U] != 0U ||
-                   (regs_[18] & 0x1FU) != 0U;
-        }
-        return false;
+        return 0;
     }
     if (gid == GameId::LightCrusader) {
         const uint16_t mainMode = readWramWord(0xEA04U);
         const uint8_t ea06 = static_cast<uint8_t>(readWramWord(0xEA06U) & 0xFFU);
         if (mainMode == 0x000CU || mainMode == 0x0010U || mainMode == 0x0014U ||
             mainMode == 0x0018U || mainMode == 0x0020U) {
-            return true;
+            return 2;
         }
         if (mainMode == 0x001CU) {
-            // Menu de pausa y todos sus submenus (ea06 == 0x14..0x1A) o dialogos SI/NO ($EBAA bit 6)
-            if ((ea06 >= 0x14U && ea06 <= 0x1AU) || (workRam_[0xEBAAU] & 0x40U) != 0U) {
-                return true;
+            // Menu de pausa y todos sus submenus (ea06 == 0x14..0x1A)
+            if (ea06 >= 0x14U && ea06 <= 0x1AU) {
+                const uint32_t ec14 = (static_cast<uint32_t>(readWramWord(0xEC14U)) << 16) |
+                                      static_cast<uint32_t>(readWramWord(0xEC16U));
+                const uint32_t ec10 = (static_cast<uint32_t>(readWramWord(0xEC10U)) << 16) |
+                                      static_cast<uint32_t>(readWramWord(0xEC12U));
+                if (ec14 == 0x00027172U) {
+                    return 4; // MAPA: solo [START] Volver
+                }
+                if (ec14 == 0x000266A8U || ec10 == 0U) {
+                    return 3; // MENU principal o acceso directo sin pantalla padre: [Aceptar] · [START] Volver
+                }
+                return 2; // Submenu abierto desde MENU: [Aceptar] · [Atrás]
             }
-            const int winHPos = static_cast<int>(regs_[17] & 0x1FU) * 16;
-            const bool winRight = (regs_[17] & 0x80U) != 0U;
-            const int winVPos = static_cast<int>(regs_[18] & 0x1FU) * 8;
-            const bool winDown = (regs_[18] & 0x80U) != 0U;
-            const bool fullWin = (!winDown && winVPos >= 224) || (winDown && winVPos == 0) ||
-                                 (!winRight && winHPos >= 320) || (winRight && winHPos == 0);
-            if (fullWin) {
-                return true;
+            // Dialogos SI/NO (ej. ¿Guardar?) o cuadro de texto interactivo ($EB88/$EB8A/$EBAA bit 6)
+            if (readWramWord(0xEB88U) != 0U || readWramWord(0xEB8AU) != 0U ||
+                (workRam_[0xEBAAU] & 0x40U) != 0U) {
+                return 2;
             }
         }
     }
-    return false;
+    return 0;
 }
 
 void Vdp::setLightCrusaderMapScreenActive(bool active) {
