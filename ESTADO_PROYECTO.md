@@ -1,6 +1,6 @@
 # Estado del Proyecto — Sol, Luz y Leyenda (Trilogía RPG Mega Drive para Android)
 
-> Última actualización: **Fase 9N7 (en curso — Cierre fino de Fase 9N: fluidez 60 fps verificada en Classic + vibración verificada en *Thor* y *Light Crusader* + ajuste final de `CRT CURVO+` y vibración de *Soleil*)**. Motor gráfico/audio de los 3 juegos 100 % intacto. Siguiente paso inmediato tras verificar 9N7: **Fase 9O — Sistema propio de logros offline + Perfil `@usuario` Telegram + tarjeta PNG compartible**, seguido de Exportar/Importar `.sllbackup` (9P), Sección Cheats y retirada final de `DEBUG_TOOLS_ENABLED` (9Q).
+> Última actualización: **Fase 9N8 (en curso — Calibración final LRA/Classic de carga de espada y mapa + exclusión de pasos del Guepardo `0x8F` en *Soleil*)**. Motor gráfico/audio de los 3 juegos 100 % intacto. Siguiente paso inmediato tras verificar 9N8: **Fase 9O — Sistema propio de logros offline + Perfil `@usuario` Telegram + tarjeta PNG compartible**, seguido de Exportar/Importar `.sllbackup` (9P), Sección Cheats y retirada final de `DEBUG_TOOLS_ENABLED` (9Q).
 
 ## 1. ROMs locales analizadas (NUNCA suben a GitHub — bloqueadas en `.gitignore`)
 - **`rom_local/Soleil (Spain).md`**: `2 MB` (`GM MK-01182-00`, oct 1994), binario directo, Región `'E'` (PAL → motor a 60 Hz), 3 botones (`'J'`), SRAM `8 KB` (`0x200001–0x203FFF`), checksum `0x9878`.
@@ -1008,7 +1008,12 @@
      - Carga de espada en punto medio ideal (`24–38 ms` cada `180 ms`, perceptible en cualquier consola sin cansar).
      - Lista negra inteligente en SFX de *Soleil* (excluyendo `0x60` tocar hierba, `0x47` monedas, `0x42` salto, `0x4B` espada al aire y `0x72..0x78` texto/menús) para recuperar la vibración leve al romper cajas/objetos, cortar hierba y caminar por el mapa mundial.
   3. **APK Fase 9N7 (`NativeEngine.kt`, `build.gradle.kts`, `android-apk.yml`):**
-     - Títulos `Soleil 9N7`, `Thor 9N7`, `Light 9N7` y artefacto `sol-luz-leyenda-fase9n7-debug.apk` (`versionCode = 126`, `versionName = "1.0.22-fase9n7"`).
+     - Títulos `Soleil 9N7`, `Thor 9N7`, `Light 9N7` y artefacto `sol-luz-leyenda-fase9n7-debug.apk` (`versionCode = 126`, `versionName = "1.0.22-fase9n7"`, commit `5de8116`). `CRT CURVO+` OK; en Classic (motor LRA con control real de amplitud) faltaba un poco más de amplitud en carga de espada y mapa, y retirar pasos del Guepardo (`0x8F`).
+- **Fase 9N8 (en curso — Calibración final LRA Classic + exclusión del Guepardo en *Soleil*):**
+  1. **Exclusión del SFX `0x8F` (correr con Guepardo en *Soleil*, `core/src/audio.cpp`):** ya no vibra al correr con el Guepardo.
+  2. **Calibración LRA/ERM (`HapticFeedbackManager.kt`):** elevada amplitud/duración de carga de espada (`32–48 ms`, amp `78..195`) y de acciones suaves/mapa (`42–58 ms`, amp `95..220`) para sentirse con claridad también en el motor LRA de la Retroid Pocket Classic.
+  3. **APK Fase 9N8 (`NativeEngine.kt`, `build.gradle.kts`, `android-apk.yml`):**
+     - Títulos `Soleil 9N8`, `Thor 9N8`, `Light 9N8` y artefacto `sol-luz-leyenda-fase9n8-debug.apk` (`versionCode = 127`, `versionName = "1.0.23-fase9n8"`).
 
 ## 3. Resumen del estado actual y hoja de ruta
 - **Launcher y juegos:** Pantalla **«Sol, Luz y Leyenda»** con *Soleil*, *The Story of Thor* y *Light Crusader* funcionando a 60 Hz, ROM y guardado SRAM independientes por juego (`soleil_save.srm`, `thor_save.srm`, `lightcrusader_save.srm`).

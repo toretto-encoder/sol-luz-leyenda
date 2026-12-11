@@ -243,11 +243,11 @@ class HapticFeedbackManager(context: Context) {
         val level = intensity
         if (level == HapticIntensity.OFF) return
         val now = SystemClock.uptimeMillis()
-        // Punto medio ideal: claramente perceptible en cualquier motor ERM/LRA sin resultar pesado
-        if (now - lastChargePulseMs < 180L) return
+        // Calibrado para motores LRA (Retroid Pocket Classic) y ERM: perceptible y suave
+        if (now - lastChargePulseMs < 175L) return
         lastChargePulseMs = now
-        val durMs = (24f + 14f * level.scale).roundToInt().toLong()
-        vibrateOneShot(durMs, (90f * level.scale).roundToInt().coerceIn(42, 130))
+        val durMs = (32f + 16f * level.scale).roundToInt().toLong()
+        vibrateOneShot(durMs, (150f * level.scale).roundToInt().coerceIn(78, 195))
     }
 
     private fun triggerLightCut() {
@@ -256,8 +256,8 @@ class HapticFeedbackManager(context: Context) {
         val now = SystemClock.uptimeMillis()
         if (now - lastLightPulseMs < 95L || now - lastDamagePulseMs < 110L) return
         lastLightPulseMs = now
-        val durMs = (34f + 16f * level.scale).roundToInt().toLong()
-        vibrateOneShot(durMs, (145f * level.scale).roundToInt().coerceIn(70, 185))
+        val durMs = (42f + 16f * level.scale).roundToInt().toLong()
+        vibrateOneShot(durMs, (178f * level.scale).roundToInt().coerceIn(95, 220))
     }
 
     private fun triggerHealOrMagic() {
