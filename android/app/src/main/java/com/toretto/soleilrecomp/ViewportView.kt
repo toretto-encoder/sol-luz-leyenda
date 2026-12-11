@@ -6,15 +6,11 @@ import android.opengl.GLES20
 import android.opengl.GLSurfaceView
 import android.opengl.GLUtils
 import android.os.Process
-import android.view.Choreographer
 import java.nio.ByteBuffer
 import java.nio.ByteOrder
 import java.nio.FloatBuffer
 import java.util.EnumMap
-import java.util.concurrent.Semaphore
-import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicInteger
-import java.util.concurrent.locks.LockSupport
 import javax.microedition.khronos.egl.EGLConfig
 import javax.microedition.khronos.opengles.GL10
 
@@ -53,10 +49,10 @@ enum class VisualFilterMode(
         shortLabel = "CRT CURVO",
         title = "CRT CURVO"
     ),
-    CRT_CURVED_BEZEL(
-        id = "crt_curved_bezel",
-        shortLabel = "CRT MARCO",
-        title = "CRT CURVO CON MARCO"
+    CRT_CURVED_PLUS(
+        id = "crt_curved_plus",
+        shortLabel = "CRT CURVO+",
+        title = "CRT CURVO+"
     );
 
     companion object {
@@ -65,6 +61,11 @@ enum class VisualFilterMode(
     }
 }
 
+/**
+ * Vista OpenGL ES 2.0 con emulación acoplada 1:1 al VSync único de SurfaceFlinger (GLThread).
+ * Elimina el desfase de doble VSync (Choreographer vs eglSwapBuffers) en Android 14 / Retroid Pocket Classic,
+ * logrando 60 fps completamente fluidos y sedosos en todas las consolas.
+ */
 class ViewportView(
     context: Context,
     private val engine: NativeEngine,
@@ -110,46 +111,25 @@ class ViewportView(
 
     private val engineLock = Any()
     private val bitmapLock = Any()
-    private val vsyncSemaphore = Semaphore(0)
     private val pendingPadMask = AtomicInteger(0)
 
     private val pcmBuffer = ShortArray(4096)
-    private var readyBitmap: Bitmap? = null
-    private var writeBitmap: Bitmap? = null
-    private var renderBitmap: Bitmap? = null
-    private var readyAspectRatio: Float = 4f / 3f
-    private var renderAspectRatio: Float = 4f / 3f
-    private var readyFrameSeq: Long = 0L
-    private var renderFrameSeq: Long = -1L
-    private var uploadedFrameSeq: Long = -1L
+    private var frameBitmap: Bitmap? = null
+    private var frameAspectRatio: Float = 4f / 3f
+    private var hasFrameReady = false
     private var isDetached = false
+    private var glThreadPrioritySet = false
 
     @Volatile
     private var isRunning = false
 
     @Volatile
-    private var timingResetRequested = false
-
-    @Volatile
-    private var useVsyncLock = true
+    private var timingResetRequested = true
 
     @Volatile
     var fastForwardMultiplier: Int = 1
 
-    private var emuThread: Thread? = null
-
-    private val vsyncCallback = object : Choreographer.FrameCallback {
-        override fun doFrame(frameTimeNanos: Long) {
-            if (!isRunning) {
-                return
-            }
-            useVsyncLock = isDisplayNear60Hz()
-            if (useVsyncLock && vsyncSemaphore.availablePermits() == 0) {
-                vsyncSemaphore.release()
-            }
-            Choreographer.getInstance().postFrameCallback(this)
-        }
-    }
+    private var nextEmuDeadlineNs: Long = 0L
 
     init {
         setEGLContextClientVersion(2)
@@ -162,7 +142,7 @@ class ViewportView(
 
     fun captureThumbnailBitmap(maxWidth: Int = 240): Bitmap? {
         synchronized(bitmapLock) {
-            val src = readyBitmap ?: renderBitmap ?: return null
+            val src = frameBitmap ?: return null
             if (src.isRecycled || src.width <= 0 || src.height <= 0) return null
             val scale = if (src.width > maxWidth) maxWidth.toFloat() / src.width.toFloat() else 1f
             val dstW = (src.width * scale).toInt().coerceAtLeast(1)
@@ -194,174 +174,33 @@ class ViewportView(
     }
 
     fun startRendering() {
-        if (isRunning) {
-            return
-        }
         synchronized(bitmapLock) {
             isDetached = false
         }
-        vsyncSemaphore.drainPermits()
-        vsyncSemaphore.release()
-        useVsyncLock = isDisplayNear60Hz()
-        isRunning = true
         timingResetRequested = true
-
-        Choreographer.getInstance().removeFrameCallback(vsyncCallback)
-        Choreographer.getInstance().postFrameCallback(vsyncCallback)
-
-        val thread = Thread({ runEmulationLoop() }, "SoleilEmuThread")
-        emuThread = thread
-        thread.start()
+        isRunning = true
+        renderMode = RENDERMODE_CONTINUOUSLY
+        requestRender()
     }
 
     fun stopRendering() {
         isRunning = false
-        Choreographer.getInstance().removeFrameCallback(vsyncCallback)
-        vsyncSemaphore.release()
-        val thread = emuThread
-        emuThread = null
-        if (thread != null && thread !== Thread.currentThread()) {
-            thread.interrupt()
-            try {
-                thread.join(500)
-            } catch (_: InterruptedException) {
-                Thread.currentThread().interrupt()
-            }
-        }
+        renderMode = RENDERMODE_WHEN_DIRTY
     }
 
     fun resetTiming() {
         timingResetRequested = true
-        if (vsyncSemaphore.availablePermits() == 0) {
-            vsyncSemaphore.release()
-        }
         requestRender()
     }
 
-    private fun runEmulationLoop() {
-        try {
-            Process.setThreadPriority(Process.THREAD_PRIORITY_URGENT_DISPLAY)
-        } catch (_: Throwable) {
-            // Continuar con prioridad normal si el dispositivo restringe prioridad
-        }
-
-        val baseFrameNs = 16_666_667L // 60.00 Hz exactos
-        var nextDeadlineNs = System.nanoTime()
-
-        while (isRunning) {
-            if (timingResetRequested) {
-                timingResetRequested = false
-                nextDeadlineNs = System.nanoTime()
-            }
-
-            if (useVsyncLock) {
-                try {
-                    vsyncSemaphore.tryAcquire(25L, TimeUnit.MILLISECONDS)
-                } catch (_: InterruptedException) {
-                    if (!isRunning) {
-                        break
-                    }
-                }
-            }
-
-            if (!isRunning) {
-                break
-            }
-
-            var audioCount = 0
-            var frameW = 0
-            var aspect = 4f / 3f
-            var copiedOk = false
-
-            val steps = fastForwardMultiplier.coerceIn(1, 4)
-            synchronized(engineLock) {
-                if (!isRunning) {
-                    return@synchronized
-                }
-                engine.setPad1State(pendingPadMask.get())
-                for (i in 0 until steps) {
-                    engine.stepFrame()
-                    val drained = engine.drainAudioPcm(pcmBuffer)
-                    if (steps == 1) {
-                        audioCount = drained
-                    }
-                }
-                frameW = engine.getFrameWidth()
-                val frameH = engine.getFrameHeight()
-                aspect = engine.getDisplayAspectRatio()
-
-                if (frameW > 0 && frameH > 0) {
-                    val back = ensureWriteBitmap(frameW, frameH)
-                    copiedOk = engine.copyFramebuffer(back)
-                }
-            }
-
-            if (!isRunning) {
-                break
-            }
-
-            if (copiedOk) {
-                synchronized(bitmapLock) {
-                    if (!isDetached) {
-                        val oldReady = readyBitmap
-                        readyBitmap = writeBitmap
-                        writeBitmap = oldReady
-                        readyAspectRatio = aspect
-                        readyFrameSeq++
-                    }
-                }
-                requestRender()
-            }
-
-            if (audioCount > 0) {
-                audioOutput.writeSamples(pcmBuffer, audioCount)
-            }
-
-            if (frameW > 0) {
-                onAfterFrame(frameW)
-            }
-
-            if (!useVsyncLock) {
-                val bufferedFrames = audioOutput.getBufferedFrames()
-                val adjustNs = when {
-                    bufferedFrames < 0L -> 0L
-                    bufferedFrames < 1470L -> -150_000L
-                    bufferedFrames > 3100L -> 150_000L
-                    else -> 0L
-                }
-                nextDeadlineNs += baseFrameNs + adjustNs
-
-                val nowNs = System.nanoTime()
-                var remainingNs = nextDeadlineNs - nowNs
-                if (remainingNs < -50_000_000L) {
-                    nextDeadlineNs = nowNs
-                    remainingNs = 0L
-                }
-
-                while (isRunning && !useVsyncLock && remainingNs > 300_000L) {
-                    LockSupport.parkNanos(remainingNs - 250_000L)
-                    if (Thread.interrupted() && !isRunning) {
-                        break
-                    }
-                    remainingNs = nextDeadlineNs - System.nanoTime()
-                }
-                while (isRunning && !useVsyncLock && System.nanoTime() < nextDeadlineNs) {
-                    Thread.yield()
-                }
-            } else {
-                nextDeadlineNs = System.nanoTime()
-            }
-        }
-    }
-
     override fun onSurfaceCreated(gl: GL10?, config: EGLConfig?) {
+        glThreadPrioritySet = false
         programs.clear()
         val texIds = IntArray(1)
         GLES20.glGenTextures(1, texIds, 0)
         textureId = texIds[0]
         uploadedTexW = -1
         uploadedTexH = -1
-        uploadedFrameSeq = -1L
         lastAppliedGlFilter = -1
 
         GLES20.glBindTexture(GLES20.GL_TEXTURE_2D, textureId)
@@ -380,50 +219,111 @@ class ViewportView(
     }
 
     override fun onDrawFrame(gl: GL10?) {
+        if (!glThreadPrioritySet) {
+            glThreadPrioritySet = true
+            try {
+                Process.setThreadPriority(Process.THREAD_PRIORITY_URGENT_DISPLAY)
+            } catch (_: Throwable) {
+                // Ignorar si el sistema restringe prioridad
+            }
+        }
+
         if (surfaceW <= 0 || surfaceH <= 0 || textureId == 0) {
             return
+        }
+
+        var uploadedNewFrame = false
+        if (isRunning) {
+            val shouldStep = if (isDisplayNear60Hz()) {
+                // En pantallas de 60 Hz, eglSwapBuffers() ya esta sincronizado 1:1 con hardware VSync:
+                // exactamente 1 frame de emulacion por cada VSync, cero tirones.
+                timingResetRequested = false
+                true
+            } else {
+                // En pantallas >60 Hz (90/120 Hz): avanzar el emulador a 60.00 Hz exactos
+                val nowNs = System.nanoTime()
+                if (timingResetRequested || nextEmuDeadlineNs == 0L || (nowNs - nextEmuDeadlineNs) > 50_000_000L) {
+                    timingResetRequested = false
+                    nextEmuDeadlineNs = nowNs
+                }
+                if (nowNs >= nextEmuDeadlineNs) {
+                    nextEmuDeadlineNs += BASE_FRAME_NS
+                    true
+                } else {
+                    false
+                }
+            }
+
+            if (shouldStep) {
+                var audioCount = 0
+                var frameW = 0
+                var copiedOk = false
+                val steps = fastForwardMultiplier.coerceIn(1, 4)
+
+                synchronized(engineLock) {
+                    if (isRunning) {
+                        engine.setPad1State(pendingPadMask.get())
+                        for (i in 0 until steps) {
+                            engine.stepFrame()
+                            val drained = engine.drainAudioPcm(pcmBuffer)
+                            if (steps == 1) {
+                                audioCount = drained
+                            }
+                        }
+                        frameW = engine.getFrameWidth()
+                        val frameH = engine.getFrameHeight()
+                        val aspect = engine.getDisplayAspectRatio()
+
+                        if (frameW > 0 && frameH > 0) {
+                            synchronized(bitmapLock) {
+                                if (!isDetached) {
+                                    val bmp = ensureFrameBitmapLocked(frameW, frameH)
+                                    copiedOk = engine.copyFramebuffer(bmp)
+                                    if (copiedOk) {
+                                        frameAspectRatio = aspect
+                                        hasFrameReady = true
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+
+                if (audioCount > 0 && isRunning) {
+                    audioOutput.writeSamples(pcmBuffer, audioCount)
+                }
+                if (frameW > 0 && isRunning) {
+                    onAfterFrame(frameW)
+                }
+                uploadedNewFrame = copiedOk
+            }
         }
 
         GLES20.glViewport(0, 0, surfaceW, surfaceH)
         GLES20.glClear(GLES20.GL_COLOR_BUFFER_BIT)
 
-        // Intercambio triple-buffer en <1 microsegundo: GLThread NUNCA bloquea a SoleilEmuThread
-        val bmp: Bitmap?
+        val texW: Int
+        val texH: Int
         val aspect: Float
-        val seq: Long
         synchronized(bitmapLock) {
-            if (isDetached) {
+            val bmp = frameBitmap
+            if (!hasFrameReady || bmp == null || bmp.isRecycled || bmp.width <= 0 || bmp.height <= 0) {
                 return
             }
-            if (readyBitmap != null && readyFrameSeq != renderFrameSeq) {
-                val oldRender = renderBitmap
-                renderBitmap = readyBitmap
-                readyBitmap = oldRender
-                renderAspectRatio = readyAspectRatio
-                renderFrameSeq = readyFrameSeq
+            texW = bmp.width
+            texH = bmp.height
+            aspect = frameAspectRatio
+
+            GLES20.glActiveTexture(GLES20.GL_TEXTURE0)
+            GLES20.glBindTexture(GLES20.GL_TEXTURE_2D, textureId)
+
+            if (texW != uploadedTexW || texH != uploadedTexH) {
+                GLUtils.texImage2D(GLES20.GL_TEXTURE_2D, 0, bmp, 0)
+                uploadedTexW = texW
+                uploadedTexH = texH
+            } else if (uploadedNewFrame) {
+                GLUtils.texSubImage2D(GLES20.GL_TEXTURE_2D, 0, 0, 0, bmp)
             }
-            bmp = renderBitmap
-            aspect = renderAspectRatio
-            seq = renderFrameSeq
-        }
-
-        if (bmp == null || bmp.isRecycled || bmp.width <= 0 || bmp.height <= 0) {
-            return
-        }
-        val texW = bmp.width
-        val texH = bmp.height
-
-        GLES20.glActiveTexture(GLES20.GL_TEXTURE0)
-        GLES20.glBindTexture(GLES20.GL_TEXTURE_2D, textureId)
-
-        if (texW != uploadedTexW || texH != uploadedTexH) {
-            GLUtils.texImage2D(GLES20.GL_TEXTURE_2D, 0, bmp, 0)
-            uploadedTexW = texW
-            uploadedTexH = texH
-            uploadedFrameSeq = seq
-        } else if (uploadedFrameSeq != seq) {
-            GLUtils.texSubImage2D(GLES20.GL_TEXTURE_2D, 0, 0, 0, bmp)
-            uploadedFrameSeq = seq
         }
 
         if (surfaceW != cachedSurfaceW || surfaceH != cachedSurfaceH || aspect != cachedAspect) {
@@ -513,28 +413,27 @@ class ViewportView(
         stopRendering()
         synchronized(bitmapLock) {
             isDetached = true
-            readyBitmap?.recycle()
-            readyBitmap = null
-            writeBitmap?.recycle()
-            writeBitmap = null
-            renderBitmap?.recycle()
-            renderBitmap = null
+            hasFrameReady = false
+            frameBitmap?.recycle()
+            frameBitmap = null
         }
         super.onDetachedFromWindow()
     }
 
-    private fun ensureWriteBitmap(frameW: Int, frameH: Int): Bitmap {
-        val current = writeBitmap
+    private fun ensureFrameBitmapLocked(frameW: Int, frameH: Int): Bitmap {
+        val current = frameBitmap
         if (current != null && !current.isRecycled && current.width == frameW && current.height == frameH) {
             return current
         }
         current?.recycle()
         val created = Bitmap.createBitmap(frameW, frameH, Bitmap.Config.ARGB_8888)
-        writeBitmap = created
+        frameBitmap = created
         return created
     }
 
     companion object {
+        private const val BASE_FRAME_NS = 16_666_667L // 60.00 Hz exactos
+
         // Intercalado: x, y, u, v (GL_TRIANGLE_STRIP)
         private val QUAD_VERTS = floatArrayOf(
             -1f, -1f, 0f, 1f,

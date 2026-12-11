@@ -159,6 +159,7 @@ private:
     uint8_t pad1IdleLines_{0};
     uint32_t godModeDamageSeq_{0};
     uint32_t thorGodSpSeq_{0};
+    uint32_t lcGodMagicSeq_{0};
     mutable uint32_t enemyHitSeq_{0};
 };
 

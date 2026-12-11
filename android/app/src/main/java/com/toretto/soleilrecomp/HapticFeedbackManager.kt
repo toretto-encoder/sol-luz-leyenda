@@ -79,6 +79,7 @@ class HapticFeedbackManager(context: Context) {
     private var lastDamagePulseMs = 0L
     private var lastEnemyHitPulseMs = 0L
     private var lastMagicPulseMs = 0L
+    private var lastChargePulseMs = 0L
     private var lastLightPulseMs = 0L
     private var lastSoftPulseMs = 0L
     private var lastTouchPulseMs = 0L
@@ -148,6 +149,7 @@ class HapticFeedbackManager(context: Context) {
             return
         }
 
+        val isSoleil = (maxHp <= 64)
         if (curHp == 0 && lastHp > 0) {
             triggerDeath()
         } else if (curHp < lastHp || (lastGodDmgSeq >= 0 && godDmgSeq != lastGodDmgSeq)) {
@@ -155,13 +157,22 @@ class HapticFeedbackManager(context: Context) {
         } else if (lastEnemyHitSeq >= 0 && enemyHitSeq != lastEnemyHitSeq) {
             triggerEnemyHit()
         } else if (spiritActive && !lastSpiritActive) {
+            // Invocacion inicial de espiritu en Story of Thor
             triggerMagic()
-        } else if (lastSp >= 0 && curSp < lastSp) {
+        } else if (spiritActive && lastSp >= 0 && (lastSp - curSp) >= 3) {
+            // Accion/hechizo del espiritu en Story of Thor (ignora drenaje pasivo de 1 SP)
+            triggerMagic()
+        } else if (!spiritActive && lastSp >= 0 && curSp < lastSp) {
+            // Lanzamiento de magia en Light Crusader (o accion directa sin espiritu)
             triggerMagic()
         } else if (lastSoleilChargeSeq >= 0 && soleilChargeSeq != lastSoleilChargeSeq) {
             triggerSwordChargeGentle()
         } else if (lastAuxSeq >= 0 && auxSeq != lastAuxSeq) {
-            triggerLightCut()
+            if (isSoleil) {
+                triggerLightCut()
+            } else {
+                triggerMagic()
+            }
         } else if (curHp > lastHp) {
             triggerHealOrMagic()
         }
@@ -231,9 +242,12 @@ class HapticFeedbackManager(context: Context) {
     private fun triggerSwordChargeGentle() {
         val level = intensity
         if (level == HapticIntensity.OFF) return
-        // Pulso suave de ciclo bajo (~25 % de ciclo cada ~133 ms): zumbido muy delicado mientras cargas la espada
-        val durMs = (20f + 14f * level.scale).roundToInt().toLong()
-        vibrateOneShot(durMs, (65f * level.scale).roundToInt().coerceIn(28, 105))
+        val now = SystemClock.uptimeMillis()
+        // Pulso muy suave cada ~240 ms mientras cargas la espada en Soleil (no cansa al sostenerla)
+        if (now - lastChargePulseMs < 240L) return
+        lastChargePulseMs = now
+        val durMs = (14f + 8f * level.scale).roundToInt().toLong()
+        vibrateOneShot(durMs, (48f * level.scale).roundToInt().coerceIn(18, 72))
     }
 
     private fun triggerLightCut() {

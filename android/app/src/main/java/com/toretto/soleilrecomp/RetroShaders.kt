@@ -5,7 +5,7 @@ import android.opengl.GLES20
 /**
  * Shaders GLSL OpenGL ES 2.0 optimizados para 60 fps estables en pantallas de alta densidad
  * (usa gamma rapida x*x / sqrt en lugar de pow() para maxima fluidez en Snapdragon/Mali):
- * - NÍTIDO, SUAVIZADO, SCANLINES, LCD GRID, CRT, CRT CURVO y CRT CURVO CON MARCO.
+ * - NÍTIDO, SUAVIZADO, SCANLINES, LCD GRID, CRT, CRT CURVO y CRT CURVO+.
  */
 object RetroShaders {
 
@@ -186,8 +186,8 @@ object RetroShaders {
         }
     """
 
-    // 7) CRT CURVO CON MARCO (televisor retro completo: carcasa biselada + sombra interior + LED de encendido)
-    const val FRAG_CRT_CURVED_BEZEL = """
+    // 7) CRT CURVO+ (+10 % mas curvatura que CRT CURVO, sin marco)
+    const val FRAG_CRT_CURVED_PLUS = """
         precision highp float;
         uniform sampler2D uTexture;
         uniform vec2 uTexSize;
@@ -196,38 +196,15 @@ object RetroShaders {
         $SHARP_UV_HELPER
         void main() {
             vec2 centered = vTexCoord * 2.0 - 1.0;
-            // Encuadre ligeramente menor para mostrar el marco real de televisor alrededor del tubo
-            vec2 framePos = centered * 1.075;
-            vec2 offset = framePos.yx * 0.145;
-            vec2 warped = framePos + framePos * offset * offset;
+            vec2 offset = centered.yx * 0.160;
+            vec2 warped = centered + centered * offset * offset;
+            warped *= 1.018;
 
             vec2 q = abs(warped) - vec2(1.0 - 0.085);
             float dist = length(max(q, 0.0)) + min(max(q.x, q.y), 0.0) - 0.085;
-
-            if (dist > 0.0) {
-                // Carcasa de televisor CRT retro (plastico grafito con bisel 3D y luz superior)
-                float topLight = mix(0.115, 0.068, vTexCoord.y);
-                vec3 housing = vec3(topLight * 0.95, topLight * 0.98, topLight * 1.06);
-
-                // Bisel interior hundido alrededor del cristal del tubo
-                float recess = smoothstep(0.0, 0.032, dist);
-                float bevelHi = smoothstep(0.018, 0.034, dist) * (1.0 - smoothstep(0.034, 0.055, dist));
-                float dirLight = (centered.y > 0.0) ? 1.35 : 0.65;
-                housing = housing * mix(0.28, 1.0, recess) + vec3(0.045) * bevelHi * dirLight;
-
-                // Borde exterior oscuro de la carcasa
-                float outerEdge = max(abs(centered.x), abs(centered.y));
-                housing *= 1.0 - smoothstep(0.975, 1.0, outerEdge) * 0.65;
-
-                // Pequeño LED verde de encendido en la esquina inferior derecha del marco
-                vec2 ledPos = vec2(0.86, 0.968);
-                vec2 ledDelta = (vTexCoord - ledPos) * vec2(uOutSize.x / max(uOutSize.y, 1.0), 1.0);
-                float ledDist = length(ledDelta);
-                float ledCore = 1.0 - smoothstep(0.004, 0.009, ledDist);
-                float ledGlow = 1.0 - smoothstep(0.006, 0.028, ledDist);
-                housing += vec3(0.18, 0.95, 0.35) * ledCore + vec3(0.04, 0.24, 0.08) * ledGlow;
-
-                gl_FragColor = vec4(clamp(housing, 0.0, 1.0), 1.0);
+            float tubeMask = 1.0 - smoothstep(-0.007, 0.004, dist);
+            if (tubeMask <= 0.001) {
+                gl_FragColor = vec4(0.0, 0.0, 0.0, 1.0);
                 return;
             }
 
@@ -257,12 +234,13 @@ object RetroShaders {
                                       : vec3(0.97, 0.97, 1.06);
             lin *= grille;
 
-            // Sombra interior del marco sobre el borde del cristal del tubo
-            float innerShadow = smoothstep(0.0, -0.028, dist);
-            float vig = 1.0 - dot(warped, warped) * 0.09;
-            lin *= clamp(vig, 0.78, 1.0) * mix(0.30, 1.0, innerShadow);
+            float vig = 1.0 - dot(warped, warped) * 0.11;
+            lin *= clamp(vig, 0.74, 1.0);
 
-            gl_FragColor = vec4(sqrt(clamp(lin, 0.0, 1.0)), 1.0);
+            vec3 outCol = sqrt(clamp(lin, 0.0, 1.0));
+            float rim = smoothstep(-0.020, -0.005, dist) * (1.0 - smoothstep(-0.005, 0.003, dist));
+            outCol = outCol * tubeMask + vec3(0.09, 0.10, 0.12) * rim;
+            gl_FragColor = vec4(outCol, 1.0);
         }
     """
 
@@ -272,7 +250,7 @@ object RetroShaders {
         VisualFilterMode.LCD -> FRAG_LCD
         VisualFilterMode.CRT -> FRAG_CRT_FLAT
         VisualFilterMode.CRT_CURVED -> FRAG_CRT_CURVED
-        VisualFilterMode.CRT_CURVED_BEZEL -> FRAG_CRT_CURVED_BEZEL
+        VisualFilterMode.CRT_CURVED_PLUS -> FRAG_CRT_CURVED_PLUS
     }
 
     fun buildProgram(vertexSrc: String, fragmentSrc: String): Int {

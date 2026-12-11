@@ -98,6 +98,7 @@ void MemoryBus::reset(bool clearSram) {
     lcPrevXyzBits_ = 0;
     godModeDamageSeq_ = 0U;
     thorGodSpSeq_ = 0U;
+    lcGodMagicSeq_ = 0U;
     enemyHitSeq_ = 0U;
 }
 
@@ -261,8 +262,11 @@ void MemoryBus::applyThorGodModeFrame() {
     }
     const uint16_t maxSp = readWramWord(0x1A74U);
     if (maxSp >= 0x0020U && maxSp <= 0x03E7U) {
-        if (readWramWord(0x1A76U) < maxSp) {
-            ++thorGodSpSeq_;
+        const uint16_t curSp = readWramWord(0x1A76U);
+        if (curSp < maxSp) {
+            if ((maxSp - curSp) >= 3U) {
+                ++thorGodSpSeq_;
+            }
             writeWramWord(0x1A76U, maxSp);
         }
     }
@@ -500,6 +504,7 @@ void MemoryBus::applyLightCrusaderGodModeFrame() {
     // Mantener llenos los elementos magicos ya desbloqueados ($FFF130..$FFF133)
     for (uint16_t addr = 0xF130U; addr <= 0xF133U; ++addr) {
         if (workRam_[addr] > 0U && workRam_[addr] < 99U) {
+            ++lcGodMagicSeq_;
             workRam_[addr] = 99U;
         }
     }
@@ -610,7 +615,9 @@ uint64_t MemoryBus::getHapticTelemetry(bool inGameMenuActive) const {
     const uint64_t godDmgSeq = static_cast<uint64_t>(godModeDamageSeq_ & 0x0FU);
     const uint64_t auxSeq = (romIsSoleil_ && audio_ != nullptr)
         ? static_cast<uint64_t>(audio_->soleilLightSfxSeq() & 0x07U)
-        : (romGameId_ == GameId::StoryOfThor ? static_cast<uint64_t>(thorGodSpSeq_ & 0x07U) : 0ULL);
+        : (romGameId_ == GameId::StoryOfThor
+               ? static_cast<uint64_t>(thorGodSpSeq_ & 0x07U)
+               : (romGameId_ == GameId::LightCrusader ? static_cast<uint64_t>(lcGodMagicSeq_ & 0x07U) : 0ULL));
     const uint64_t soleilChargeSeq = (audio_ != nullptr && romIsSoleil_)
         ? static_cast<uint64_t>(audio_->soleilChargeSeq() & 0x07U)
         : 0ULL;
@@ -662,17 +669,24 @@ uint64_t MemoryBus::getHapticTelemetry(bool inGameMenuActive) const {
             }
             const uint16_t maxHp = static_cast<uint16_t>(
                 std::max<int>(100, static_cast<int>(workRam_[0xEB00U]) * 10));
-            const uint16_t entPtr = readWramWord(0xAA0AU);
-            if (entPtr < 0xD000U || entPtr > 0xE7C0U || (entPtr & 1U) != 0U) {
-                return 0ULL;
-            }
-            const uint16_t hdr = readWramWord(entPtr);
-            if ((hdr & 0x8000U) == 0U) {
-                return 0ULL;
-            }
-            const uint16_t curHp = readWramWord(static_cast<uint16_t>(entPtr + 0x38U));
-            if (curHp > maxHp + 200U) {
-                return 0ULL;
+            uint16_t curHp = readWramWord(0xF010U);
+            auto tryReadEntityHp = [&](uint16_t ptr) -> bool {
+                if (ptr < 0xD000U || ptr > 0xE7C0U || (ptr & 1U) != 0U) {
+                    return false;
+                }
+                if ((readWramWord(ptr) & 0x8000U) == 0U) {
+                    return false;
+                }
+                const uint16_t hp = readWramWord(static_cast<uint16_t>(ptr + 0x38U));
+                if (hp > maxHp + 200U) {
+                    return false;
+                }
+                curHp = hp;
+                return true;
+            };
+            if (!tryReadEntityHp(readWramWord(0xAA0AU)) &&
+                !tryReadEntityHp(readWramWord(0xE88CU))) {
+                tryReadEntityHp(readWramWord(0xE88AU));
             }
             // Suma de los 4 elementos magicos (Tierra, Agua, Fuego, Aire) en $FFF130..$FFF133
             const uint16_t magicSum = static_cast<uint16_t>(
