@@ -366,6 +366,271 @@ object GrimoireDialog {
         return dialog
     }
 
+    fun showBsoControl(
+        activity: Activity,
+        title: String,
+        infoTextView: TextView,
+        origBtn: Button,
+        remastBtn: Button,
+        volRow: LinearLayout,
+        volLabel: TextView,
+        volSeek: android.widget.SeekBar,
+        onVolumeStep: (Int) -> Unit,
+        hasFolder: Boolean,
+        onPickFolder: () -> Unit,
+        onClearFolder: () -> Unit
+    ): Dialog {
+        val dialog = createBaseDialog(activity)
+        val card = buildCardContainer(activity)
+        addHeader(activity, card, title, null)
+
+        disableSystemHighlight(origBtn)
+        disableSystemHighlight(remastBtn)
+        disableSystemHighlight(volRow)
+        disableSystemHighlight(volSeek)
+
+        val modeRow = LinearLayout(activity).apply {
+            orientation = LinearLayout.HORIZONTAL
+            setPadding(0, dp(activity, 10), 0, dp(activity, 10))
+        }
+        modeRow.addView(
+            origBtn,
+            LinearLayout.LayoutParams(0, dp(activity, 38), 1f).apply { marginEnd = dp(activity, 6) }
+        )
+        modeRow.addView(
+            remastBtn,
+            LinearLayout.LayoutParams(0, dp(activity, 38), 1f)
+        )
+
+        card.addView(infoTextView)
+        card.addView(modeRow)
+        card.addView(
+            volRow,
+            LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT,
+                LinearLayout.LayoutParams.WRAP_CONTENT
+            ).apply {
+                bottomMargin = dp(activity, 10)
+            }
+        )
+
+        val clearBtn = if (hasFolder) {
+            Button(activity).apply {
+                text = "Quitar carpeta"
+                isAllCaps = false
+                setTextSize(TypedValue.COMPLEX_UNIT_SP, 11.5f)
+                setTypeface(typeface, Typeface.BOLD)
+                disableSystemHighlight(this)
+                setOnClickListener {
+                    dialog.dismiss()
+                    onClearFolder()
+                }
+            }
+        } else null
+
+        val pickBtn = Button(activity).apply {
+            text = "Elegir carpeta .ogg"
+            isAllCaps = false
+            setTextSize(TypedValue.COMPLEX_UNIT_SP, 11.5f)
+            setTypeface(typeface, Typeface.BOLD)
+            disableSystemHighlight(this)
+            setOnClickListener {
+                dialog.dismiss()
+                onPickFolder()
+            }
+        }
+
+        val closeBtn = Button(activity).apply {
+            text = "Cerrar"
+            isAllCaps = false
+            setTextSize(TypedValue.COMPLEX_UNIT_SP, 11.5f)
+            setTypeface(typeface, Typeface.BOLD)
+            disableSystemHighlight(this)
+            setOnClickListener { dialog.dismiss() }
+        }
+
+        val actionButtons = mutableListOf<Button>()
+        val btnRow = LinearLayout(activity).apply {
+            orientation = LinearLayout.HORIZONTAL
+        }
+        if (clearBtn != null) {
+            actionButtons.add(clearBtn)
+            btnRow.addView(
+                clearBtn,
+                LinearLayout.LayoutParams(0, dp(activity, 36), 1f).apply { marginEnd = dp(activity, 5) }
+            )
+        }
+        actionButtons.add(pickBtn)
+        btnRow.addView(
+            pickBtn,
+            LinearLayout.LayoutParams(0, dp(activity, 36), 1.25f).apply { marginEnd = dp(activity, 5) }
+        )
+        actionButtons.add(closeBtn)
+        btnRow.addView(
+            closeBtn,
+            LinearLayout.LayoutParams(0, dp(activity, 36), 0.85f)
+        )
+        card.addView(btnRow)
+
+        // Navegación 2D: Fila 0 = [origBtn, remastBtn], Fila 1 = Volumen (Izq/Der ±5%), Fila 2 = actionButtons
+        var focusRow = 0
+        var focusCol = 0
+
+        fun refreshFocus() {
+            // Fila 0: resaltar botón enfocado con borde dorado brillante (respetando su relleno activo/inactivo)
+            val origFocused = (focusRow == 0 && focusCol == 0)
+            val remFocused = (focusRow == 0 && focusCol == 1)
+            origBtn.alpha = if (origFocused || focusRow != 0) 1.0f else 0.78f
+            remastBtn.alpha = if (remFocused || focusRow != 0) 1.0f else 0.78f
+            if (origFocused) {
+                origBtn.background = TrinidadTheme.grimoireActionRowDrawable(
+                    activity, selected = true, accentHex = TrinidadTheme.GOLD_BRIGHT
+                )
+            }
+            if (remFocused) {
+                remastBtn.background = TrinidadTheme.grimoireActionRowDrawable(
+                    activity, selected = true, accentHex = TrinidadTheme.GOLD_BRIGHT
+                )
+            }
+
+            // Fila 1: volumen
+            val volFocused = (focusRow == 1)
+            volRow.background = TrinidadTheme.grimoireActionRowDrawable(
+                activity,
+                selected = volFocused,
+                accentHex = TrinidadTheme.GOLD_BRIGHT
+            )
+            volLabel.setTextColor(
+                Color.parseColor(if (volFocused) TrinidadTheme.GOLD_BRIGHT else TrinidadTheme.TEXT_IVORY)
+            )
+
+            // Fila 2: botones inferiores
+            actionButtons.forEachIndexed { idx, btn ->
+                val isSel = (focusRow == 2 && focusCol.coerceIn(0, actionButtons.size - 1) == idx)
+                when (btn) {
+                    closeBtn -> {
+                        btn.background = if (isSel) {
+                            TrinidadTheme.stoneButtonDrawable(
+                                activity, topHex = "#991B1B", bottomHex = "#6B1418",
+                                borderHex = TrinidadTheme.GOLD_BRIGHT, radiusDp = 9f
+                            )
+                        } else {
+                            TrinidadTheme.stoneButtonDrawable(
+                                activity, topHex = "#5A1A20", bottomHex = "#380E12",
+                                borderHex = "#B85A5A", radiusDp = 9f
+                            )
+                        }
+                        btn.setTextColor(Color.parseColor(if (isSel) "#FFFFFF" else "#FDE2E2"))
+                    }
+                    clearBtn -> {
+                        btn.background = TrinidadTheme.stoneButtonDrawable(
+                            activity,
+                            topHex = if (isSel) "#6B242D" else "#4C1D24",
+                            bottomHex = if (isSel) "#44151B" else "#2D1015",
+                            borderHex = if (isSel) TrinidadTheme.GOLD_BRIGHT else "#B85A5A",
+                            radiusDp = 9f
+                        )
+                        btn.setTextColor(Color.parseColor(if (isSel) "#FFFFFF" else "#FCA5A5"))
+                    }
+                    else -> {
+                        btn.background = if (isSel) {
+                            TrinidadTheme.goldSelectedButtonDrawable(activity, radiusDp = 9f)
+                        } else {
+                            TrinidadTheme.stoneButtonDrawable(
+                                activity, topHex = "#242B3E", bottomHex = "#141926",
+                                borderHex = TrinidadTheme.GOLD_MID, radiusDp = 9f
+                            )
+                        }
+                        btn.setTextColor(Color.parseColor(if (isSel) "#1A1205" else TrinidadTheme.GOLD_BRIGHT))
+                    }
+                }
+            }
+        }
+
+        fun moveFocus(dx: Int, dy: Int) {
+            if (dy != 0) {
+                focusRow = (focusRow + dy + 3) % 3
+                if (focusRow == 0) focusCol = focusCol.coerceIn(0, 1)
+                if (focusRow == 2) focusCol = focusCol.coerceIn(0, actionButtons.size - 1)
+            } else if (dx != 0) {
+                when (focusRow) {
+                    0 -> focusCol = (focusCol + dx + 2) % 2
+                    1 -> onVolumeStep(dx * 5)
+                    2 -> focusCol = (focusCol + dx + actionButtons.size) % actionButtons.size
+                }
+            }
+            refreshFocus()
+        }
+
+        refreshFocus()
+        dialog.setContentView(wrapCard(activity, card))
+
+        var lastAxisCode = 0
+        dialog.setOnKeyListener { _, keyCode, event ->
+            if (event.action != KeyEvent.ACTION_DOWN || event.repeatCount != 0) return@setOnKeyListener false
+            when (keyCode) {
+                KeyEvent.KEYCODE_DPAD_UP, KeyEvent.KEYCODE_W -> { moveFocus(0, -1); true }
+                KeyEvent.KEYCODE_DPAD_DOWN, KeyEvent.KEYCODE_S -> { moveFocus(0, 1); true }
+                KeyEvent.KEYCODE_DPAD_LEFT, KeyEvent.KEYCODE_A -> { moveFocus(-1, 0); true }
+                KeyEvent.KEYCODE_DPAD_RIGHT, KeyEvent.KEYCODE_D -> { moveFocus(1, 0); true }
+                KeyEvent.KEYCODE_BUTTON_A,
+                KeyEvent.KEYCODE_BUTTON_START,
+                KeyEvent.KEYCODE_ENTER,
+                KeyEvent.KEYCODE_DPAD_CENTER -> {
+                    when (focusRow) {
+                        0 -> {
+                            if (focusCol == 0) origBtn.performClick() else remastBtn.performClick()
+                            refreshFocus()
+                        }
+                        2 -> {
+                            val idx = focusCol.coerceIn(0, actionButtons.size - 1)
+                            actionButtons[idx].performClick()
+                        }
+                    }
+                    true
+                }
+                KeyEvent.KEYCODE_BUTTON_B, KeyEvent.KEYCODE_BACK -> {
+                    dialog.dismiss()
+                    true
+                }
+                else -> false
+            }
+        }
+
+        card.setOnGenericMotionListener { _, event ->
+            if ((event.source and InputDevice.SOURCE_JOYSTICK) == InputDevice.SOURCE_JOYSTICK &&
+                event.action == MotionEvent.ACTION_MOVE
+            ) {
+                val x = event.getAxisValue(MotionEvent.AXIS_X)
+                val y = event.getAxisValue(MotionEvent.AXIS_Y)
+                val hatX = event.getAxisValue(MotionEvent.AXIS_HAT_X)
+                val hatY = event.getAxisValue(MotionEvent.AXIS_HAT_Y)
+                val code = when {
+                    y < -0.5f || hatY < -0.5f -> -2
+                    y > 0.5f || hatY > 0.5f -> 2
+                    x < -0.5f || hatX < -0.5f -> -1
+                    x > 0.5f || hatX > 0.5f -> 1
+                    else -> 0
+                }
+                if (code != 0 && code != lastAxisCode) {
+                    when (code) {
+                        -2 -> moveFocus(0, -1)
+                        2 -> moveFocus(0, 1)
+                        -1 -> moveFocus(-1, 0)
+                        1 -> moveFocus(1, 0)
+                    }
+                }
+                lastAxisCode = code
+                true
+            } else {
+                false
+            }
+        }
+
+        showImmersive(dialog)
+        return dialog
+    }
+
     fun showCustom(
         activity: Activity,
         title: String,

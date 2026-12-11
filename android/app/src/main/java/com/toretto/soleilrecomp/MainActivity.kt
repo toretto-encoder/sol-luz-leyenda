@@ -3098,19 +3098,9 @@ class MainActivity : Activity() {
         val curTrackLabel = bsoPlayer.getTrackDisplayName(curBgmId)
         val curTrackHasOgg = bsoPlayer.hasMatchedTrack(curBgmId)
 
-        val container = LinearLayout(this).apply {
-            orientation = LinearLayout.VERTICAL
-            setPadding(dp(4), dp(4), dp(4), dp(4))
-        }
-
         val infoText = TextView(this).apply {
             setTextColor(Color.parseColor(TrinidadTheme.TEXT_IVORY))
             setTextSize(TypedValue.COMPLEX_UNIT_SP, 12.5f)
-        }
-
-        val modeRow = LinearLayout(this).apply {
-            orientation = LinearLayout.HORIZONTAL
-            setPadding(0, dp(10), 0, dp(12))
         }
 
         val origBtn = Button(this).apply {
@@ -3127,9 +3117,9 @@ class MainActivity : Activity() {
         }
 
         val volLabel = TextView(this).apply {
-            text = "Volumen BSO: ${bsoPlayer.volumePercent}%"
-            setTextColor(Color.parseColor(TrinidadTheme.GOLD_BRIGHT))
-            setTextSize(TypedValue.COMPLEX_UNIT_SP, 12.5f)
+            text = "Volumen BSO: ${bsoPlayer.volumePercent}%  (◀ / ▶)"
+            setTextColor(Color.parseColor(TrinidadTheme.TEXT_IVORY))
+            setTextSize(TypedValue.COMPLEX_UNIT_SP, 12f)
             setTypeface(typeface, Typeface.BOLD)
         }
 
@@ -3138,7 +3128,7 @@ class MainActivity : Activity() {
             progress = bsoPlayer.volumePercent
             setOnSeekBarChangeListener(object : SeekBar.OnSeekBarChangeListener {
                 override fun onProgressChanged(seekBar: SeekBar?, progress: Int, fromUser: Boolean) {
-                    volLabel.text = "Volumen BSO: $progress%"
+                    volLabel.text = "Volumen BSO: $progress%  (◀ / ▶)"
                     if (fromUser) {
                         bsoPlayer.setVolumePercent(progress)
                     }
@@ -3147,6 +3137,21 @@ class MainActivity : Activity() {
                 override fun onStopTrackingTouch(seekBar: SeekBar?) {}
             })
         }
+
+        val volRow = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(10), dp(8), dp(10), dp(6))
+        }
+        volRow.addView(volLabel)
+        volRow.addView(
+            volSeek,
+            LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT,
+                LinearLayout.LayoutParams.WRAP_CONTENT
+            ).apply {
+                topMargin = dp(4)
+            }
+        )
 
         fun refreshDialogState() {
             val rem = bsoPlayer.remasteredEnabled
@@ -3165,18 +3170,14 @@ class MainActivity : Activity() {
             }
             infoText.text = "$folderState$playingNote"
 
-            origBtn.setTextColor(Color.parseColor(if (!rem) "#1A1205" else TrinidadTheme.TEXT_IVORY))
-            origBtn.background = if (!rem) {
-                TrinidadTheme.goldSelectedButtonDrawable(this, radiusDp = 9f)
-            } else {
-                TrinidadTheme.stoneButtonDrawable(this, radiusDp = 9f)
-            }
-            remastBtn.setTextColor(Color.parseColor(if (rem) "#1A1205" else TrinidadTheme.TEXT_IVORY))
-            remastBtn.background = if (rem) {
-                TrinidadTheme.goldSelectedButtonDrawable(this, radiusDp = 9f)
-            } else {
-                TrinidadTheme.stoneButtonDrawable(this, radiusDp = 9f)
-            }
+            origBtn.text = if (!rem) "✓ Original (MD)" else "Original (MD)"
+            origBtn.setTextColor(Color.parseColor(if (!rem) "#4ADE80" else TrinidadTheme.TEXT_IVORY))
+            origBtn.background = TrinidadTheme.stoneButtonDrawable(this, radiusDp = 9f)
+
+            remastBtn.text = if (rem) "✓ Remasterizada (.ogg)" else "Remasterizada (.ogg)"
+            remastBtn.setTextColor(Color.parseColor(if (rem) "#4ADE80" else TrinidadTheme.TEXT_IVORY))
+            remastBtn.background = TrinidadTheme.stoneButtonDrawable(this, radiusDp = 9f)
+
             if (inGameForThisSlot) {
                 updateBsoButton()
             } else {
@@ -3203,52 +3204,35 @@ class MainActivity : Activity() {
             refreshDialogState()
         }
 
-        modeRow.addView(
-            origBtn,
-            LinearLayout.LayoutParams(0, dp(38), 1f).apply { marginEnd = dp(6) }
-        )
-        modeRow.addView(
-            remastBtn,
-            LinearLayout.LayoutParams(0, dp(38), 1f)
-        )
-
-        container.addView(infoText)
-        container.addView(modeRow)
-        container.addView(volLabel)
-        container.addView(
-            volSeek,
-            LinearLayout.LayoutParams(
-                LinearLayout.LayoutParams.MATCH_PARENT,
-                LinearLayout.LayoutParams.WRAP_CONTENT
-            ).apply {
-                topMargin = dp(4)
-                bottomMargin = dp(6)
-            }
-        )
-
         refreshDialogState()
 
         val hasFolder = !bsoPlayer.folderUriString.isNullOrBlank()
-        GrimoireDialog.showCustom(
+        GrimoireDialog.showBsoControl(
             activity = this,
             title = "BSO Híbrida · ${slot.title}",
-            content = container,
-            positiveLabel = "Elegir carpeta .ogg",
-            onPositive = { openBsoFolderPicker(slot) },
-            neutralLabel = if (hasFolder) "Quitar carpeta" else null,
-            onNeutral = if (hasFolder) {
-                {
-                    bsoPlayer.clearFolder(slot)
-                    if (inGameForThisSlot) {
-                        syncBsoMuteImmediate()
-                        updateBsoButton()
-                    } else {
-                        refreshLauncherCards()
-                    }
-                    Toast.makeText(this, "Carpeta BSO eliminada (modo Original).", Toast.LENGTH_SHORT).show()
+            infoTextView = infoText,
+            origBtn = origBtn,
+            remastBtn = remastBtn,
+            volRow = volRow,
+            volLabel = volLabel,
+            volSeek = volSeek,
+            onVolumeStep = { delta ->
+                val next = (bsoPlayer.volumePercent + delta).coerceIn(0, 100)
+                bsoPlayer.setVolumePercent(next)
+                volSeek.progress = next
+                volLabel.text = "Volumen BSO: $next%  (◀ / ▶)"
+            },
+            hasFolder = hasFolder,
+            onPickFolder = { openBsoFolderPicker(slot) },
+            onClearFolder = {
+                bsoPlayer.clearFolder(slot)
+                if (inGameForThisSlot) {
+                    syncBsoMuteImmediate()
+                    updateBsoButton()
+                } else {
+                    refreshLauncherCards()
                 }
-            } else {
-                null
+                Toast.makeText(this, "Carpeta BSO eliminada (modo Original).", Toast.LENGTH_SHORT).show()
             }
         )
     }

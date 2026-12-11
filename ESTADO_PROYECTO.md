@@ -1,6 +1,6 @@
 # Estado del Proyecto — Sol, Luz y Leyenda (Trilogía RPG Mega Drive para Android)
 
-> Última actualización: **Fase 9K — Detección matemática exacta de la pastilla flotante en *The Story of Thor* (`$FF185D`) y pila real de submenús de *Light Crusader* (`$FFEC12` + `$FFEC14+depth`, sin título `0x0C` y modo `[Atrás]` solo en Mapa desde pausa)** (en pruebas en Android; motor gráfico/audio 100 % intacto).
+> Última actualización: **Fase 9L — Bloque visual «La Trinidad Dorada» (Launcher + Menú Grimorio + Controles + Mando Táctil Mega Drive + Pastilla flotante in-game + Diálogo BSO 100 % navegable con mando) CERRADO AL 100 %**. Motor gráfico/audio de los 3 juegos 100 % intacto. Siguiente en Fase 9: Save States + Filtros visuales (CRT/Scanlines/LCD) + Vibración háptica, Logros offline + Tarjeta Telegram, Exportar/Importar `.sllbackup`, Sección Cheats y retirada final de `DEBUG_TOOLS_ENABLED`.
 
 ## 1. ROMs locales analizadas (NUNCA suben a GitHub — bloqueadas en `.gitignore`)
 - **`rom_local/Soleil (Spain).md`**: `2 MB` (`GM MK-01182-00`, oct 1994), binario directo, Región `'E'` (PAL → motor a 60 Hz), 3 botones (`'J'`), SRAM `8 KB` (`0x200001–0x203FFF`), checksum `0x9878`.
@@ -898,7 +898,12 @@
      - Retirado `mainMode == 0x000C` (pantalla de título `PRESS START`).
      - Lee la profundidad real de la pila de menús **`$FFEC12`** (`0` = raíz, `4+` = submenú) y la pantalla activa **`$FFEC14 + depth`**: `MENU` y accesos directos `INVENTARIO`/`MAGIA` → `[Aceptar] · [START] Volver`; submenús desde `MENU` → `[Aceptar] · [Atrás]`; `MAPA` por acceso directo → `[START] Volver`; `MAPA` desde `MENU` → solo `[Atrás]` (modo `5`).
   3. **APK Fase 9K (`NativeEngine.kt`, `build.gradle.kts`, `android-apk.yml`):**
-     - Títulos `Soleil 9K`, `Thor 9K`, `Light 9K` y artefacto `sol-luz-leyenda-fase9k-debug.apk` (`versionCode = 114`, `versionName = "1.0.10-fase9k"`).
+     - Títulos `Soleil 9K`, `Thor 9K`, `Light 9K` y artefacto `sol-luz-leyenda-fase9k-debug.apk` (`versionCode = 114`, `versionName = "1.0.10-fase9k"`, commit `1aeaa12`). **VERIFICADO OK AL 100 % EN ANDROID.**
+- **Fase 9L (en curso — Submenú BSO Híbrida 100 % navegable con mando físico):**
+  1. **Diálogo BSO navegable en 2D (`GrimoireDialog.kt`, `MainActivity.kt`):**
+     - Cruceta/stick navega entre `Original (MD) ↔ Remasterizada (.ogg)`, `Volumen BSO` (Izquierda/Derecha ajusta `±5 %` en vivo) y los botones inferiores (`Quitar carpeta`, `Elegir carpeta .ogg`, `Cerrar` en rubí); `A`/`Start` activa y `B`/`Atrás` cierra.
+  2. **APK Fase 9L (`NativeEngine.kt`, `build.gradle.kts`, `android-apk.yml`):**
+     - Títulos `Soleil 9L`, `Thor 9L`, `Light 9L` y artefacto `sol-luz-leyenda-fase9l-debug.apk` (`versionCode = 115`, `versionName = "1.0.11-fase9l"`).
 
 ## 3. Resumen del estado actual y hoja de ruta
 - **Launcher y juegos:** Pantalla **«Sol, Luz y Leyenda»** con *Soleil*, *The Story of Thor* y *Light Crusader* funcionando a 60 Hz, ROM y guardado SRAM independientes por juego (`soleil_save.srm`, `thor_save.srm`, `lightcrusader_save.srm`).
