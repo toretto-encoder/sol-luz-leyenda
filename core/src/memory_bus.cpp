@@ -593,6 +593,70 @@ int MemoryBus::getCurrentRoomId() const {
     }
 }
 
+uint64_t MemoryBus::getHapticTelemetry(bool inGameMenuActive) const {
+    if (rom_ == nullptr || !rom_->isLoaded() || inGameMenuActive) {
+        return 0ULL;
+    }
+
+    auto pack = [](uint16_t curHp, uint16_t maxHp, uint16_t curSp) -> uint64_t {
+        return (1ULL << 48) |
+               (static_cast<uint64_t>(curSp) << 32) |
+               (static_cast<uint64_t>(maxHp) << 16) |
+               static_cast<uint64_t>(curHp);
+    };
+
+    switch (rom_->header().gameId) {
+        case GameId::Soleil: {
+            const uint16_t maxHp = readWramWord(0xFE60U);
+            if (maxHp < 8U || maxHp > 0x0040U) {
+                return 0ULL;
+            }
+            const uint16_t curHp = readWramWord(0xFE62U);
+            if (curHp > maxHp) {
+                return 0ULL;
+            }
+            return pack(curHp, maxHp, 0U);
+        }
+        case GameId::StoryOfThor: {
+            const uint16_t state = readWramWord(0x10AEU);
+            if (state != 0x0008U && state != 0x000CU) {
+                return 0ULL;
+            }
+            const uint16_t maxHp = readWramWord(0x1A70U);
+            if (maxHp < 0x0040U || maxHp > 0x03E7U) {
+                return 0ULL;
+            }
+            const uint16_t curHp = readWramWord(0x1A72U);
+            const uint16_t maxSp = readWramWord(0x1A74U);
+            const uint16_t curSp = (maxSp >= 0x0020U && maxSp <= 0x03E7U) ? readWramWord(0x1A76U) : 0U;
+            return pack(curHp, maxHp, curSp);
+        }
+        case GameId::LightCrusader: {
+            const uint16_t mainMode = readWramWord(0xEA04U);
+            if (mainMode != 0x001CU) {
+                return 0ULL;
+            }
+            const uint16_t maxHp = static_cast<uint16_t>(
+                std::max<int>(100, static_cast<int>(workRam_[0xEB00U]) * 10));
+            const uint16_t entPtr = readWramWord(0xAA0AU);
+            if (entPtr < 0xD000U || entPtr > 0xE7C0U || (entPtr & 1U) != 0U) {
+                return 0ULL;
+            }
+            const uint16_t hdr = readWramWord(entPtr);
+            if ((hdr & 0x8000U) == 0U) {
+                return 0ULL;
+            }
+            const uint16_t curHp = readWramWord(static_cast<uint16_t>(entPtr + 0x38U));
+            if (curHp > maxHp + 200U) {
+                return 0ULL;
+            }
+            return pack(curHp, maxHp, 0U);
+        }
+        default:
+            return 0ULL;
+    }
+}
+
 uint16_t MemoryBus::readWramWord(uint16_t addr) const {
     const uint16_t aligned = static_cast<uint16_t>(addr & 0xFFFEU);
     return static_cast<uint16_t>((static_cast<uint16_t>(workRam_[aligned]) << 8) |

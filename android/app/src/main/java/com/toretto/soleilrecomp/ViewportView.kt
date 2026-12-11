@@ -4,8 +4,12 @@ import android.content.Context
 import android.graphics.Bitmap
 import android.graphics.Canvas
 import android.graphics.Color
+import android.graphics.ColorMatrix
+import android.graphics.ColorMatrixColorFilter
 import android.graphics.Paint
+import android.graphics.RadialGradient
 import android.graphics.Rect
+import android.graphics.Shader
 import android.os.Process
 import android.view.Choreographer
 import android.view.View
@@ -13,6 +17,52 @@ import java.util.concurrent.Semaphore
 import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicInteger
 import java.util.concurrent.locks.LockSupport
+import kotlin.math.abs
+import kotlin.math.floor
+import kotlin.math.hypot
+
+enum class VisualFilterMode(
+    val id: String,
+    val shortLabel: String,
+    val title: String,
+    val description: String
+) {
+    NONE(
+        id = "none",
+        shortLabel = "Nítido",
+        title = "Nítido (Original)",
+        description = "Píxel perfecto sin filtros"
+    ),
+    SCANLINES(
+        id = "scanlines",
+        shortLabel = "Scanlines",
+        title = "Scanlines suaves",
+        description = "Líneas de barrido horizontales alineadas sin moiré"
+    ),
+    CRT(
+        id = "crt",
+        shortLabel = "CRT",
+        title = "CRT Clásico (TV / PVM)",
+        description = "Scanlines + rejilla fósforo + viñeta sutil"
+    ),
+    LCD(
+        id = "lcd",
+        shortLabel = "LCD",
+        title = "Matriz LCD retro",
+        description = "Rejilla fina de píxeles estilo portátil"
+    ),
+    SMOOTH(
+        id = "smooth",
+        shortLabel = "Suave",
+        title = "Suavizado bilineal",
+        description = "Escalado suave sin líneas de barrido"
+    );
+
+    companion object {
+        fun fromId(id: String?): VisualFilterMode =
+            values().firstOrNull { it.id == id } ?: NONE
+    }
+}
 
 class ViewportView(
     context: Context,
@@ -25,6 +75,57 @@ class ViewportView(
         isFilterBitmap = false
         isAntiAlias = false
     }
+    private val overlayPaint = Paint().apply {
+        isFilterBitmap = false
+        isAntiAlias = false
+    }
+    private val vignettePaint = Paint().apply {
+        style = Paint.Style.FILL
+        isAntiAlias = false
+    }
+
+    private val scanlineColorFilter = ColorMatrixColorFilter(
+        ColorMatrix(
+            floatArrayOf(
+                1.07f, 0f, 0f, 0f, 0f,
+                0f, 1.07f, 0f, 0f, 0f,
+                0f, 0f, 1.07f, 0f, 0f,
+                0f, 0f, 0f, 1f, 0f
+            )
+        )
+    )
+    private val crtColorFilter = ColorMatrixColorFilter(
+        ColorMatrix(
+            floatArrayOf(
+                1.14f, 0f, 0f, 0f, 0f,
+                0f, 1.12f, 0f, 0f, 0f,
+                0f, 0f, 1.09f, 0f, 0f,
+                0f, 0f, 0f, 1f, 0f
+            )
+        )
+    )
+    private val lcdColorFilter = ColorMatrixColorFilter(
+        ColorMatrix(
+            floatArrayOf(
+                1.05f, 0f, 0f, 0f, 0f,
+                0f, 1.06f, 0f, 0f, 0f,
+                0f, 0f, 1.03f, 0f, 0f,
+                0f, 0f, 0f, 1f, 0f
+            )
+        )
+    )
+
+    @Volatile
+    private var visualFilterMode: VisualFilterMode = VisualFilterMode.NONE
+    private var cachedFilterMode: VisualFilterMode = VisualFilterMode.NONE
+    private var cachedFilterDestW = -1
+    private var cachedFilterDestH = -1
+    private var cachedFilterSrcW = -1
+    private var cachedFilterSrcH = -1
+    private var cachedFilterLeft = Int.MIN_VALUE
+    private var cachedFilterTop = Int.MIN_VALUE
+    private var horizontalOverlayStrip: Bitmap? = null
+    private var verticalOverlayStrip: Bitmap? = null
 
     private val engineLock = Any()
     private val bitmapLock = Any()
@@ -86,6 +187,15 @@ class ViewportView(
     fun setPad1State(buttonsMask: Int) {
         pendingPadMask.set(buttonsMask)
     }
+
+    fun setVisualFilterMode(mode: VisualFilterMode) {
+        if (visualFilterMode != mode) {
+            visualFilterMode = mode
+            postInvalidate()
+        }
+    }
+
+    fun getVisualFilterMode(): VisualFilterMode = visualFilterMode
 
     private fun isDisplayNear60Hz(): Boolean {
         val rate = try {
@@ -291,7 +401,32 @@ class ViewportView(
                 }
             }
             if (!destRect.isEmpty) {
+                val filterMode = visualFilterMode
+                pixelPaint.isFilterBitmap = (filterMode == VisualFilterMode.CRT || filterMode == VisualFilterMode.SMOOTH)
+                pixelPaint.colorFilter = when (filterMode) {
+                    VisualFilterMode.SCANLINES -> scanlineColorFilter
+                    VisualFilterMode.CRT -> crtColorFilter
+                    VisualFilterMode.LCD -> lcdColorFilter
+                    VisualFilterMode.NONE, VisualFilterMode.SMOOTH -> null
+                }
                 canvas.drawBitmap(bmp, null, destRect, pixelPaint)
+
+                if (filterMode != VisualFilterMode.NONE && filterMode != VisualFilterMode.SMOOTH) {
+                    ensureFilterOverlays(filterMode, destRect, bmp.width, bmp.height)
+                    horizontalOverlayStrip?.let { strip ->
+                        if (!strip.isRecycled) {
+                            canvas.drawBitmap(strip, null, destRect, overlayPaint)
+                        }
+                    }
+                    verticalOverlayStrip?.let { strip ->
+                        if (!strip.isRecycled) {
+                            canvas.drawBitmap(strip, null, destRect, overlayPaint)
+                        }
+                    }
+                    if (filterMode == VisualFilterMode.CRT && vignettePaint.shader != null) {
+                        canvas.drawRect(destRect, vignettePaint)
+                    }
+                }
             }
         }
     }
@@ -305,7 +440,114 @@ class ViewportView(
             backBitmap?.recycle()
             backBitmap = null
         }
+        releaseFilterOverlays()
         super.onDetachedFromWindow()
+    }
+
+    private fun releaseFilterOverlays() {
+        horizontalOverlayStrip?.recycle()
+        horizontalOverlayStrip = null
+        verticalOverlayStrip?.recycle()
+        verticalOverlayStrip = null
+        vignettePaint.shader = null
+        cachedFilterDestW = -1
+        cachedFilterDestH = -1
+        cachedFilterSrcW = -1
+        cachedFilterSrcH = -1
+        cachedFilterLeft = Int.MIN_VALUE
+        cachedFilterTop = Int.MIN_VALUE
+    }
+
+    private fun ensureFilterOverlays(mode: VisualFilterMode, rect: Rect, srcW: Int, srcH: Int) {
+        val dstW = rect.width()
+        val dstH = rect.height()
+        if (dstW <= 0 || dstH <= 0 || srcW <= 0 || srcH <= 0) {
+            return
+        }
+        if (cachedFilterMode == mode &&
+            cachedFilterDestW == dstW &&
+            cachedFilterDestH == dstH &&
+            cachedFilterSrcW == srcW &&
+            cachedFilterSrcH == srcH &&
+            cachedFilterLeft == rect.left &&
+            cachedFilterTop == rect.top
+        ) {
+            return
+        }
+
+        releaseFilterOverlays()
+        cachedFilterMode = mode
+        cachedFilterDestW = dstW
+        cachedFilterDestH = dstH
+        cachedFilterSrcW = srcW
+        cachedFilterSrcH = srcH
+        cachedFilterLeft = rect.left
+        cachedFilterTop = rect.top
+
+        // 1) Tira horizontal (1 x dstH) alineada en coma flotante a cada linea nativa del juego: cero moire
+        val hPixels = IntArray(dstH)
+        for (y in 0 until dstH) {
+            val gameY = (y + 0.5f) * srcH.toFloat() / dstH.toFloat()
+            val frac = gameY - floor(gameY)
+            val dist = abs(frac - 0.5f) * 2f
+            val alpha = when (mode) {
+                VisualFilterMode.SCANLINES -> (dist * dist * 72f).toInt().coerceIn(0, 255)
+                VisualFilterMode.CRT -> (dist * dist * 108f).toInt().coerceIn(0, 255)
+                VisualFilterMode.LCD -> if (dist > 0.72f) {
+                    (((dist - 0.72f) / 0.28f) * 70f).toInt().coerceIn(0, 255)
+                } else {
+                    0
+                }
+                else -> 0
+            }
+            hPixels[y] = if (alpha > 0) Color.argb(alpha, 0, 0, 0) else 0
+        }
+        horizontalOverlayStrip = Bitmap.createBitmap(1, dstH, Bitmap.Config.ARGB_8888).apply {
+            setPixels(hPixels, 0, 1, 0, 0, 1, dstH)
+        }
+
+        // 2) Tira vertical (dstW x 1): rejilla de pixeles en LCD o mascara aperture grille sutil en CRT
+        if (mode == VisualFilterMode.LCD || mode == VisualFilterMode.CRT) {
+            val vPixels = IntArray(dstW)
+            for (x in 0 until dstW) {
+                val alpha = if (mode == VisualFilterMode.LCD) {
+                    val gameX = (x + 0.5f) * srcW.toFloat() / dstW.toFloat()
+                    val frac = gameX - floor(gameX)
+                    val dist = abs(frac - 0.5f) * 2f
+                    if (dist > 0.72f) {
+                        (((dist - 0.72f) / 0.28f) * 64f).toInt().coerceIn(0, 255)
+                    } else {
+                        0
+                    }
+                } else {
+                    if (x % 3 == 2) 30 else 0
+                }
+                vPixels[x] = if (alpha > 0) Color.argb(alpha, 0, 0, 0) else 0
+            }
+            verticalOverlayStrip = Bitmap.createBitmap(dstW, 1, Bitmap.Config.ARGB_8888).apply {
+                setPixels(vPixels, 0, dstW, 0, 0, dstW, 1)
+            }
+        }
+
+        // 3) Viñeta sutil de tubo CRT que preserva negros puros AMOLED
+        if (mode == VisualFilterMode.CRT) {
+            val cx = rect.exactCenterX()
+            val cy = rect.exactCenterY()
+            val radius = hypot(dstW * 0.5f, dstH * 0.5f) * 1.04f
+            vignettePaint.shader = RadialGradient(
+                cx,
+                cy,
+                radius.coerceAtLeast(1f),
+                intArrayOf(
+                    Color.argb(0, 0, 0, 0),
+                    Color.argb(0, 0, 0, 0),
+                    Color.argb(56, 0, 0, 0),
+                    Color.argb(122, 0, 0, 0)
+                ),
+                floatArrayOf(0f, 0.74f, 0.92f, 1f),
+                Shader.TileMode.CLAMP
+            )
+        }
     }
 
     private fun ensureBackBitmap(frameW: Int, frameH: Int): Bitmap {

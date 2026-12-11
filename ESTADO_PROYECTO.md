@@ -1,6 +1,6 @@
 # Estado del Proyecto — Sol, Luz y Leyenda (Trilogía RPG Mega Drive para Android)
 
-> Última actualización: **Fase 9M4 (commit `44570f5`) VERIFICADA AL 100 % EN ANDROID — Save States (5 ranuras + miniaturas + continuidad exacta de BSO remasterizada) + Música épica SUNO integrada en el Launcher (con fundido suave y botón `♪ Música`) + Pastilla flotante perfecta en los 3 juegos CERRADOS AL 100 %**. Motor gráfico/audio de los 3 juegos 100 % intacto. Siguiente paso inmediato: **Fase 9N — Filtros visuales (CRT / Scanlines / LCD) + Vibración háptica contextual opcional**, seguido de Logros offline + Tarjeta Telegram, Exportar/Importar `.sllbackup`, Sección Cheats y retirada final de `DEBUG_TOOLS_ENABLED`.
+> Última actualización: **Fase 9N (en curso — Filtros visuales CRT / Scanlines / LCD / Suave sin moiré + Vibración háptica contextual opcional en los 3 juegos y mando táctil)**. Motor gráfico/audio de los 3 juegos 100 % intacto. Siguiente paso inmediato tras verificar 9N: **Fase 9O — Sistema propio de logros offline + Perfil `@usuario` Telegram + tarjeta PNG compartible**, seguido de Exportar/Importar `.sllbackup` (9P), Sección Cheats y retirada final de `DEBUG_TOOLS_ENABLED` (9Q).
 
 ## 1. ROMs locales analizadas (NUNCA suben a GitHub — bloqueadas en `.gitignore`)
 - **`rom_local/Soleil (Spain).md`**: `2 MB` (`GM MK-01182-00`, oct 1994), binario directo, Región `'E'` (PAL → motor a 60 Hz), 3 botones (`'J'`), SRAM `8 KB` (`0x200001–0x203FFF`), checksum `0x9878`.
@@ -932,6 +932,20 @@
   1. **`core/src/vdp.cpp`:** inspecciona el estado (`+0x08`) del objeto cuadro de texto activo (`$EB88`/`$EB8A`, tabla `0x007F94`): solo los estados `0x0E..0x12` (`SI / NO`) y `0x14..0x18` (selectores interactivos) muestran la pastilla `[Aceptar] · [Atrás]`, ocultándola al 100 % en diálogos normales de NPC (`0x00..0x0C`, `0x1A..0x20`).
   2. **APK Fase 9M4 (`NativeEngine.kt`, `build.gradle.kts`, `android-apk.yml`):**
      - Títulos `Soleil 9M4`, `Thor 9M4`, `Light 9M4` y artefacto `sol-luz-leyenda-fase9m4-debug.apk` (`versionCode = 119`, `versionName = "1.0.15-fase9m4"`, commit `44570f5`). **VERIFICADO OK AL 100 % EN ANDROID.**
+- **Fase 9N (en curso — Filtros visuales CRT / Scanlines / LCD / Suave sin moiré + Vibración háptica contextual opcional; motor gráfico/audio de los 3 juegos 100 % intacto):**
+  1. **Filtros visuales acelerados por GPU sin moiré (`ViewportView.kt`, `MainActivity.kt`):**
+     - 5 modos seleccionables en vivo desde el Menú Grimorio (**`Filtro: Nítido / Scanlines / CRT / LCD / Suave`**) y guardados en `SharedPreferences`:
+       - **Nítido (Original):** píxel perfecto sin filtros.
+       - **Scanlines suaves:** líneas horizontales alineadas en coma flotante a cada línea nativa (`224p`/`280p`/`320p`) con compensación de brillo (`+7 %`) y cero moiré en `1:1`, `8:7`, `4:3` y `16:9`.
+       - **CRT Clásico (TV / PVM):** suavizado fósforo + scanlines + rejilla vertical tipo aperture grille + viñeta sutil + compensación cálida preservando negros puros AMOLED.
+       - **Matriz LCD retro:** rejilla fina horizontal y vertical alineada a cada píxel nativo estilo consola portátil.
+       - **Suavizado bilineal:** escalado suave sin líneas de barrido.
+     - Tiras cacheadas (`1×H` / `W×1`, ~12 KB totales, 0 asignaciones por fotograma) sin alterar las miniaturas de Save States.
+  2. **Vibración háptica contextual opcional (`HapticFeedbackManager.kt`, `AndroidManifest.xml`, `TouchControlsView.kt`, `memory_bus.h/cpp`, `engine.h/cpp`, `jni_bridge.cpp`, `NativeEngine.kt`, `MainActivity.kt`):**
+     - 4 niveles desde el Menú Grimorio (**`Vibración: Off / Suave / Media / Fuerte`**, desactivada por defecto y con pulso de prueba instantáneo al elegir nivel).
+     - Telemetría estrictamente de solo lectura (`getHapticTelemetry()`) sobre las direcciones reales de vida/magia de los 3 juegos: vibra al recibir daño, doble pulso intenso en K.O., pulso suave al curarse o usar magia/espíritu (en *Thor*) y micro-clic táctil al pulsar los botones en pantalla (suprimida automáticamente en menús, cambios de sala, carga de Save States y avance rápido).
+  3. **APK Fase 9N (`NativeEngine.kt`, `build.gradle.kts`, `android-apk.yml`):**
+     - Títulos `Soleil 9N`, `Thor 9N`, `Light 9N` y artefacto `sol-luz-leyenda-fase9n-debug.apk` (`versionCode = 120`, `versionName = "1.0.16-fase9n"`).
 
 ## 3. Resumen del estado actual y hoja de ruta
 - **Launcher y juegos:** Pantalla **«Sol, Luz y Leyenda»** con *Soleil*, *The Story of Thor* y *Light Crusader* funcionando a 60 Hz, ROM y guardado SRAM independientes por juego (`soleil_save.srm`, `thor_save.srm`, `lightcrusader_save.srm`).
@@ -947,10 +961,10 @@
 - **Controles y rendimiento:** Hilo dedicado acoplado a VSync de 60 Hz, audio FM + PSG a 44.100 Hz estéreo, soporte físico y táctil de 3 y 6 botones (verificado en Retroid Pocket Classic `8:7`, Anbernic RG Rotate `1:1` y Retroid Pocket DUO `16:9`), remapeador `A/B/C` + `X/Y/Z/Mode`.
 - **Próximos pasos acordados (recta final de Fase 9 — Edición Definitiva «La Trinidad Dorada»):**
   - ✅ **Completados y verificados:** Diseño visual *La Trinidad Dorada* (Launcher adaptativo + Menú Grimorio + Controles globales y por juego + Mando Táctil Mega Drive + Pastilla flotante contextual + BSO navegable con mando, Fases 9A–9L), **Save States** con 5 ranuras/miniaturas/continuidad BSO (Fases 9M–9M2) y **Música propia SUNO en el Launcher** + pastilla exacta en diálogos interactivos de *Light Crusader* (Fases 9M3–9M4).
-  1. **Fase 9N — Filtros visuales (CRT / Scanlines / LCD) y Vibración háptica contextual opcional** (100 % en capa Android/render, sin tocar el motor de los 3 juegos).
-  2. **Fase 9O — Sistema propio de logros offline (Opción C Híbrida + capturas automáticas) + Perfil `@usuario` de Telegram + tarjeta PNG compartible.**
-  3. **Fase 9P — Exportar / Importar progreso entre consolas (`.sllbackup`):** SRAM + Save States (`.sllstate` + `.png` + `.meta`) + perfil + logros con fusión inteligente + miniaturas.
-  4. **Fase 9Q — Sección oficial de Cheats** (con aviso de que pausan logros) y **retirada final de `DEBUG_TOOLS_ENABLED`** (ocultar botón `Debug`, atajos `L2`/`R2` y sondas).
+  - 🔄 **En pruebas (Fase 9N):** Filtros visuales (**CRT / Scanlines / LCD / Suave** sin moiré) + **Vibración háptica contextual opcional** (daño, K.O., magia/curación y táctil).
+  1. **Fase 9O — Sistema propio de logros offline (Opción C Híbrida + capturas automáticas) + Perfil `@usuario` de Telegram + tarjeta PNG compartible.**
+  2. **Fase 9P — Exportar / Importar progreso entre consolas (`.sllbackup`):** SRAM + Save States (`.sllstate` + `.png` + `.meta`) + perfil + logros con fusión inteligente + miniaturas.
+  3. **Fase 9Q — Sección oficial de Cheats** (con aviso de que pausan logros) y **retirada final de `DEBUG_TOOLS_ENABLED`** (ocultar botón `Debug`, atajos `L2`/`R2` y sondas).
 
 ## 4. Notas técnicas
 - En este PC Windows no hay Java/C++/CMake locales; toda la compilación de APK ocurre en **GitHub Actions** (`ubuntu-latest`).

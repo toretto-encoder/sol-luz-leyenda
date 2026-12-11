@@ -38,6 +38,7 @@ class MainActivity : Activity() {
     private lateinit var bsoPlayer: BsoPlayer
     private lateinit var launcherMusicPlayer: LauncherMusicPlayer
     private lateinit var saveStateManager: SaveStateManager
+    private lateinit var hapticManager: HapticFeedbackManager
 
     private lateinit var rootFrame: FrameLayout
     private lateinit var gameRootLayout: FrameLayout
@@ -60,6 +61,8 @@ class MainActivity : Activity() {
     private lateinit var bsoButton: Button
     private lateinit var returnLauncherButton: Button
     private lateinit var aspectMenuButton: Button
+    private lateinit var filterMenuButton: Button
+    private lateinit var hapticMenuButton: Button
     private lateinit var continueSessionButton: Button
     private lateinit var globalControlsButton: Button
     private lateinit var launcherMusicButton: Button
@@ -82,6 +85,8 @@ class MainActivity : Activity() {
 
     private var activeMode: AspectMode = AspectMode.RATIO_4_3
     private var aspectAutoMode: Boolean = true
+    private var activeVisualFilter: VisualFilterMode = VisualFilterMode.NONE
+    private var activeHapticIntensity: HapticIntensity = HapticIntensity.OFF
     private var showTouchControls = true
     @Volatile
     private var isFullscreen = false
@@ -143,6 +148,7 @@ class MainActivity : Activity() {
 
         saveStateManager = SaveStateManager(this)
         launcherMusicPlayer = LauncherMusicPlayer(this)
+        hapticManager = HapticFeedbackManager(this)
         loadButtonBindings()
         showTouchControls = !hasPhysicalGamepad()
 
@@ -161,6 +167,12 @@ class MainActivity : Activity() {
                 syncBsoFromEngineFrame()
             }
             frameTickCounter++
+            if (frameTickCounter % 2 == 0 && hapticManager.intensity != HapticIntensity.OFF) {
+                val (telemetry, hRoomId) = viewportView.withEngineLock {
+                    engine.getHapticTelemetry() to engine.getDebugCurrentRoom()
+                }
+                hapticManager.onTelemetrySample(telemetry, hRoomId, viewportView.fastForwardMultiplier > 1)
+            }
             if (frameTickCounter % 8 == 0) {
                 val hintMode = viewportView.withEngineLock { engine.getInGameMenuHintMode() }
                 if (hintMode != lastReportedInGameMenuMode) {
@@ -211,6 +223,9 @@ class MainActivity : Activity() {
                 if (!isLauncherVisible && isFullscreen) {
                     setFullscreen(false)
                 }
+            },
+            onButtonHapticTap = {
+                hapticManager.triggerTouchPress()
             }
         )
 
@@ -238,6 +253,7 @@ class MainActivity : Activity() {
 
         setContentView(rootFrame)
         loadAspectSettingsAndApply()
+        loadVisualAndHapticPrefs()
         updateControlsVisibility()
         showLauncher(true)
         applySystemBarsVisibility(true)
@@ -424,6 +440,19 @@ class MainActivity : Activity() {
             openAspectRatioMenu()
         }
 
+        // Fila 2b: Filtro visual (CRT / Scanlines / LCD) | Vibración háptica
+        filterMenuButton = createGrimoireButton("Filtro: Nítido", "#FDE68A") {
+            openVisualFilterMenu()
+        }
+        hapticMenuButton = createGrimoireButton("Vibración: Off", "#A5F3FC") {
+            openHapticMenu()
+        }
+        val row2b = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+        }
+        row2b.addView(filterMenuButton, grimoireHalfBtnParams(isLeft = true))
+        row2b.addView(hapticMenuButton, grimoireHalfBtnParams(isLeft = false))
+
         // Fila 3: Reiniciar juego | Debug (solo temporal)
         resetButton = createGrimoireButton("Reiniciar juego", "#FBBF24") {
             confirmResetGame()
@@ -499,6 +528,12 @@ class MainActivity : Activity() {
             }
         )
         grimoireCard.addView(
+            row2b,
+            LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT).apply {
+                bottomMargin = dp(6)
+            }
+        )
+        grimoireCard.addView(
             row3,
             LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT)
         )
@@ -547,6 +582,7 @@ class MainActivity : Activity() {
             saveSramIfDirty()
             bsoPlayer.stopPlayback()
             lastEngineBgmMuted = false
+            hapticManager.resetContext()
             viewportView.withEngineLock {
                 engine.resetGame()
             }
@@ -653,6 +689,7 @@ class MainActivity : Activity() {
         if (loadedOk) {
             lastReportedRoomId = -2
             lastReportedBgmId = -2
+            hapticManager.resetContext(suppressMs = 600L)
             viewportView.resetTiming()
             setFullscreen(true)
             Toast.makeText(this, "Ranura $slotIndex cargada.", Toast.LENGTH_SHORT).show()
@@ -1366,6 +1403,7 @@ class MainActivity : Activity() {
 
         activeSlot = slot
         suspendedSessionSlot = slot
+        hapticManager.resetContext(suppressMs = 600L)
         selectedLauncherIndex = GameSlot.values().indexOf(slot).coerceAtLeast(0)
         headerMedallionView.setImageResource(TrinidadTheme.medallionDrawableRes(slot))
         grimoireCard.background = TrinidadTheme.grimoirePanelDrawable(this, slot)
@@ -1573,6 +1611,7 @@ class MainActivity : Activity() {
         val row1 = listOf(gameControlsButton, bsoButton).filter { it.visibility == View.VISIBLE }
         if (row1.isNotEmpty()) rows.add(row1)
         rows.add(listOf(aspectMenuButton))
+        rows.add(listOf(filterMenuButton, hapticMenuButton))
         val row3 = if (DEBUG_TOOLS_ENABLED) {
             listOf(resetButton, debugButton).filter { it.visibility == View.VISIBLE }
         } else {
@@ -1602,6 +1641,8 @@ class MainActivity : Activity() {
         saveStatesButton.background = TrinidadTheme.grimoireActionRowDrawable(this, selected = false)
         gameControlsButton.background = TrinidadTheme.grimoireActionRowDrawable(this, selected = false)
         aspectMenuButton.background = TrinidadTheme.grimoireActionRowDrawable(this, selected = false)
+        filterMenuButton.background = TrinidadTheme.grimoireActionRowDrawable(this, selected = false)
+        hapticMenuButton.background = TrinidadTheme.grimoireActionRowDrawable(this, selected = false)
         resetButton.background = TrinidadTheme.grimoireActionRowDrawable(this, selected = false)
         if (DEBUG_TOOLS_ENABLED) {
             debugButton.background = TrinidadTheme.grimoireActionRowDrawable(this, selected = false, accentHex = "#8B5CF6")
@@ -3859,12 +3900,86 @@ class MainActivity : Activity() {
         }
     }
 
+    private fun loadVisualAndHapticPrefs() {
+        val prefs = getSharedPreferences(PREFS_NAME, MODE_PRIVATE)
+        activeVisualFilter = VisualFilterMode.fromId(prefs.getString(KEY_VISUAL_FILTER, VisualFilterMode.NONE.id))
+        activeHapticIntensity = HapticIntensity.fromId(prefs.getString(KEY_HAPTIC_INTENSITY, HapticIntensity.OFF.id))
+        viewportView.setVisualFilterMode(activeVisualFilter)
+        hapticManager.intensity = activeHapticIntensity
+        updateButtonStyles()
+    }
+
+    private fun openVisualFilterMenu() {
+        val modes = VisualFilterMode.values()
+        val items = modes.map { mode ->
+            val check = if (mode == activeVisualFilter) "  ✓" else ""
+            "${mode.title} — ${mode.description}$check"
+        }
+        GrimoireDialog.showList(
+            activity = this,
+            title = "Filtro visual",
+            subtitle = "Renderizado GPU sin moiré · Se aplica al instante a los 3 juegos",
+            items = items,
+            initialSelection = activeVisualFilter.ordinal
+        ) { which ->
+            val chosen = modes.getOrNull(which) ?: VisualFilterMode.NONE
+            activeVisualFilter = chosen
+            viewportView.setVisualFilterMode(chosen)
+            getSharedPreferences(PREFS_NAME, MODE_PRIVATE)
+                .edit()
+                .putString(KEY_VISUAL_FILTER, chosen.id)
+                .apply()
+            updateButtonStyles()
+            if (!isFullscreen) {
+                refreshGrimoireFocusVisuals()
+            }
+        }
+    }
+
+    private fun openHapticMenu() {
+        val levels = HapticIntensity.values()
+        val items = levels.map { level ->
+            val check = if (level == activeHapticIntensity) "  ✓" else ""
+            "${level.title} — ${level.description}$check"
+        }
+        val subtitle = if (hapticManager.isHardwareSupported()) {
+            "Vibra al recibir daño, K.O., usar magia/curar y pulsar botones táctiles"
+        } else {
+            "Este dispositivo no reporta motor de vibración"
+        }
+        GrimoireDialog.showList(
+            activity = this,
+            title = "Vibración háptica",
+            subtitle = subtitle,
+            items = items,
+            initialSelection = activeHapticIntensity.ordinal
+        ) { which ->
+            val chosen = levels.getOrNull(which) ?: HapticIntensity.OFF
+            activeHapticIntensity = chosen
+            hapticManager.intensity = chosen
+            hapticManager.resetContext(suppressMs = 200L)
+            getSharedPreferences(PREFS_NAME, MODE_PRIVATE)
+                .edit()
+                .putString(KEY_HAPTIC_INTENSITY, chosen.id)
+                .apply()
+            if (chosen != HapticIntensity.OFF) {
+                hapticManager.triggerPreviewPulse()
+            }
+            updateButtonStyles()
+            if (!isFullscreen) {
+                refreshGrimoireFocusVisuals()
+            }
+        }
+    }
+
     private fun updateButtonStyles() {
         aspectMenuButton.text = if (aspectAutoMode) {
             "Pantalla: Auto (${activeMode.label})"
         } else {
             "Pantalla: ${activeMode.label}"
         }
+        filterMenuButton.text = "Filtro: ${activeVisualFilter.shortLabel}"
+        hapticMenuButton.text = "Vibración: ${activeHapticIntensity.shortLabel}"
     }
 
     private fun createGrimoireButton(
@@ -3919,6 +4034,8 @@ class MainActivity : Activity() {
         private const val KEY_ASPECT_MODE_V2 = "aspect_mode_v2"
         private const val KEY_ASPECT_AUTO = "aspect_auto_v1"
         private const val KEY_LAST_SCREEN_ASPECT = "last_screen_aspect_v1"
+        private const val KEY_VISUAL_FILTER = "visual_filter_v1"
+        private const val KEY_HAPTIC_INTENSITY = "haptic_intensity_v1"
         private const val KEY_BIND_A = "bind_a"
         private const val KEY_BIND_B = "bind_b"
         private const val KEY_BIND_C = "bind_c"

@@ -28,7 +28,8 @@ import kotlin.math.sin
 class TouchControlsView(
     context: Context,
     private val onTouchMaskChanged: (Int) -> Unit,
-    private val onMenuRequested: () -> Unit
+    private val onMenuRequested: () -> Unit,
+    private val onButtonHapticTap: () -> Unit = {}
 ) : View(context) {
 
     private val fillPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
@@ -203,6 +204,7 @@ class TouchControlsView(
             val idx = event.actionIndex
             if (menuHitRect.contains(event.getX(idx), event.getY(idx))) {
                 menuPressed = true
+                onButtonHapticTap()
                 invalidate()
                 return true
             }
@@ -247,7 +249,11 @@ class TouchControlsView(
         val changed = (mask != currentMask) || (stillMenu != menuPressed)
         menuPressed = stillMenu
         if (mask != currentMask) {
+            val newlyPressed = mask and currentMask.inv()
             currentMask = mask
+            if (newlyPressed != 0) {
+                onButtonHapticTap()
+            }
             onTouchMaskChanged(mask)
         }
         if (changed) {

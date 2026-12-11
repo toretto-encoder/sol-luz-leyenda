@@ -75,6 +75,7 @@ public:
     bool isBgmPaused() const;
     float getBgmFadeGain() const;
     int getInGameMenuHintMode() const;
+    uint64_t getHapticTelemetry() const;
     void debugTriggerBgm(int trackId);
 
     void setAspectRatio(AspectRatioMode mode);

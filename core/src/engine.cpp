@@ -328,6 +328,13 @@ int Engine::getInGameMenuHintMode() const {
     return rom_.isLoaded() ? vdp_.getInGameMenuHintMode() : 0;
 }
 
+uint64_t Engine::getHapticTelemetry() const {
+    if (!rom_.isLoaded()) {
+        return 0ULL;
+    }
+    return bus_.getHapticTelemetry(vdp_.getInGameMenuHintMode() != 0);
+}
+
 void Engine::debugTriggerBgm(int trackId) {
     if (!rom_.isLoaded()) {
         return;

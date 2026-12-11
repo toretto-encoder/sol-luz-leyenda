@@ -271,6 +271,12 @@ Java_com_toretto_soleilrecomp_NativeEngine_nativeGetInGameMenuHintMode(JNIEnv*, 
     return engine != nullptr ? static_cast<jint>(engine->getInGameMenuHintMode()) : 0;
 }
 
+JNIEXPORT jlong JNICALL
+Java_com_toretto_soleilrecomp_NativeEngine_nativeGetHapticTelemetry(JNIEnv*, jobject, jlong handle) {
+    auto* engine = fromHandle(handle);
+    return engine != nullptr ? static_cast<jlong>(engine->getHapticTelemetry()) : 0L;
+}
+
 JNIEXPORT jintArray JNICALL
 Java_com_toretto_soleilrecomp_NativeEngine_nativeGetDebugZoneIds(JNIEnv* env, jobject, jlong handle) {
     auto* engine = fromHandle(handle);
