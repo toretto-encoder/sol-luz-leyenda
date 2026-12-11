@@ -540,6 +540,7 @@ class MainActivity : Activity() {
         val scroll = ScrollView(this).apply {
             isFillViewport = true
             isVerticalScrollBarEnabled = false
+            disableSystemHighlight(this)
         }
 
         val outerContainer = LinearLayout(this).apply {

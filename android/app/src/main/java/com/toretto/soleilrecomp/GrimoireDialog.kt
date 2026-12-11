@@ -41,6 +41,7 @@ object GrimoireDialog {
 
         val scroll = ScrollView(activity).apply {
             isVerticalScrollBarEnabled = false
+            disableSystemHighlight(this)
         }
         val listLayout = LinearLayout(activity).apply {
             orientation = LinearLayout.VERTICAL
@@ -378,7 +379,10 @@ object GrimoireDialog {
         val card = buildCardContainer(activity)
         addHeader(activity, card, title, null)
 
-        val scroll = ScrollView(activity).apply { isVerticalScrollBarEnabled = false }
+        val scroll = ScrollView(activity).apply {
+            isVerticalScrollBarEnabled = false
+            disableSystemHighlight(this)
+        }
         scroll.addView(content)
         card.addView(
             scroll,
