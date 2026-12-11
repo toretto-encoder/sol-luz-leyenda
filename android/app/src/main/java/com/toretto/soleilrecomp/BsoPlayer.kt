@@ -86,6 +86,8 @@ class BsoPlayer(private val context: Context) {
     // Reloj de continuidad de pista para sincronizar cambios Original (MD) <-> Remasterizada (.ogg)
     private var trackAccumulatedMs: Long = 0L
     private var trackClockStartMs: Long = -1L
+    private var pendingRestoreTrackId: Int = 0
+    private var pendingRestoreElapsedMs: Long = 0L
 
     fun isSlotSupported(slot: GameSlot): Boolean =
         slot == GameSlot.SOLEIL || slot == GameSlot.STORY_OF_THOR || slot == GameSlot.LIGHT_CRUSADER
@@ -199,6 +201,27 @@ class BsoPlayer(private val context: Context) {
         currentGamePaused = false
         currentFadeGain = 1.0f
         synchronized(playbackLock) {
+            pendingRestoreTrackId = 0
+            pendingRestoreElapsedMs = 0L
+            resetTrackClockLocked(0)
+            stopActiveStreamLocked()
+        }
+    }
+
+    fun getCurrentTrackElapsedMs(): Long {
+        synchronized(playbackLock) {
+            return getCurrentTrackElapsedMsLocked()
+        }
+    }
+
+    fun prepareRestoreTrackPosition(trackId: Int, elapsedMs: Long) {
+        currentTrackId = 0
+        currentChangeSeq = -1
+        currentGamePaused = false
+        currentFadeGain = 1.0f
+        synchronized(playbackLock) {
+            pendingRestoreTrackId = if (trackId > 0) trackId else 0
+            pendingRestoreElapsedMs = elapsedMs.coerceAtLeast(0L)
             resetTrackClockLocked(0)
             stopActiveStreamLocked()
         }
@@ -254,7 +277,17 @@ class BsoPlayer(private val context: Context) {
 
             synchronized(playbackLock) {
                 if (trackChanged) {
-                    resetTrackClockLocked(trackId)
+                    if (pendingRestoreTrackId > 0 && pendingRestoreTrackId == trackId) {
+                        trackAccumulatedMs = pendingRestoreElapsedMs
+                        val shouldRun = trackId > 0 && !appPaused && !currentGamePaused && currentFadeGain > 0.001f
+                        trackClockStartMs = if (shouldRun) SystemClock.elapsedRealtime() else -1L
+                        pendingRestoreTrackId = 0
+                        pendingRestoreElapsedMs = 0L
+                    } else {
+                        pendingRestoreTrackId = 0
+                        pendingRestoreElapsedMs = 0L
+                        resetTrackClockLocked(trackId)
+                    }
                 } else {
                     updateTrackClockStateLocked()
                 }

@@ -842,7 +842,7 @@ object GrimoireDialog {
             val row = LinearLayout(activity).apply {
                 orientation = LinearLayout.HORIZONTAL
                 gravity = Gravity.CENTER_VERTICAL
-                setPadding(dp(activity, 8), dp(activity, 7), dp(activity, 10), dp(activity, 7))
+                setPadding(dp(activity, 8), dp(activity, 5), dp(activity, 10), dp(activity, 5))
                 isClickable = true
                 disableSystemHighlight(this)
                 setOnClickListener {
@@ -921,7 +921,7 @@ object GrimoireDialog {
                 gravity = Gravity.END or Gravity.CENTER_VERTICAL
             }
 
-            row.addView(thumbFrame, LinearLayout.LayoutParams(dp(activity, 86), dp(activity, 52)))
+            row.addView(thumbFrame, LinearLayout.LayoutParams(dp(activity, 80), dp(activity, 46)))
             row.addView(
                 textCol,
                 LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f)
@@ -943,23 +943,22 @@ object GrimoireDialog {
                     LinearLayout.LayoutParams.MATCH_PARENT,
                     LinearLayout.LayoutParams.WRAP_CONTENT
                 ).apply {
-                    bottomMargin = dp(activity, 6)
+                    bottomMargin = dp(activity, 5)
                 }
             )
         }
 
         scroll.addView(listLayout)
-        val maxListHeight = (activity.resources.displayMetrics.heightPixels * 0.56f).toInt()
+        val screenH = activity.resources.displayMetrics.heightPixels
+        val estimatedListH = slots.size * dp(activity, 62)
+        val maxAvailableListH = (screenH - dp(activity, 165)).coerceAtLeast(dp(activity, 140))
+        val useBoundedScroll = estimatedListH > maxAvailableListH
         card.addView(
             scroll,
             LinearLayout.LayoutParams(
                 LinearLayout.LayoutParams.MATCH_PARENT,
-                LinearLayout.LayoutParams.WRAP_CONTENT
-            ).apply {
-                if (activity.resources.displayMetrics.heightPixels < 900) {
-                    height = maxListHeight
-                }
-            }
+                if (useBoundedScroll) maxAvailableListH else LinearLayout.LayoutParams.WRAP_CONTENT
+            )
         )
 
         card.addView(

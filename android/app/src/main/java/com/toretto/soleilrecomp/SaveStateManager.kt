@@ -44,6 +44,9 @@ class SaveStateManager(private val context: Context) {
     private fun thumbFile(gameSlot: GameSlot, slotIndex: Int): File =
         File(gameDir(gameSlot), "slot_${slotIndex}.png")
 
+    private fun metaFile(gameSlot: GameSlot, slotIndex: Int): File =
+        File(gameDir(gameSlot), "slot_${slotIndex}.meta")
+
     fun listSlots(gameSlot: GameSlot): List<SaveSlotInfo> {
         return (1..SLOT_COUNT).map { idx ->
             val sf = stateFile(gameSlot, idx)
@@ -63,7 +66,9 @@ class SaveStateManager(private val context: Context) {
         gameSlot: GameSlot,
         slotIndex: Int,
         stateBytes: ByteArray,
-        thumbnail: Bitmap?
+        thumbnail: Bitmap?,
+        bsoTrackId: Int = 0,
+        bsoElapsedMs: Long = 0L
     ): Boolean {
         if (slotIndex !in 1..SLOT_COUNT || stateBytes.isEmpty()) return false
         return try {
@@ -88,9 +93,27 @@ class SaveStateManager(private val context: Context) {
                     tfTmp.delete()
                 }
             }
+
+            val mf = metaFile(gameSlot, slotIndex)
+            val metaText = "$bsoTrackId\n${bsoElapsedMs.coerceAtLeast(0L)}\n"
+            mf.writeText(metaText)
             true
         } catch (_: Throwable) {
             false
+        }
+    }
+
+    fun readSlotBsoPosition(gameSlot: GameSlot, slotIndex: Int): Pair<Int, Long> {
+        if (slotIndex !in 1..SLOT_COUNT) return 0 to 0L
+        val mf = metaFile(gameSlot, slotIndex)
+        if (!mf.exists()) return 0 to 0L
+        return try {
+            val lines = mf.readLines()
+            val trackId = lines.getOrNull(0)?.trim()?.toIntOrNull() ?: 0
+            val elapsedMs = lines.getOrNull(1)?.trim()?.toLongOrNull() ?: 0L
+            trackId to elapsedMs.coerceAtLeast(0L)
+        } catch (_: Throwable) {
+            0 to 0L
         }
     }
 
@@ -118,8 +141,10 @@ class SaveStateManager(private val context: Context) {
         if (slotIndex !in 1..SLOT_COUNT) return false
         val sf = stateFile(gameSlot, slotIndex)
         val tf = thumbFile(gameSlot, slotIndex)
+        val mf = metaFile(gameSlot, slotIndex)
         val ok1 = !sf.exists() || sf.delete()
         val ok2 = !tf.exists() || tf.delete()
-        return ok1 && ok2
+        val ok3 = !mf.exists() || mf.delete()
+        return ok1 && ok2 && ok3
     }
 }

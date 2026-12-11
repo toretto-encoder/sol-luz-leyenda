@@ -609,11 +609,19 @@ class MainActivity : Activity() {
 
     private fun saveStateToSlot(slotIndex: Int, reopenAtSelection: Int? = null) {
         val thumb = viewportView.captureThumbnailBitmap(240)
-        val stateBytes = viewportView.withEngineLock {
-            engine.saveState()
+        val bsoElapsedMs = bsoPlayer.getCurrentTrackElapsedMs()
+        val (stateBytes, bsoTrackId) = viewportView.withEngineLock {
+            engine.saveState() to engine.getCurrentBgmId()
         }
         val savedOk = if (stateBytes != null) {
-            saveStateManager.saveSlot(activeSlot, slotIndex, stateBytes, thumb)
+            saveStateManager.saveSlot(
+                gameSlot = activeSlot,
+                slotIndex = slotIndex,
+                stateBytes = stateBytes,
+                thumbnail = thumb,
+                bsoTrackId = bsoTrackId,
+                bsoElapsedMs = bsoElapsedMs
+            )
         } else {
             false
         }
@@ -634,7 +642,8 @@ class MainActivity : Activity() {
             Toast.makeText(this, "La Ranura $slotIndex está vacía.", Toast.LENGTH_SHORT).show()
             return
         }
-        bsoPlayer.stopPlayback()
+        val (savedBsoTrackId, savedBsoElapsedMs) = saveStateManager.readSlotBsoPosition(activeSlot, slotIndex)
+        bsoPlayer.prepareRestoreTrackPosition(savedBsoTrackId, savedBsoElapsedMs)
         val loadedOk = viewportView.withEngineLock {
             engine.loadState(bytes)
         }

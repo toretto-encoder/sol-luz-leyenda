@@ -912,7 +912,14 @@
      - 5 ranuras independientes por juego guardadas de forma atómica (`savestates/<juego>/slot_1..5.sllstate` + `.png`) con captura del fotograma exacto y fecha/hora.
      - Botón **`Guardado rápido (5 ranuras)`** en el Menú Grimorio: pulsar en ranura libre guarda al instante; pulsar en ranura ocupada ofrece `▶ Cargar partida` (preseleccionado), `Guardar / sobrescribir aquí` y `Borrar ranura`, 100 % navegable con mando y táctil.
   3. **APK Fase 9M (`NativeEngine.kt`, `build.gradle.kts`, `android-apk.yml`):**
-     - Títulos `Soleil 9M`, `Thor 9M`, `Light 9M` y artefacto `sol-luz-leyenda-fase9m-debug.apk` (`versionCode = 116`, `versionName = "1.0.12-fase9m"`).
+     - Títulos `Soleil 9M`, `Thor 9M`, `Light 9M` y artefacto `sol-luz-leyenda-fase9m-debug.apk` (`versionCode = 116`, `versionName = "1.0.12-fase9m"`, commit `6dd9da2`). Verificados OK guardado y carga.
+- **Fase 9M2 (en curso — Pulido de Save States: botón `Cerrar` sin recortes en `16:9`/`4:3` y continuidad exacta de BSO remasterizada al cargar):**
+  1. **Altura adaptativa en diálogo Save States (`GrimoireDialog.kt`):**
+     - Filas ligeramente más estilizadas (`80×46dp` de miniatura) y límite dinámico de altura del `ScrollView` calculado respecto al alto real de pantalla (`screenH - 165dp`), evitando cualquier recorte del botón `Cerrar` en `16:9`, `4:3`, `8:7` y `1:1`.
+  2. **Continuidad exacta de BSO remasterizada (`.ogg`) al cargar ranura (`BsoPlayer.kt`, `SaveStateManager.kt`, `MainActivity.kt`):**
+     - Guarda `bsoTrackId` y el milisegundo exacto (`bsoElapsedMs`) en `slot_X.meta` y lo restaura mediante `BsoPlayer.prepareRestoreTrackPosition(...)` al cargar, reanudando la música `.ogg` justo donde se guardó.
+  3. **APK Fase 9M2 (`NativeEngine.kt`, `build.gradle.kts`, `android-apk.yml`):**
+     - Títulos `Soleil 9M2`, `Thor 9M2`, `Light 9M2` y artefacto `sol-luz-leyenda-fase9m2-debug.apk` (`versionCode = 117`, `versionName = "1.0.13-fase9m2"`).
 
 ## 3. Resumen del estado actual y hoja de ruta
 - **Launcher y juegos:** Pantalla **«Sol, Luz y Leyenda»** con *Soleil*, *The Story of Thor* y *Light Crusader* funcionando a 60 Hz, ROM y guardado SRAM independientes por juego (`soleil_save.srm`, `thor_save.srm`, `lightcrusader_save.srm`).
