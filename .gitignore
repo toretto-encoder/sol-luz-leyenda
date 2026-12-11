@@ -32,10 +32,11 @@ icono.png
 *.iso
 *.ISO
 
-# Excepciones explícitas: únicamente documentación Markdown del proyecto
+# Excepciones explícitas: únicamente documentación Markdown del proyecto y música propia del Launcher
 !README.md
 !INSTRUCCIONES.md
 !ESTADO_PROYECTO.md
+!android/app/src/main/res/raw/launcher_theme.mp3
 
 # ==============================================================================
 # Archivos temporales y compilación (Android / Gradle / C++ / NDK)

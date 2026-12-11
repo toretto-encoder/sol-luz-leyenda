@@ -36,6 +36,7 @@ class MainActivity : Activity() {
     private lateinit var engine: NativeEngine
     private lateinit var audioOutput: AudioOutput
     private lateinit var bsoPlayer: BsoPlayer
+    private lateinit var launcherMusicPlayer: LauncherMusicPlayer
     private lateinit var saveStateManager: SaveStateManager
 
     private lateinit var rootFrame: FrameLayout
@@ -61,6 +62,7 @@ class MainActivity : Activity() {
     private lateinit var aspectMenuButton: Button
     private lateinit var continueSessionButton: Button
     private lateinit var globalControlsButton: Button
+    private lateinit var launcherMusicButton: Button
     private lateinit var launcherExitButton: Button
 
     private val launcherCards = mutableMapOf<GameSlot, LauncherCardViews>()
@@ -140,6 +142,7 @@ class MainActivity : Activity() {
         super.onCreate(savedInstanceState)
 
         saveStateManager = SaveStateManager(this)
+        launcherMusicPlayer = LauncherMusicPlayer(this)
         loadButtonBindings()
         showTouchControls = !hasPhysicalGamepad()
 
@@ -811,18 +814,31 @@ class MainActivity : Activity() {
             setTextColor(Color.parseColor(TrinidadTheme.GOLD_BRIGHT))
             setTextSize(TypedValue.COMPLEX_UNIT_SP, 12f)
             setTypeface(typeface, Typeface.BOLD)
-            setPadding(dp(16), 0, dp(16), 0)
+            setPadding(dp(if (wide) 16 else 12), 0, dp(if (wide) 16 else 12), 0)
             disableSystemHighlight(this)
             setOnClickListener { openButtonRemapMenu() }
         }
 
+        launcherMusicButton = Button(this).apply {
+            text = if (launcherMusicPlayer.isEnabled) "♪ Música" else "♪ Silencio"
+            isAllCaps = false
+            setTextSize(TypedValue.COMPLEX_UNIT_SP, 12f)
+            setTypeface(typeface, Typeface.BOLD)
+            setPadding(dp(if (wide) 14 else 10), 0, dp(if (wide) 14 else 10), 0)
+            disableSystemHighlight(this)
+            setOnClickListener {
+                launcherMusicPlayer.toggleEnabled()
+                refreshLauncherCards()
+            }
+        }
+
         launcherExitButton = Button(this).apply {
-            text = "Salir de la app"
+            text = if (wide) "Salir de la app" else "Salir"
             isAllCaps = false
             setTextColor(Color.parseColor("#FDE2E2"))
             setTextSize(TypedValue.COMPLEX_UNIT_SP, 12f)
             setTypeface(typeface, Typeface.BOLD)
-            setPadding(dp(16), 0, dp(16), 0)
+            setPadding(dp(if (wide) 16 else 12), 0, dp(if (wide) 16 else 12), 0)
             disableSystemHighlight(this)
             setOnClickListener { exitApp() }
         }
@@ -833,7 +849,16 @@ class MainActivity : Activity() {
                 LinearLayout.LayoutParams.WRAP_CONTENT,
                 dp(34)
             ).apply {
-                marginEnd = dp(10)
+                marginEnd = dp(8)
+            }
+        )
+        footerRow.addView(
+            launcherMusicButton,
+            LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.WRAP_CONTENT,
+                dp(34)
+            ).apply {
+                marginEnd = dp(8)
             }
         )
         footerRow.addView(
@@ -1139,7 +1164,31 @@ class MainActivity : Activity() {
             Color.parseColor(if (ctrlFocused) "#1A1205" else TrinidadTheme.GOLD_BRIGHT)
         )
 
-        val exitFocused = (launcherFocusZone == LAUNCHER_ZONE_FOOTER && launcherFooterIndex == 1)
+        val musicFocused = (launcherFocusZone == LAUNCHER_ZONE_FOOTER && launcherFooterIndex == 1)
+        val musicOn = launcherMusicPlayer.isEnabled
+        launcherMusicButton.text = if (musicOn) "♪ Música" else "♪ Silencio"
+        launcherMusicButton.background = if (musicFocused) {
+            TrinidadTheme.goldSelectedButtonDrawable(this, radiusDp = 10f)
+        } else {
+            TrinidadTheme.stoneButtonDrawable(
+                this,
+                topHex = "#242B3E",
+                bottomHex = "#141926",
+                borderHex = if (musicOn) TrinidadTheme.GOLD_MID else "#4A5568",
+                radiusDp = 10f
+            )
+        }
+        launcherMusicButton.setTextColor(
+            Color.parseColor(
+                when {
+                    musicFocused -> "#1A1205"
+                    musicOn -> "#4ADE80"
+                    else -> "#94A3B8"
+                }
+            )
+        )
+
+        val exitFocused = (launcherFocusZone == LAUNCHER_ZONE_FOOTER && launcherFooterIndex == 2)
         launcherExitButton.background = if (exitFocused) {
             TrinidadTheme.stoneButtonDrawable(
                 this,
@@ -1204,6 +1253,7 @@ class MainActivity : Activity() {
 
     private fun showLauncher(visible: Boolean) {
         isLauncherVisible = visible
+        launcherMusicPlayer.setLauncherVisible(visible)
         if (visible) {
             viewportView.fastForwardMultiplier = 1
             viewportView.stopRendering()
@@ -1412,6 +1462,7 @@ class MainActivity : Activity() {
         super.onResume()
         applySystemBarsVisibility(true)
         applyAutoAspectIfEnabled()
+        launcherMusicPlayer.onAppResume()
         if (!isLauncherVisible && isFullscreen) {
             audioOutput.start()
             bsoPlayer.setAppPaused(false)
@@ -1425,6 +1476,7 @@ class MainActivity : Activity() {
         viewportView.stopRendering()
         audioOutput.pause()
         bsoPlayer.setAppPaused(true)
+        launcherMusicPlayer.onAppPause()
         saveSramIfDirty()
         super.onPause()
     }
@@ -1432,6 +1484,7 @@ class MainActivity : Activity() {
     override fun onDestroy() {
         viewportView.stopRendering()
         saveSramIfDirty()
+        launcherMusicPlayer.release()
         bsoPlayer.release()
         audioOutput.release()
         viewportView.withEngineLock {
@@ -1488,7 +1541,7 @@ class MainActivity : Activity() {
                     selectedLauncherIndex = (selectedLauncherIndex + dx + slots.size) % slots.size
                 }
                 LAUNCHER_ZONE_FOOTER -> {
-                    launcherFooterIndex = (launcherFooterIndex + dx + 2) % 2
+                    launcherFooterIndex = (launcherFooterIndex + dx + 3) % 3
                 }
             }
         }
@@ -1501,10 +1554,13 @@ class MainActivity : Activity() {
             LAUNCHER_ZONE_CONTINUE -> resumeSuspendedSession()
             LAUNCHER_ZONE_CARDS -> launchOrPickSlot(slots[selectedLauncherIndex])
             LAUNCHER_ZONE_FOOTER -> {
-                if (launcherFooterIndex == 0) {
-                    openButtonRemapMenu()
-                } else {
-                    exitApp()
+                when (launcherFooterIndex) {
+                    0 -> openButtonRemapMenu()
+                    1 -> {
+                        launcherMusicPlayer.toggleEnabled()
+                        refreshLauncherCards()
+                    }
+                    else -> exitApp()
                 }
             }
         }

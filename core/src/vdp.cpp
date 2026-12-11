@@ -152,9 +152,8 @@ int Vdp::getInGameMenuHintMode() const {
                 }
                 return isMap ? 5 : 2;
             }
-            // Dialogos SI/NO (ej. ¿Guardar?) o cuadro de texto interactivo ($EB88/$EB8A/$EBAA bit 6)
-            if (readWramWord(0xEB88U) != 0U || readWramWord(0xEB8AU) != 0U ||
-                (workRam_[0xEBAAU] & 0x40U) != 0U) {
+            // Solo dialogos interactivos SI/NO (ej. ¿Guardar?, tiendas/elecciones: $EBAA bit 6)
+            if ((workRam_[0xEBAAU] & 0x40U) != 0U) {
                 return 2;
             }
         }

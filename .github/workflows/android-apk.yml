@@ -45,7 +45,7 @@ jobs:
             echo "ERROR: Se detectaron archivos dentro de bso_lc/."
             exit 1
           fi
-          if [ -n "$(find . -maxdepth 6 \( -iname '*.ogg' -o -iname '*.mp3' -o -iname '*.flac' \) -not -path './.git/*' 2>/dev/null)" ]; then
+          if [ -n "$(find . -maxdepth 7 \( -iname '*.ogg' -o -iname '*.mp3' -o -iname '*.flac' \) -not -path './.git/*' -not -path './android/app/src/main/res/raw/launcher_theme.mp3' 2>/dev/null)" ]; then
             echo "ERROR: Se detectaron archivos de audio BSO prohibidos (.ogg, .mp3 o .flac)."
             exit 1
           fi
@@ -143,12 +143,12 @@ jobs:
         run: |
           set -euo pipefail
           mkdir -p dist
-          cp android/app/build/outputs/apk/debug/app-debug.apk dist/sol-luz-leyenda-fase9m2-debug.apk
-          ls -lh dist/sol-luz-leyenda-fase9m2-debug.apk
+          cp android/app/build/outputs/apk/debug/app-debug.apk dist/sol-luz-leyenda-fase9m3-debug.apk
+          ls -lh dist/sol-luz-leyenda-fase9m3-debug.apk
 
       - name: Subir APK como artefacto descargable
         uses: actions/upload-artifact@v4
         with:
-          name: sol-luz-leyenda-fase9m2-debug-apk
-          path: dist/sol-luz-leyenda-fase9m2-debug.apk
+          name: sol-luz-leyenda-fase9m3-debug-apk
+          path: dist/sol-luz-leyenda-fase9m3-debug.apk
           retention-days: 30

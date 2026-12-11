@@ -1,6 +1,6 @@
 # Estado del Proyecto — Sol, Luz y Leyenda (Trilogía RPG Mega Drive para Android)
 
-> Última actualización: **Fase 9M — Sistema de Save States (Guardado rápido con 5 ranuras independientes por juego, miniaturas en vivo y validación de integridad)**. Motor gráfico/audio de los 3 juegos 100 % intacto. Siguiente en Fase 9: Filtros visuales (CRT/Scanlines/LCD) + Vibración háptica, Logros offline + Tarjeta Telegram, Exportar/Importar `.sllbackup`, Sección Cheats y retirada final de `DEBUG_TOOLS_ENABLED`.
+> Última actualización: **Fase 9M3 — Save States cerrados al 100 % + Música épica propia en el Launcher (SUNO integrada con fundido suave y botón `♪ Música`) + Pastilla flotante de *Light Crusader* restringida solo a diálogos interactivos**. Motor gráfico/audio de los 3 juegos 100 % intacto. Siguiente en Fase 9: Filtros visuales (CRT/Scanlines/LCD) + Vibración háptica, Logros offline + Tarjeta Telegram, Exportar/Importar `.sllbackup`, Sección Cheats y retirada final de `DEBUG_TOOLS_ENABLED`.
 
 ## 1. ROMs locales analizadas (NUNCA suben a GitHub — bloqueadas en `.gitignore`)
 - **`rom_local/Soleil (Spain).md`**: `2 MB` (`GM MK-01182-00`, oct 1994), binario directo, Región `'E'` (PAL → motor a 60 Hz), 3 botones (`'J'`), SRAM `8 KB` (`0x200001–0x203FFF`), checksum `0x9878`.
@@ -919,7 +919,15 @@
   2. **Continuidad exacta de BSO remasterizada (`.ogg`) al cargar ranura (`BsoPlayer.kt`, `SaveStateManager.kt`, `MainActivity.kt`):**
      - Guarda `bsoTrackId` y el milisegundo exacto (`bsoElapsedMs`) en `slot_X.meta` y lo restaura mediante `BsoPlayer.prepareRestoreTrackPosition(...)` al cargar, reanudando la música `.ogg` justo donde se guardó.
   3. **APK Fase 9M2 (`NativeEngine.kt`, `build.gradle.kts`, `android-apk.yml`):**
-     - Títulos `Soleil 9M2`, `Thor 9M2`, `Light 9M2` y artefacto `sol-luz-leyenda-fase9m2-debug.apk` (`versionCode = 117`, `versionName = "1.0.13-fase9m2"`).
+     - Títulos `Soleil 9M2`, `Thor 9M2`, `Light 9M2` y artefacto `sol-luz-leyenda-fase9m2-debug.apk` (`versionCode = 117`, `versionName = "1.0.13-fase9m2"`, commit `6f0aad7`). **VERIFICADO OK AL 100 % EN ANDROID (Save States cerrados).**
+- **Fase 9M3 (en curso — Música propia SUNO integrada en el Launcher + pastilla flotante de *Light Crusader* solo en diálogos interactivos):**
+  1. **Música épica integrada en el Launcher (`LauncherMusicPlayer.kt`, `res/raw/launcher_theme.mp3`, `MainActivity.kt`, `.gitignore`, `android-apk.yml`):**
+     - Integrado el tema original del usuario (`Main_Theme.mp3` → `res/raw/launcher_theme.mp3`, única excepción permitida en `.gitignore` y CI manteniendo intacta la protección anti-BSO/anti-ROM).
+     - Reproducción en bucle con fundido suave (`fade-in` 650 ms al mostrar el Launcher, `fade-out` 400 ms al entrar a un juego), pausa automática al minimizar y botón **`♪ Música` / `♪ Silencio`** en el pie del Launcher (navegable con mando y táctil).
+  2. **Pastilla flotante de *Light Crusader* solo en diálogos interactivos (`core/src/vdp.cpp`):**
+     - Retirados `$EB88`/`$EB8A` (que saltaban en cualquier diálogo normal de NPC) y conservado únicamente `$EBAA bit 6` (diálogos `SI / NO`, `¿Guardar?`, tiendas/elecciones).
+  3. **APK Fase 9M3 (`NativeEngine.kt`, `build.gradle.kts`, `android-apk.yml`):**
+     - Títulos `Soleil 9M3`, `Thor 9M3`, `Light 9M3` y artefacto `sol-luz-leyenda-fase9m3-debug.apk` (`versionCode = 118`, `versionName = "1.0.14-fase9m3"`).
 
 ## 3. Resumen del estado actual y hoja de ruta
 - **Launcher y juegos:** Pantalla **«Sol, Luz y Leyenda»** con *Soleil*, *The Story of Thor* y *Light Crusader* funcionando a 60 Hz, ROM y guardado SRAM independientes por juego (`soleil_save.srm`, `thor_save.srm`, `lightcrusader_save.srm`).
