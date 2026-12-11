@@ -32,6 +32,7 @@ object GrimoireDialog {
         title: String,
         subtitle: String? = null,
         items: List<String>,
+        initialSelection: Int = 0,
         onSelected: (Int) -> Unit
     ): Dialog {
         val dialog = createBaseDialog(activity)
@@ -46,13 +47,14 @@ object GrimoireDialog {
         }
 
         val rowButtons = mutableListOf<Button>()
-        var selectedIdx = 0
+        var selectedIdx = initialSelection.coerceIn(0, items.size)
 
         val closeBtn = Button(activity).apply {
             text = "Cerrar"
             isAllCaps = false
             setTextSize(TypedValue.COMPLEX_UNIT_SP, 12.5f)
             setTypeface(typeface, Typeface.BOLD)
+            disableSystemHighlight(this)
             setOnClickListener { dialog.dismiss() }
         }
 
@@ -109,6 +111,7 @@ object GrimoireDialog {
                 setPadding(dp(activity, 12), dp(activity, 8), dp(activity, 12), dp(activity, 8))
                 setTextSize(TypedValue.COMPLEX_UNIT_SP, 12.5f)
                 setTypeface(typeface, Typeface.BOLD)
+                disableSystemHighlight(this)
                 setOnClickListener {
                     dialog.dismiss()
                     onSelected(idx)
@@ -474,6 +477,15 @@ object GrimoireDialog {
             orientation = LinearLayout.VERTICAL
             setPadding(dp(activity, 16), dp(activity, 14), dp(activity, 16), dp(activity, 14))
             background = TrinidadTheme.grimoirePanelDrawable(activity, GameSlot.SOLEIL)
+            disableSystemHighlight(this)
+        }
+    }
+
+    private fun disableSystemHighlight(view: View) {
+        view.isFocusable = false
+        view.isFocusableInTouchMode = false
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+            view.defaultFocusHighlightEnabled = false
         }
     }
 

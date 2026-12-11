@@ -53,8 +53,6 @@ class MainActivity : Activity() {
     private lateinit var gameControlsButton: Button
     private lateinit var debugButton: Button
     private lateinit var resetButton: Button
-    private lateinit var toggleControlsButton: Button
-    private lateinit var muteButton: Button
     private lateinit var bsoButton: Button
     private lateinit var returnLauncherButton: Button
     private lateinit var aspectMenuButton: Button
@@ -71,8 +69,9 @@ class MainActivity : Activity() {
     private var selectedLauncherIndex: Int = 0
     private var launcherFocusZone: Int = LAUNCHER_ZONE_CARDS
     private var launcherFooterIndex: Int = 0
-    private var grimoireFocusIndex: Int = 0
-    private var grimoireAxisNavDir: Int = 0
+    private var grimoireRow: Int = 0
+    private var grimoireCol: Int = 0
+    private var grimoireAxisNavCode: Int = 0
     private var isLauncherVisible: Boolean = true
     private var lastLauncherWide: Boolean = false
 
@@ -222,9 +221,16 @@ class MainActivity : Activity() {
         setContentView(rootFrame)
         loadAspectSettingsAndApply()
         updateControlsVisibility()
-        updateMuteButton()
         showLauncher(true)
         applySystemBarsVisibility(true)
+    }
+
+    private fun disableSystemHighlight(view: View) {
+        view.isFocusable = false
+        view.isFocusableInTouchMode = false
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+            view.defaultFocusHighlightEnabled = false
+        }
     }
 
     private fun buildGameScreenLayout(): FrameLayout {
@@ -260,11 +266,13 @@ class MainActivity : Activity() {
             setBackgroundColor(Color.parseColor("#C2060910"))
             visibility = View.GONE
             isClickable = true
+            disableSystemHighlight(this)
             setOnClickListener { setFullscreen(true) }
         }
 
         val modalScroll = ScrollView(this).apply {
             isVerticalScrollBarEnabled = false
+            disableSystemHighlight(this)
         }
 
         val cardWidthPx = minOf(dp(420), (resources.displayMetrics.widthPixels * 0.90f).toInt())
@@ -274,6 +282,7 @@ class MainActivity : Activity() {
             setPadding(dp(16), dp(14), dp(16), dp(14))
             background = TrinidadTheme.grimoirePanelDrawable(this@MainActivity, activeSlot)
             isClickable = true
+            disableSystemHighlight(this)
         }
 
         // Cabecera del Grimorio: Medallón + Título + Canción actual
@@ -343,7 +352,7 @@ class MainActivity : Activity() {
             isAllCaps = false
             setTextSize(TypedValue.COMPLEX_UNIT_SP, 14f)
             setTypeface(typeface, Typeface.BOLD)
-            isFocusable = true
+            disableSystemHighlight(this)
             setOnClickListener { setFullscreen(true) }
         }
 
@@ -360,28 +369,12 @@ class MainActivity : Activity() {
         row1.addView(gameControlsButton, grimoireHalfBtnParams(isLeft = true))
         row1.addView(bsoButton, grimoireHalfBtnParams(isLeft = false))
 
-        // Fila 2: Sonido | Controles táctiles
-        muteButton = createGrimoireButton("Sonido: ON", "#4ADE80") {
-            audioOutput.setMuted(!audioOutput.muted)
-            bsoPlayer.setGlobalMuted(audioOutput.muted)
-            updateMuteButton()
-        }
-        toggleControlsButton = createGrimoireButton("Táctil: OFF", TrinidadTheme.TEXT_IVORY) {
-            showTouchControls = !showTouchControls
-            updateControlsVisibility()
-        }
-        val row2 = LinearLayout(this).apply {
-            orientation = LinearLayout.HORIZONTAL
-        }
-        row2.addView(muteButton, grimoireHalfBtnParams(isLeft = true))
-        row2.addView(toggleControlsButton, grimoireHalfBtnParams(isLeft = false))
-
-        // Fila 3: Relación de aspecto (submenú)
+        // Fila 2: Relación de aspecto (submenú)
         aspectMenuButton = createGrimoireButton("Pantalla: Auto", TrinidadTheme.GOLD_BRIGHT) {
             openAspectRatioMenu()
         }
 
-        // Fila 4: Reiniciar juego | Debug (solo temporal)
+        // Fila 3: Reiniciar juego | Debug (solo temporal)
         resetButton = createGrimoireButton("Reiniciar juego", "#FBBF24") {
             confirmResetGame()
         }
@@ -412,7 +405,7 @@ class MainActivity : Activity() {
             setTextColor(Color.parseColor(TrinidadTheme.GOLD_BRIGHT))
             setTextSize(TypedValue.COMPLEX_UNIT_SP, 13f)
             setTypeface(typeface, Typeface.BOLD)
-            isFocusable = true
+            disableSystemHighlight(this)
             background = TrinidadTheme.stoneButtonDrawable(
                 this@MainActivity,
                 topHex = "#24293D",
@@ -439,12 +432,6 @@ class MainActivity : Activity() {
         )
         grimoireCard.addView(
             row1,
-            LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT).apply {
-                bottomMargin = dp(6)
-            }
-        )
-        grimoireCard.addView(
-            row2,
             LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT).apply {
                 bottomMargin = dp(6)
             }
@@ -593,6 +580,7 @@ class MainActivity : Activity() {
             setTypeface(typeface, Typeface.BOLD)
             setPadding(dp(18), 0, dp(18), 0)
             visibility = View.GONE
+            disableSystemHighlight(this)
             setOnClickListener { resumeSuspendedSession() }
         }
 
@@ -661,6 +649,7 @@ class MainActivity : Activity() {
             setTextSize(TypedValue.COMPLEX_UNIT_SP, 12f)
             setTypeface(typeface, Typeface.BOLD)
             setPadding(dp(16), 0, dp(16), 0)
+            disableSystemHighlight(this)
             setOnClickListener { openButtonRemapMenu() }
         }
 
@@ -671,6 +660,7 @@ class MainActivity : Activity() {
             setTextSize(TypedValue.COMPLEX_UNIT_SP, 12f)
             setTypeface(typeface, Typeface.BOLD)
             setPadding(dp(16), 0, dp(16), 0)
+            disableSystemHighlight(this)
             setOnClickListener { exitApp() }
         }
 
@@ -774,7 +764,9 @@ class MainActivity : Activity() {
             setPadding(dp(if (verticalCard) 10 else 12), 0, dp(if (verticalCard) 10 else 12), 0)
             setTextSize(TypedValue.COMPLEX_UNIT_SP, 12f)
             setTypeface(typeface, Typeface.BOLD)
+            disableSystemHighlight(this)
             setOnClickListener {
+                launcherFocusZone = LAUNCHER_ZONE_CARDS
                 selectedLauncherIndex = index
                 refreshLauncherCards()
                 launchOrPickSlot(slot)
@@ -791,7 +783,9 @@ class MainActivity : Activity() {
             setTypeface(typeface, Typeface.BOLD)
             setTextColor(Color.parseColor(TrinidadTheme.TEXT_IVORY))
             background = TrinidadTheme.stoneButtonDrawable(this@MainActivity, radiusDp = 9f)
+            disableSystemHighlight(this)
             setOnClickListener {
+                launcherFocusZone = LAUNCHER_ZONE_CARDS
                 selectedLauncherIndex = index
                 refreshLauncherCards()
                 openRomPickerForSlot(slot)
@@ -806,7 +800,9 @@ class MainActivity : Activity() {
             setPadding(dp(9), 0, dp(9), 0)
             setTextSize(TypedValue.COMPLEX_UNIT_SP, 11f)
             setTypeface(typeface, Typeface.BOLD)
+            disableSystemHighlight(this)
             setOnClickListener {
+                launcherFocusZone = LAUNCHER_ZONE_CARDS
                 selectedLauncherIndex = index
                 refreshLauncherCards()
                 openBsoDialogForSlot(slot)
@@ -822,7 +818,9 @@ class MainActivity : Activity() {
                 dp(if (verticalCard) 10 else 9),
                 dp(if (verticalCard) 12 else 8)
             )
+            disableSystemHighlight(this)
             setOnClickListener {
+                launcherFocusZone = LAUNCHER_ZONE_CARDS
                 selectedLauncherIndex = index
                 refreshLauncherCards()
                 launchOrPickSlot(slot)
@@ -1353,37 +1351,38 @@ class MainActivity : Activity() {
         }
     }
 
-    private fun getGrimoireNavButtons(): List<Button> {
-        val list = mutableListOf(
-            resumeGameButton,
-            gameControlsButton,
-            bsoButton,
-            muteButton,
-            toggleControlsButton,
-            aspectMenuButton,
-            resetButton
-        )
-        if (DEBUG_TOOLS_ENABLED) {
-            list.add(debugButton)
+    private fun getGrimoireNavGrid(): List<List<Button>> {
+        val rows = mutableListOf<List<Button>>()
+        rows.add(listOf(resumeGameButton))
+        val row1 = listOf(gameControlsButton, bsoButton).filter { it.visibility == View.VISIBLE }
+        if (row1.isNotEmpty()) rows.add(row1)
+        rows.add(listOf(aspectMenuButton))
+        val row3 = if (DEBUG_TOOLS_ENABLED) {
+            listOf(resetButton, debugButton).filter { it.visibility == View.VISIBLE }
+        } else {
+            listOf(resetButton).filter { it.visibility == View.VISIBLE }
         }
-        list.add(returnLauncherButton)
-        return list.filter { it.visibility == View.VISIBLE }
+        if (row3.isNotEmpty()) rows.add(row3)
+        rows.add(listOf(returnLauncherButton))
+        return rows
+    }
+
+    private fun getFocusedGrimoireButton(): Button? {
+        val grid = getGrimoireNavGrid()
+        if (grid.isEmpty()) return null
+        if (grimoireRow !in grid.indices) grimoireRow = 0
+        val row = grid[grimoireRow]
+        val col = grimoireCol.coerceIn(0, row.size - 1)
+        return row[col]
     }
 
     private fun refreshGrimoireFocusVisuals() {
-        val buttons = getGrimoireNavButtons()
-        if (buttons.isEmpty()) return
-        if (grimoireFocusIndex !in buttons.indices) {
-            grimoireFocusIndex = 0
-        }
-        val focusedBtn = buttons[grimoireFocusIndex]
+        val focusedBtn = getFocusedGrimoireButton() ?: return
 
         // Restaurar estilos base de todos los botones del Grimorio
         resumeGameButton.setTextColor(TrinidadTheme.gemButtonTextColor(activeSlot))
         resumeGameButton.background = TrinidadTheme.playButtonDrawable(this, activeSlot, romReady = true)
         gameControlsButton.background = TrinidadTheme.grimoireActionRowDrawable(this, selected = false)
-        muteButton.background = TrinidadTheme.grimoireActionRowDrawable(this, selected = false)
-        toggleControlsButton.background = TrinidadTheme.grimoireActionRowDrawable(this, selected = false)
         aspectMenuButton.background = TrinidadTheme.grimoireActionRowDrawable(this, selected = false)
         resetButton.background = TrinidadTheme.grimoireActionRowDrawable(this, selected = false)
         if (DEBUG_TOOLS_ENABLED) {
@@ -1396,6 +1395,7 @@ class MainActivity : Activity() {
             borderHex = TrinidadTheme.GOLD_MID,
             radiusDp = 11f
         )
+        returnLauncherButton.setTextColor(Color.parseColor(TrinidadTheme.GOLD_BRIGHT))
         updateBsoButton()
         updateButtonStyles()
 
@@ -1415,10 +1415,10 @@ class MainActivity : Activity() {
                     selected = true,
                     accentHex = TrinidadTheme.GOLD_BRIGHT
                 )
+                if (focusedBtn == bsoButton) {
+                    bsoButton.setTextColor(Color.parseColor(TrinidadTheme.GOLD_BRIGHT))
+                }
             }
-        }
-        if (focusedBtn != returnLauncherButton) {
-            returnLauncherButton.setTextColor(Color.parseColor(TrinidadTheme.GOLD_BRIGHT))
         }
 
         focusedBtn.post {
@@ -1427,10 +1427,17 @@ class MainActivity : Activity() {
         }
     }
 
-    private fun moveGrimoireFocus(delta: Int) {
-        val buttons = getGrimoireNavButtons()
-        if (buttons.isEmpty()) return
-        grimoireFocusIndex = (grimoireFocusIndex + delta + buttons.size) % buttons.size
+    private fun moveGrimoireFocus2D(dx: Int, dy: Int) {
+        val grid = getGrimoireNavGrid()
+        if (grid.isEmpty()) return
+        if (dy != 0) {
+            grimoireRow = (grimoireRow + dy + grid.size) % grid.size
+        } else if (dx != 0) {
+            val row = grid[grimoireRow.coerceIn(0, grid.size - 1)]
+            if (row.size > 1) {
+                grimoireCol = (grimoireCol + dx + row.size) % row.size
+            }
+        }
         refreshGrimoireFocusVisuals()
     }
 
@@ -1502,26 +1509,31 @@ class MainActivity : Activity() {
             return true
         }
 
-        // Navegación completa con mando en el Menú Grimorio (sin enviar teclas al juego)
+        // Navegación 2D orgánica con mando en el Menú Grimorio (sin enviar teclas al juego)
         if (!isFullscreen) {
             if (event.action == KeyEvent.ACTION_DOWN && event.repeatCount == 0) {
                 when (event.keyCode) {
-                    KeyEvent.KEYCODE_DPAD_UP, KeyEvent.KEYCODE_DPAD_LEFT, KeyEvent.KEYCODE_W -> {
-                        moveGrimoireFocus(-1)
+                    KeyEvent.KEYCODE_DPAD_UP, KeyEvent.KEYCODE_W -> {
+                        moveGrimoireFocus2D(0, -1)
                         return true
                     }
-                    KeyEvent.KEYCODE_DPAD_DOWN, KeyEvent.KEYCODE_DPAD_RIGHT, KeyEvent.KEYCODE_S -> {
-                        moveGrimoireFocus(1)
+                    KeyEvent.KEYCODE_DPAD_DOWN, KeyEvent.KEYCODE_S -> {
+                        moveGrimoireFocus2D(0, 1)
+                        return true
+                    }
+                    KeyEvent.KEYCODE_DPAD_LEFT, KeyEvent.KEYCODE_A -> {
+                        moveGrimoireFocus2D(-1, 0)
+                        return true
+                    }
+                    KeyEvent.KEYCODE_DPAD_RIGHT, KeyEvent.KEYCODE_D -> {
+                        moveGrimoireFocus2D(1, 0)
                         return true
                     }
                     KeyEvent.KEYCODE_BUTTON_A,
                     KeyEvent.KEYCODE_BUTTON_START,
                     KeyEvent.KEYCODE_ENTER,
                     KeyEvent.KEYCODE_DPAD_CENTER -> {
-                        val buttons = getGrimoireNavButtons()
-                        if (grimoireFocusIndex in buttons.indices) {
-                            buttons[grimoireFocusIndex].performClick()
-                        }
+                        getFocusedGrimoireButton()?.performClick()
                         return true
                     }
                     KeyEvent.KEYCODE_BUTTON_B, KeyEvent.KEYCODE_BACK -> {
@@ -1595,15 +1607,22 @@ class MainActivity : Activity() {
             }
 
             if (!isFullscreen) {
-                val navDir = when {
-                    y < -0.5f || hatY < -0.5f || x < -0.5f || hatX < -0.5f -> -1
-                    y > 0.5f || hatY > 0.5f || x > 0.5f || hatX > 0.5f -> 1
+                val navCode = when {
+                    y < -0.5f || hatY < -0.5f -> -2
+                    y > 0.5f || hatY > 0.5f -> 2
+                    x < -0.5f || hatX < -0.5f -> -1
+                    x > 0.5f || hatX > 0.5f -> 1
                     else -> 0
                 }
-                if (navDir != 0 && navDir != grimoireAxisNavDir) {
-                    moveGrimoireFocus(navDir)
+                if (navCode != 0 && navCode != grimoireAxisNavCode) {
+                    when (navCode) {
+                        -2 -> moveGrimoireFocus2D(0, -1)
+                        2 -> moveGrimoireFocus2D(0, 1)
+                        -1 -> moveGrimoireFocus2D(-1, 0)
+                        1 -> moveGrimoireFocus2D(1, 0)
+                    }
                 }
-                grimoireAxisNavDir = navDir
+                grimoireAxisNavCode = navCode
                 return true
             }
 
@@ -1879,7 +1898,18 @@ class MainActivity : Activity() {
         editor.apply()
     }
 
-    private fun openGameActionRemapMenu(slot: GameSlot) {
+    private fun globalKeyForPadBit(padBit: Int): Int = when (padBit) {
+        PadBits.A -> customKeyA
+        PadBits.B -> customKeyB
+        PadBits.C -> customKeyC
+        PadBits.X -> customKeyX
+        PadBits.Y -> customKeyY
+        PadBits.Z -> customKeyZ
+        PadBits.MODE -> customKeyMode
+        else -> KEY_UNSET
+    }
+
+    private fun openGameActionRemapMenu(slot: GameSlot, initialSelection: Int = 0) {
         keyPadMask = 0
         syncPadState()
 
@@ -1890,7 +1920,17 @@ class MainActivity : Activity() {
                 idx < actions.size -> {
                     val spec = actions[idx]
                     val code = overrides[spec.padBit] ?: KEY_UNSET
-                    "${spec.label}  ·  ${keyLabel(code, "Original (${spec.defaultButtonName})")}"
+                    val display = if (code != KEY_UNSET) {
+                        keyLabel(code, "")
+                    } else {
+                        val globalCode = globalKeyForPadBit(spec.padBit)
+                        if (globalCode != KEY_UNSET) {
+                            "${spec.defaultButtonName} (${keyLabel(globalCode, "")})"
+                        } else {
+                            "Original (${spec.defaultButtonName})"
+                        }
+                    }
+                    "${spec.label}  ·  $display"
                 }
                 idx == actions.size -> "Restablecer controles de ${slot.title}"
                 else -> "Controles globales (A/B/C · X/Y/Z)"
@@ -1901,7 +1941,8 @@ class MainActivity : Activity() {
             activity = this,
             title = "Controles de ${slot.title}",
             subtitle = "Reasigna acciones sin afectar a los otros juegos",
-            items = items
+            items = items,
+            initialSelection = initialSelection
         ) { which ->
             when {
                 which < actions.size -> {
@@ -1915,7 +1956,8 @@ class MainActivity : Activity() {
                             "${spec.label} → ${keyLabel(keyCode, "")}",
                             Toast.LENGTH_SHORT
                         ).show()
-                        openGameActionRemapMenu(slot)
+                        val nextSel = (which + 1).coerceAtMost(actions.size - 1)
+                        openGameActionRemapMenu(slot, initialSelection = nextSel)
                     }
                 }
                 which == actions.size -> {
@@ -1926,6 +1968,7 @@ class MainActivity : Activity() {
                         "Controles de ${slot.title} restablecidos a los originales.",
                         Toast.LENGTH_SHORT
                     ).show()
+                    openGameActionRemapMenu(slot, initialSelection = 0)
                 }
                 else -> openButtonRemapMenu()
             }
@@ -1956,7 +1999,7 @@ class MainActivity : Activity() {
             .replace("BUTTON_", "")
     }
 
-    private fun openButtonRemapMenu() {
+    private fun openButtonRemapMenu(initialSelection: Int = 0) {
         keyPadMask = 0
         syncPadState()
 
@@ -1978,19 +2021,20 @@ class MainActivity : Activity() {
             activity = this,
             title = "Controles Globales",
             subtitle = "Compartidos por Soleil, The Story of Thor y Light Crusader",
-            items = items
+            items = items,
+            initialSelection = initialSelection
         ) { which ->
             when (which) {
                 0 -> captureSixButtonWizard(0)
-                1 -> captureSingleButton("Botón A (Mega Drive)") { assignCustomKey(SLOT_A, it); openButtonRemapMenu() }
-                2 -> captureSingleButton("Botón B (Mega Drive)") { assignCustomKey(SLOT_B, it); openButtonRemapMenu() }
-                3 -> captureSingleButton("Botón C (Mega Drive)") { assignCustomKey(SLOT_C, it); openButtonRemapMenu() }
-                4 -> captureSingleButton("Botón X (6 botones)") { assignCustomKey(SLOT_X, it); openButtonRemapMenu() }
-                5 -> captureSingleButton("Botón Y (6 botones)") { assignCustomKey(SLOT_Y, it); openButtonRemapMenu() }
-                6 -> captureSingleButton("Botón Z (6 botones)") { assignCustomKey(SLOT_Z, it); openButtonRemapMenu() }
-                7 -> captureSingleButton("Botón Mode (6 botones)") { assignCustomKey(SLOT_MODE, it); openButtonRemapMenu() }
-                8 -> captureSingleButton("Botón Start") { assignCustomKey(SLOT_START, it); openButtonRemapMenu() }
-                9 -> captureSingleButton("Abrir / Cerrar Menú") { assignCustomKey(SLOT_MENU, it); openButtonRemapMenu() }
+                1 -> captureSingleButton("Botón A (Mega Drive)") { assignCustomKey(SLOT_A, it); openButtonRemapMenu(2) }
+                2 -> captureSingleButton("Botón B (Mega Drive)") { assignCustomKey(SLOT_B, it); openButtonRemapMenu(3) }
+                3 -> captureSingleButton("Botón C (Mega Drive)") { assignCustomKey(SLOT_C, it); openButtonRemapMenu(4) }
+                4 -> captureSingleButton("Botón X (6 botones)") { assignCustomKey(SLOT_X, it); openButtonRemapMenu(5) }
+                5 -> captureSingleButton("Botón Y (6 botones)") { assignCustomKey(SLOT_Y, it); openButtonRemapMenu(6) }
+                6 -> captureSingleButton("Botón Z (6 botones)") { assignCustomKey(SLOT_Z, it); openButtonRemapMenu(7) }
+                7 -> captureSingleButton("Botón Mode (6 botones)") { assignCustomKey(SLOT_MODE, it); openButtonRemapMenu(8) }
+                8 -> captureSingleButton("Botón Start") { assignCustomKey(SLOT_START, it); openButtonRemapMenu(9) }
+                9 -> captureSingleButton("Abrir / Cerrar Menú") { assignCustomKey(SLOT_MENU, it); openButtonRemapMenu(9) }
                 10 -> {
                     customKeyA = KEY_UNSET
                     customKeyB = KEY_UNSET
@@ -2003,6 +2047,7 @@ class MainActivity : Activity() {
                     customKeyMenu = KEY_UNSET
                     saveButtonBindings()
                     Toast.makeText(this, "Botones globales restablecidos.", Toast.LENGTH_SHORT).show()
+                    openButtonRemapMenu(0)
                 }
             }
         }
@@ -3337,9 +3382,9 @@ class MainActivity : Activity() {
             updateUiState()
             updateBsoButton()
             updateButtonStyles()
-            updateMuteButton()
             updateControlsVisibility()
-            grimoireFocusIndex = 0
+            grimoireRow = 0
+            grimoireCol = 0
             refreshGrimoireFocusVisuals()
         }
         applySystemBarsVisibility(true)
@@ -3466,8 +3511,6 @@ class MainActivity : Activity() {
         statusText.text = summary
         resetButton.visibility = if (isLoaded) View.VISIBLE else View.GONE
         gameControlsButton.visibility = if (isLoaded) View.VISIBLE else View.GONE
-        toggleControlsButton.visibility = if (isLoaded) View.VISIBLE else View.GONE
-        muteButton.visibility = if (isLoaded) View.VISIBLE else View.GONE
         if (DEBUG_TOOLS_ENABLED) {
             debugButton.visibility = if (isLoaded) View.VISIBLE else View.GONE
         }
@@ -3476,14 +3519,6 @@ class MainActivity : Activity() {
     private fun updateControlsVisibility() {
         val visible = !isLauncherVisible && viewportView.withEngineLock { engine.isRomLoaded() } && showTouchControls
         touchControlsView.visibility = if (visible) View.VISIBLE else View.GONE
-        toggleControlsButton.text = if (showTouchControls) "Táctil: ON" else "Táctil: OFF"
-    }
-
-    private fun updateMuteButton() {
-        muteButton.text = if (audioOutput.muted) "Sonido: OFF" else "Sonido: ON"
-        muteButton.setTextColor(
-            Color.parseColor(if (audioOutput.muted) "#F87171" else "#4ADE80")
-        )
     }
 
     private fun openAspectRatioMenu() {
@@ -3537,7 +3572,7 @@ class MainActivity : Activity() {
             setTypeface(typeface, Typeface.BOLD)
             setPadding(dp(8), 0, dp(8), 0)
             setTextColor(Color.parseColor(fgHex))
-            isFocusable = true
+            disableSystemHighlight(this)
             background = TrinidadTheme.grimoireActionRowDrawable(
                 this@MainActivity,
                 selected = false,
