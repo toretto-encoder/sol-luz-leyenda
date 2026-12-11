@@ -1,6 +1,6 @@
 # Estado del Proyecto — Sol, Luz y Leyenda (Trilogía RPG Mega Drive para Android)
 
-> Última actualización: **Fase 9N8 (en curso — Calibración final LRA/Classic de carga de espada y mapa + exclusión de pasos del Guepardo `0x8F` en *Soleil*)**. Motor gráfico/audio de los 3 juegos 100 % intacto. Siguiente paso inmediato tras verificar 9N8: **Fase 9O — Sistema propio de logros offline + Perfil `@usuario` Telegram + tarjeta PNG compartible**, seguido de Exportar/Importar `.sllbackup` (9P), Sección Cheats y retirada final de `DEBUG_TOOLS_ENABLED` (9Q).
+> Última actualización: **Fase 9N9 (en curso — Cierre definitivo de Fase 9N: exclusión de los SFX periódicos de carrera del Guepardo `0x45`/`0x91` en *Soleil*)**. Motor gráfico/audio de los 3 juegos 100 % intacto. Siguiente paso inmediato tras verificar 9N9: **Fase 9O — Sistema propio de logros offline + Perfil `@usuario` Telegram + tarjeta PNG compartible**, seguido de Exportar/Importar `.sllbackup` (9P), Sección Cheats y retirada final de `DEBUG_TOOLS_ENABLED` (9Q).
 
 ## 1. ROMs locales analizadas (NUNCA suben a GitHub — bloqueadas en `.gitignore`)
 - **`rom_local/Soleil (Spain).md`**: `2 MB` (`GM MK-01182-00`, oct 1994), binario directo, Región `'E'` (PAL → motor a 60 Hz), 3 botones (`'J'`), SRAM `8 KB` (`0x200001–0x203FFF`), checksum `0x9878`.
@@ -1013,7 +1013,11 @@
   1. **Exclusión del SFX `0x8F` (correr con Guepardo en *Soleil*, `core/src/audio.cpp`):** ya no vibra al correr con el Guepardo.
   2. **Calibración LRA/ERM (`HapticFeedbackManager.kt`):** elevada amplitud/duración de carga de espada (`32–48 ms`, amp `78..195`) y de acciones suaves/mapa (`42–58 ms`, amp `95..220`) para sentirse con claridad también en el motor LRA de la Retroid Pocket Classic.
   3. **APK Fase 9N8 (`NativeEngine.kt`, `build.gradle.kts`, `android-apk.yml`):**
-     - Títulos `Soleil 9N8`, `Thor 9N8`, `Light 9N8` y artefacto `sol-luz-leyenda-fase9n8-debug.apk` (`versionCode = 127`, `versionName = "1.0.23-fase9n8"`).
+     - Títulos `Soleil 9N8`, `Thor 9N8`, `Light 9N8` y artefacto `sol-luz-leyenda-fase9n8-debug.apk` (`versionCode = 127`, `versionName = "1.0.23-fase9n8"`, commit `5608636`). Carga de espada y mapa en Classic verificados OK; faltaba excluir `0x45` y `0x91` (SFX de carrera con el Guepardo).
+- **Fase 9N9 (en curso — Silenciado definitivo de la carrera con Guepardo en *Soleil*):**
+  1. **`core/src/audio.cpp`:** añadidos `0x45` (`0x00AC5E`) y `0x91` (`0x00B0B4`) a la lista negra de *Soleil*, eliminando por completo la vibración al correr con el Guepardo.
+  2. **APK Fase 9N9 (`NativeEngine.kt`, `build.gradle.kts`, `android-apk.yml`):**
+     - Títulos `Soleil 9N9`, `Thor 9N9`, `Light 9N9` y artefacto `sol-luz-leyenda-fase9n9-debug.apk` (`versionCode = 128`, `versionName = "1.0.24-fase9n9"`).
 
 ## 3. Resumen del estado actual y hoja de ruta
 - **Launcher y juegos:** Pantalla **«Sol, Luz y Leyenda»** con *Soleil*, *The Story of Thor* y *Light Crusader* funcionando a 60 Hz, ROM y guardado SRAM independientes por juego (`soleil_save.srm`, `thor_save.srm`, `lightcrusader_save.srm`).
