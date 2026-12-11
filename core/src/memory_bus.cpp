@@ -706,7 +706,7 @@ bool MemoryBus::getAchievementTelemetry(int32_t out[16], bool inGameMenuActive) 
         return false;
     }
 
-    const int bgmId = (audio_ != nullptr) ? audio_->currentBgmId() : 0;
+    const int bgmId = (audio_ != nullptr) ? audio_->getBgmState().trackId : 0;
 
     switch (rom_->header().gameId) {
         case GameId::Soleil: {

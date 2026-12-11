@@ -116,7 +116,7 @@ void AchievementEvaluator::tickFrame(
     }
 
     const auto& ram = bus.workRam();
-    const int bgmId = audio.currentBgmId();
+    const int bgmId = audio.getBgmState().trackId;
     const bool inMenu = (vdp.getInGameMenuHintMode() != 0);
 
     switch (gameId) {
