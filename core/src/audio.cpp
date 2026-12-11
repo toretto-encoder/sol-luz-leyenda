@@ -299,10 +299,11 @@ void AudioSubsystem::handleSoleilSoundCommand(uint8_t value) {
             ((bus_->workRam()[0xB0E4U] | bus_->workRam()[0xB0E5U] |
               bus_->workRam()[0xB0E8U] | bus_->workRam()[0xB0E9U]) != 0U);
         // Lista negra de SFX que NO deben vibrar en Soleil:
-        // 0x60 tocar hierba, 0x47 monedas, 0x42 salto, 0x45/0x8F/0x91/0x92 carrera Guepardo y movimiento periodico,
+        // 0x55 polvo/pasos de carrera rapida del Guepardo (0x009966..0x009A10, $FFB0EA),
+        // 0x60 tocar hierba, 0x47 monedas, 0x42 salto, 0x45/0x8F/0x91/0x92 movimiento periodico y polvo,
         // 0x4B espada al aire, 0x72..0x78 texto/menu
         const bool mutedSfx = cheetahSprinting ||
-                              (value == 0x60U || value == 0x47U || value == 0x42U ||
+                              (value == 0x55U || value == 0x60U || value == 0x47U || value == 0x42U ||
                                value == 0x45U || value == 0x4BU || value == 0x8FU ||
                                value == 0x91U || value == 0x92U ||
                                (value >= 0x72U && value <= 0x78U));
