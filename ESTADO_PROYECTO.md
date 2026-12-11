@@ -1,6 +1,6 @@
 # Estado del Proyecto — Sol, Luz y Leyenda (Trilogía RPG Mega Drive para Android)
 
-> Última actualización: **Fase 9N3 (en curso — Shaders GLSL reales en OpenGL ES 2.0 estilo RetroArch zfast-crt / crt-curvo / zfast-lcd + Vibración háptica ampliada a impactos de combate, cajas, espada, magia y Modo Dios)**. Motor gráfico/audio de los 3 juegos 100 % intacto. Siguiente paso inmediato tras verificar 9N3: **Fase 9O — Sistema propio de logros offline + Perfil `@usuario` Telegram + tarjeta PNG compartible**, seguido de Exportar/Importar `.sllbackup` (9P), Sección Cheats y retirada final de `DEBUG_TOOLS_ENABLED` (9Q).
+> Última actualización: **Fase 9N4 (en curso — Pulido fino de shaders CRT con calidez/glow de tubo y curvatura suave + filtros guardados por juego + vuelta automática al juego desde Filtro y Debug + vibración quirúrgica en los 3 juegos)**. Motor gráfico/audio de los 3 juegos 100 % intacto. Siguiente paso inmediato tras verificar 9N4: **Fase 9O — Sistema propio de logros offline + Perfil `@usuario` Telegram + tarjeta PNG compartible**, seguido de Exportar/Importar `.sllbackup` (9P), Sección Cheats y retirada final de `DEBUG_TOOLS_ENABLED` (9Q).
 
 ## 1. ROMs locales analizadas (NUNCA suben a GitHub — bloqueadas en `.gitignore`)
 - **`rom_local/Soleil (Spain).md`**: `2 MB` (`GM MK-01182-00`, oct 1994), binario directo, Región `'E'` (PAL → motor a 60 Hz), 3 botones (`'J'`), SRAM `8 KB` (`0x200001–0x203FFF`), checksum `0x9878`.
@@ -966,7 +966,19 @@
      - Registra `godModeDamageSeq_` antes de rellenar vida en Modo Dios (recibir daño vibra también con Modo Dios activo).
      - Conecta los comandos SFX reales de los 3 juegos (`handleSoleilSoundCommand`, `handleThorSoundCommand`, `handleLightCrusaderSoundCommand`) con filtro anti-bleep de texto y diálogos para vibrar al golpear enemigos, romper cajas/arbustos, cargar/lanzar espada en *Soleil* y lanzar magia/espíritus.
   3. **APK Fase 9N3 (`NativeEngine.kt`, `build.gradle.kts`, `android-apk.yml`):**
-     - Títulos `Soleil 9N3`, `Thor 9N3`, `Light 9N3` y artefacto `sol-luz-leyenda-fase9n3-debug.apk` (`versionCode = 122`, `versionName = "1.0.18-fase9n3"`).
+     - Títulos `Soleil 9N3`, `Thor 9N3`, `Light 9N3` y artefacto `sol-luz-leyenda-fase9n3-debug.apk` (`versionCode = 122`, `versionName = "1.0.18-fase9n3"`, commit `b5c59a5`). Gran mejora visual con GLSL; afinamos CRT curvo/colorimetría, filtros por juego, vuelta directa al juego y vibración quirúrgica por juego en 9N4.
+- **Fase 9N4 (en curso — Pulido final de shaders CRT, UX de menús y vibración quirúrgica por juego):**
+  1. **Shaders CRT con calidez/glow de tele de tubo y curvatura más suave (`RetroShaders.kt`):**
+     - Ambos CRT (`CRT Plano` y `CRT Curvo`) añaden halación/glow horizontal sutil de fósforo y colorimetría cálida tipo Trinitron 90s sin quemar ni lavar colores.
+     - `CRT Curvo` suaviza la distorsión de barril (`0.24 → 0.145`) y esquinas (`0.11 → 0.075`) para un acabado cómodo que no marea.
+  2. **Filtros visuales independientes por juego + vuelta automática al juego (`MainActivity.kt`):**
+     - Cada juego (*Soleil*, *The Story of Thor*, *Light Crusader*) guarda y carga su propio filtro visual (`visual_filter_v1_<JUEGO>`).
+     - Al elegir un filtro visual o aplicar cualquier cheat/opción en `Debug`, la app vuelve automáticamente al juego (`setFullscreen(true)`).
+  3. **Vibración háptica quirúrgica en los 3 juegos (`audio.h/cpp`, `memory_bus.h/cpp`, `HapticFeedbackManager.kt`):**
+     - **Golpes a enemigos en los 3 juegos:** detectados directamente vía `0xA130DE` (el hook de daño real a enemigos/objetivos de *Soleil*, *The Story of Thor* y *Light Crusader*), garantizando vibración al golpear enemigos en los 3 juegos y cero vibración al correr en *Thor*.
+     - ***Soleil*:** excluidos `0x60` (tocar hierba), `0x47` (monedas) y `0x42` (salto); pulso leve al cortar hierba/arbustos (`0x43`) y **vibración continua** mientras se carga la espada (`0x5F`) hasta lanzarla (`0x5E`).
+  4. **APK Fase 9N4 (`NativeEngine.kt`, `build.gradle.kts`, `android-apk.yml`):**
+     - Títulos `Soleil 9N4`, `Thor 9N4`, `Light 9N4` y artefacto `sol-luz-leyenda-fase9n4-debug.apk` (`versionCode = 123`, `versionName = "1.0.19-fase9n4"`).
 
 ## 3. Resumen del estado actual y hoja de ruta
 - **Launcher y juegos:** Pantalla **«Sol, Luz y Leyenda»** con *Soleil*, *The Story of Thor* y *Light Crusader* funcionando a 60 Hz, ROM y guardado SRAM independientes por juego (`soleil_save.srm`, `thor_save.srm`, `lightcrusader_save.srm`).

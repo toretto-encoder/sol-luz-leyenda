@@ -1403,6 +1403,7 @@ class MainActivity : Activity() {
 
         activeSlot = slot
         suspendedSessionSlot = slot
+        loadVisualFilterForSlot(slot)
         hapticManager.resetContext(suppressMs = 600L)
         selectedLauncherIndex = GameSlot.values().indexOf(slot).coerceAtLeast(0)
         headerMedallionView.setImageResource(TrinidadTheme.medallionDrawableRes(slot))
@@ -2635,6 +2636,9 @@ class MainActivity : Activity() {
                     9 -> openSoleilCuratedWarpMenu()
                     10 -> openSoleilAllRoomsWarpMenu(curRoom)
                 }
+                if (which == 0 || which in 2..6) {
+                    setFullscreen(true)
+                }
             }
             .setNegativeButton("Cerrar", null)
             .show()
@@ -2814,6 +2818,9 @@ class MainActivity : Activity() {
                     8 -> stepThorDebugZone(1, closeMenu = true)
                     9 -> openThorCuratedWarpMenu()
                     10 -> openThorAllZonesWarpMenu(curRoom)
+                }
+                if (which == 0 || which in 2..6) {
+                    setFullscreen(true)
                 }
             }
             .setNegativeButton("Cerrar", null)
@@ -3073,6 +3080,9 @@ class MainActivity : Activity() {
                     12 -> stepLightCrusaderDebugRoom(-1, closeMenu = true)
                     13 -> stepLightCrusaderDebugRoom(1, closeMenu = true)
                     14 -> openLightCrusaderAllRoomsWarpMenu(curRoom)
+                }
+                if (which == 0 || which in 2..10) {
+                    setFullscreen(true)
                 }
             }
             .setNegativeButton("Cerrar", null)
@@ -3902,11 +3912,18 @@ class MainActivity : Activity() {
         }
     }
 
+    private fun loadVisualFilterForSlot(slot: GameSlot) {
+        val prefs = getSharedPreferences(PREFS_NAME, MODE_PRIVATE)
+        val perGameKey = "${KEY_VISUAL_FILTER}_${slot.name}"
+        activeVisualFilter = VisualFilterMode.fromId(prefs.getString(perGameKey, VisualFilterMode.NONE.id))
+        viewportView.setVisualFilterMode(activeVisualFilter)
+        updateButtonStyles()
+    }
+
     private fun loadVisualAndHapticPrefs() {
         val prefs = getSharedPreferences(PREFS_NAME, MODE_PRIVATE)
-        activeVisualFilter = VisualFilterMode.fromId(prefs.getString(KEY_VISUAL_FILTER, VisualFilterMode.NONE.id))
+        loadVisualFilterForSlot(activeSlot)
         activeHapticIntensity = HapticIntensity.fromId(prefs.getString(KEY_HAPTIC_INTENSITY, HapticIntensity.OFF.id))
-        viewportView.setVisualFilterMode(activeVisualFilter)
         hapticManager.intensity = activeHapticIntensity
         updateButtonStyles()
     }
@@ -3919,8 +3936,8 @@ class MainActivity : Activity() {
         }
         GrimoireDialog.showList(
             activity = this,
-            title = "Filtro visual",
-            subtitle = "Renderizado GPU sin moiré · Se aplica al instante a los 3 juegos",
+            title = "Filtro visual · ${activeSlot.title}",
+            subtitle = "Se guarda de forma independiente para ${activeSlot.title}",
             items = items,
             initialSelection = activeVisualFilter.ordinal
         ) { which ->
@@ -3929,12 +3946,10 @@ class MainActivity : Activity() {
             viewportView.setVisualFilterMode(chosen)
             getSharedPreferences(PREFS_NAME, MODE_PRIVATE)
                 .edit()
-                .putString(KEY_VISUAL_FILTER, chosen.id)
+                .putString("${KEY_VISUAL_FILTER}_${activeSlot.name}", chosen.id)
                 .apply()
             updateButtonStyles()
-            if (!isFullscreen) {
-                refreshGrimoireFocusVisuals()
-            }
+            setFullscreen(true)
         }
     }
 

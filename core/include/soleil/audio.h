@@ -71,7 +71,8 @@ public:
     void triggerSoleilBgmCommand(uint8_t cmd);
     void handleThorSoundCommand(uint16_t cmd);
     void handleLightCrusaderSoundCommand(uint8_t cmd);
-    uint32_t sfxHapticSeq() const { return sfxHapticSeq_; }
+    uint32_t soleilLightSfxSeq() const { return soleilLightSfxSeq_; }
+    uint32_t soleilChargeSeq() const { return soleilChargeSeq_; }
 
     // Metodos internos usados por los callbacks de memoria del Z80
     uint8_t z80ReadByte(uint16_t addr);
@@ -85,7 +86,6 @@ private:
     void stepZ80Cycles(int cycles);
     void generateYmAndMixSample();
     void handleSoleilSoundCommand(uint8_t value);
-    void noteSfxHapticCandidate(uint16_t cmd);
     void silenceSoleilBgmHardware();
     void restoreSoleilBgmHardware();
     void silenceThorBgmHardware();
@@ -129,11 +129,8 @@ private:
     uint8_t ymReg1_{0};
     std::array<std::array<uint8_t, 256>, 2> ymShadowReg_{};
 
-    uint32_t sfxHapticSeq_{0};
-    uint16_t lastSfxCmd_{0};
-    uint64_t totalYmSamples_{0};
-    uint64_t lastSfxSample_{0};
-    int rapidSfxCount_{0};
+    uint32_t soleilLightSfxSeq_{0};
+    uint32_t soleilChargeSeq_{0};
 
     std::vector<int16_t> pcmQueue_;
 };

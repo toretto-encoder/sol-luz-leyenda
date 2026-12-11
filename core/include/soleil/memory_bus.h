@@ -158,6 +158,7 @@ private:
     uint8_t pad1ThCounter_{0};
     uint8_t pad1IdleLines_{0};
     uint32_t godModeDamageSeq_{0};
+    mutable uint32_t enemyHitSeq_{0};
 };
 
 } // namespace soleil

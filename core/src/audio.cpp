@@ -131,11 +131,8 @@ void AudioSubsystem::reset(bool isPal) {
     prevYmR_ = 0;
     currYmL_ = 0;
     currYmR_ = 0;
-    sfxHapticSeq_ = 0U;
-    lastSfxCmd_ = 0U;
-    totalYmSamples_ = 0ULL;
-    lastSfxSample_ = 0ULL;
-    rapidSfxCount_ = 0;
+    soleilLightSfxSeq_ = 0U;
+    soleilChargeSeq_ = 0U;
 
     muteBgmChannels_ = false;
     currentBgmId_ = 0;
@@ -281,23 +278,6 @@ void AudioSubsystem::triggerSoleilBgmCommand(uint8_t cmd) {
     handleSoleilSoundCommand(cmd);
 }
 
-void AudioSubsystem::noteSfxHapticCandidate(uint16_t cmd) {
-    const uint64_t elapsed = totalYmSamples_ - lastSfxSample_;
-    if (cmd == lastSfxCmd_ && elapsed < 7500ULL) {
-        // Mismo SFX repitiendose mas rapido que ~142 ms: tipico bleep de texto de dialogo o cursor
-        ++rapidSfxCount_;
-        lastSfxSample_ = totalYmSamples_;
-        if (rapidSfxCount_ >= 2) {
-            return;
-        }
-    } else {
-        rapidSfxCount_ = 0;
-        lastSfxCmd_ = cmd;
-        lastSfxSample_ = totalYmSamples_;
-    }
-    ++sfxHapticSeq_;
-}
-
 void AudioSubsystem::handleSoleilSoundCommand(uint8_t value) {
     if (value >= 0x01U && value <= 0x40U) {
         currentBgmId_ = static_cast<int>(value);
@@ -309,8 +289,14 @@ void AudioSubsystem::handleSoleilSoundCommand(uint8_t value) {
         ++bgmChangeSeq_;
     } else if (value == 0xFFU) {
         bgmPaused_ = !bgmPaused_;
-    } else if (value >= 0x41U && value <= 0xFDU) {
-        noteSfxHapticCandidate(value);
+    } else if (value == 0x5FU) {
+        // Soleil: carga de espada en curso (se dispara cada 8 frames hasta lanzar la espada)
+        ++soleilChargeSeq_;
+    } else if (value == 0x43U || value == 0x5EU || value == 0x44U ||
+               (value >= 0x54U && value <= 0x57U)) {
+        // Soleil: cortar hierba/arbusto (0x43), lanzar espada cargada (0x5E), impacto (0x44), habilidades (0x54..0x57)
+        // Excluidos explicitamente: 0x60 (tocar hierba), 0x47 (monedas), 0x42 (salto), 0x72..0x78 (texto/menu)
+        ++soleilLightSfxSeq_;
     }
 }
 
@@ -345,8 +331,6 @@ void AudioSubsystem::handleThorSoundCommand(uint16_t cmd) {
         currentBgmId_ = static_cast<int>(0x0100U | lo);
         bgmPaused_ = false;
         ++bgmChangeSeq_;
-    } else if (hi >= 0x0200U && hi != 0x0500U) {
-        noteSfxHapticCandidate(cmd);
     }
 }
 
@@ -364,8 +348,6 @@ void AudioSubsystem::handleLightCrusaderSoundCommand(uint8_t cmd) {
             bgmPaused_ = false;
             ++bgmChangeSeq_;
         }
-    } else if ((cmd >= 0x05U && cmd <= 0x80U) || cmd >= 0xA1U) {
-        noteSfxHapticCandidate(cmd);
     }
 }
 
@@ -737,7 +719,6 @@ void AudioSubsystem::stepZ80Cycles(int cycles) {
 }
 
 void AudioSubsystem::generateYmAndMixSample() {
-    ++totalYmSamples_;
     prevYmL_ = currYmL_;
     prevYmR_ = currYmR_;
 

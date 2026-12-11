@@ -69,12 +69,15 @@ class HapticFeedbackManager(context: Context) {
     private var lastHp = -1
     private var lastMaxHp = -1
     private var lastSp = -1
-    private var lastSfxSeq = -1
+    private var lastEnemyHitSeq = -1
     private var lastGodDmgSeq = -1
+    private var lastSoleilLightSeq = -1
+    private var lastSoleilChargeSeq = -1
     private var lastRoomId = Int.MIN_VALUE
     private var suppressUntilMs = 0L
     private var lastDamagePulseMs = 0L
-    private var lastActionPulseMs = 0L
+    private var lastEnemyHitPulseMs = 0L
+    private var lastLightPulseMs = 0L
     private var lastSoftPulseMs = 0L
     private var lastTouchPulseMs = 0L
 
@@ -84,8 +87,10 @@ class HapticFeedbackManager(context: Context) {
         lastHp = -1
         lastMaxHp = -1
         lastSp = -1
-        lastSfxSeq = -1
+        lastEnemyHitSeq = -1
         lastGodDmgSeq = -1
+        lastSoleilLightSeq = -1
+        lastSoleilChargeSeq = -1
         lastRoomId = Int.MIN_VALUE
         suppressUntilMs = SystemClock.uptimeMillis() + suppressMs
     }
@@ -95,8 +100,10 @@ class HapticFeedbackManager(context: Context) {
             lastHp = -1
             lastMaxHp = -1
             lastSp = -1
-            lastSfxSeq = -1
+            lastEnemyHitSeq = -1
             lastGodDmgSeq = -1
+            lastSoleilLightSeq = -1
+            lastSoleilChargeSeq = -1
             return
         }
 
@@ -105,17 +112,20 @@ class HapticFeedbackManager(context: Context) {
             lastHp = -1
             lastMaxHp = -1
             lastSp = -1
-            lastSfxSeq = -1
+            lastEnemyHitSeq = -1
             lastGodDmgSeq = -1
+            lastSoleilLightSeq = -1
+            lastSoleilChargeSeq = -1
             return
         }
 
         val curHp = (telemetry and 0xFFFFL).toInt()
         val maxHp = ((telemetry ushr 16) and 0xFFFFL).toInt()
         val curSp = ((telemetry ushr 32) and 0xFFFFL).toInt()
-        val sfxSeq = ((telemetry ushr 49) and 0xFFL).toInt()
-        val godDmgSeq = ((telemetry ushr 57) and 0x3FL).toInt()
-        val allowSfx = ((telemetry ushr 63) and 1L) != 0L
+        val enemyHitSeq = ((telemetry ushr 49) and 0x1FL).toInt()
+        val godDmgSeq = ((telemetry ushr 54) and 0x0FL).toInt()
+        val soleilLightSeq = ((telemetry ushr 58) and 0x07L).toInt()
+        val soleilChargeSeq = ((telemetry ushr 61) and 0x07L).toInt()
         val now = SystemClock.uptimeMillis()
 
         if (roomId != lastRoomId || now < suppressUntilMs || lastHp < 0 || lastMaxHp != maxHp) {
@@ -123,8 +133,10 @@ class HapticFeedbackManager(context: Context) {
             lastHp = curHp
             lastMaxHp = maxHp
             lastSp = curSp
-            lastSfxSeq = if (allowSfx) sfxSeq else -1
+            lastEnemyHitSeq = enemyHitSeq
             lastGodDmgSeq = godDmgSeq
+            lastSoleilLightSeq = soleilLightSeq
+            lastSoleilChargeSeq = soleilChargeSeq
             return
         }
 
@@ -132,23 +144,25 @@ class HapticFeedbackManager(context: Context) {
             triggerDeath()
         } else if (curHp < lastHp || (lastGodDmgSeq >= 0 && godDmgSeq != lastGodDmgSeq)) {
             triggerDamage()
+        } else if (lastEnemyHitSeq >= 0 && enemyHitSeq != lastEnemyHitSeq) {
+            triggerEnemyHit()
+        } else if (lastSoleilChargeSeq >= 0 && soleilChargeSeq != lastSoleilChargeSeq) {
+            triggerSwordChargeContinuous()
+        } else if (lastSp >= 0 && curSp < lastSp && (lastSp - curSp) >= 2) {
+            triggerEnemyHit()
+        } else if (lastSoleilLightSeq >= 0 && soleilLightSeq != lastSoleilLightSeq) {
+            triggerLightCut()
         } else if (curHp > lastHp) {
             triggerHealOrMagic()
-        } else if (lastSp >= 0 && curSp < lastSp && (lastSp - curSp) >= 2) {
-            triggerActionImpact()
-        } else if (allowSfx && lastSfxSeq >= 0 && sfxSeq != lastSfxSeq) {
-            triggerActionImpact()
         }
 
         lastHp = curHp
         lastMaxHp = maxHp
         lastSp = curSp
-        if (allowSfx) {
-            lastSfxSeq = sfxSeq
-        } else {
-            lastSfxSeq = -1
-        }
+        lastEnemyHitSeq = enemyHitSeq
         lastGodDmgSeq = godDmgSeq
+        lastSoleilLightSeq = soleilLightSeq
+        lastSoleilChargeSeq = soleilChargeSeq
     }
 
     fun triggerTouchPress() {
@@ -183,14 +197,32 @@ class HapticFeedbackManager(context: Context) {
         vibrateOneShot(durMs, (245f * level.scale).roundToInt().coerceIn(115, 255))
     }
 
-    private fun triggerActionImpact() {
+    private fun triggerEnemyHit() {
         val level = intensity
         if (level == HapticIntensity.OFF) return
         val now = SystemClock.uptimeMillis()
-        if (now - lastActionPulseMs < 115L || now - lastDamagePulseMs < 115L) return
-        lastActionPulseMs = now
-        val durMs = (28f + 22f * level.scale).roundToInt().toLong()
-        vibrateOneShot(durMs, (185f * level.scale).roundToInt().coerceIn(90, 235))
+        if (now - lastEnemyHitPulseMs < 95L || now - lastDamagePulseMs < 110L) return
+        lastEnemyHitPulseMs = now
+        val durMs = (36f + 22f * level.scale).roundToInt().toLong()
+        vibrateOneShot(durMs, (210f * level.scale).roundToInt().coerceIn(95, 245))
+    }
+
+    private fun triggerSwordChargeContinuous() {
+        val level = intensity
+        if (level == HapticIntensity.OFF) return
+        // Se refresca cada ~133 ms mientras se mantiene cargada la espada en Soleil -> vibracion continua
+        val durMs = 165L
+        vibrateOneShot(durMs, (145f * level.scale).roundToInt().coerceIn(70, 195))
+    }
+
+    private fun triggerLightCut() {
+        val level = intensity
+        if (level == HapticIntensity.OFF) return
+        val now = SystemClock.uptimeMillis()
+        if (now - lastLightPulseMs < 95L || now - lastDamagePulseMs < 110L) return
+        lastLightPulseMs = now
+        val durMs = (18f + 12f * level.scale).roundToInt().toLong()
+        vibrateOneShot(durMs, (120f * level.scale).roundToInt().coerceIn(55, 165))
     }
 
     private fun triggerHealOrMagic() {

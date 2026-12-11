@@ -88,7 +88,7 @@ object RetroShaders {
         }
     """
 
-    // 5) CRT Plano (PVM / Trinitron estilo zfast-crt)
+    // 5) CRT Plano (PVM / Trinitron con colorimetria y glow sutil de tele de tubo)
     const val FRAG_CRT_FLAT = """
         precision highp float;
         uniform sampler2D uTexture;
@@ -98,34 +98,42 @@ object RetroShaders {
         $SHARP_UV_HELPER
         void main() {
             vec2 uv = sharpUv(vTexCoord, uTexSize);
-            vec3 col = texture2D(uTexture, uv).rgb;
-            vec3 lin = pow(max(col, vec3(0.0)), vec3(2.2));
+            vec2 dx = vec2(1.0 / uTexSize.x, 0.0);
+            vec3 cCenter = pow(max(texture2D(uTexture, uv).rgb, vec3(0.0)), vec3(2.2));
+            vec3 cLeft   = pow(max(texture2D(uTexture, clamp(uv - dx, 0.001, 0.999)).rgb, vec3(0.0)), vec3(2.2));
+            vec3 cRight  = pow(max(texture2D(uTexture, clamp(uv + dx, 0.001, 0.999)).rgb, vec3(0.0)), vec3(2.2));
+            // Halacion/glow horizontal suave de fosforo CRT (evoca tele de tubo real)
+            vec3 lin = cCenter * 0.84 + (cLeft + cRight) * 0.08;
             float luma = dot(lin, vec3(0.299, 0.587, 0.114));
+
+            // Colorimetria calida de fosforo Trinitron/PAL con saturacion viva pero natural
+            lin = mix(vec3(luma), lin, 1.07);
+            lin *= vec3(1.03, 1.00, 0.96);
 
             float yFrac = fract(vTexCoord.y * uTexSize.y);
             float beam = 0.5 - 0.5 * cos(yFrac * 6.2831853);
             float darkFloor = mix(0.36, 0.72, sqrt(luma));
-            float scan = mix(darkFloor, 1.12, pow(beam, mix(1.25, 0.72, luma)));
+            float scan = mix(darkFloor, 1.13, pow(beam, mix(1.22, 0.72, luma)));
             lin *= scan;
 
-            // Mascara RGB Aperture Grille de energia neutra (promedio 1.00, cero tinte)
+            // Mascara RGB Aperture Grille de energia neutra
             float sub = mod(floor(gl_FragCoord.x), 3.0);
             vec3 grille = (sub < 0.5) ? vec3(1.06, 0.97, 0.97)
                         : (sub < 1.5) ? vec3(0.97, 1.06, 0.97)
                                       : vec3(0.97, 0.97, 1.06);
             lin *= grille;
 
-            // Viñeta muy sutil en bordes
+            // Viñeta suave de cristal CRT
             vec2 vigUv = vTexCoord * 2.0 - 1.0;
-            float vig = 1.0 - dot(vigUv, vigUv) * 0.07;
-            lin *= clamp(vig, 0.82, 1.0);
+            float vig = 1.0 - dot(vigUv, vigUv) * 0.08;
+            lin *= clamp(vig, 0.80, 1.0);
 
             vec3 outCol = pow(clamp(lin, 0.0, 1.0), vec3(1.0 / 2.2));
             gl_FragColor = vec4(outCol, 1.0);
         }
     """
 
-    // 6) CRT Curvo (TV de tubo real con distorsion de barril y esquinas redondeadas por SDF)
+    // 6) CRT Curvo (TV de tubo suave y comoda, esquinas redondeadas + glow/calidez CRT)
     const val FRAG_CRT_CURVED = """
         precision highp float;
         uniform sampler2D uTexture;
@@ -135,14 +143,15 @@ object RetroShaders {
         $SHARP_UV_HELPER
         void main() {
             vec2 centered = vTexCoord * 2.0 - 1.0;
-            vec2 offset = centered.yx * 0.24;
+            // Curvatura suave estilo Trinitron 90s (evoca tubo real sin marear)
+            vec2 offset = centered.yx * 0.145;
             vec2 warped = centered + centered * offset * offset;
-            warped *= 1.032;
+            warped *= 1.014;
 
             // Mascara SDF de esquinas curvas de televisor de tubo
-            vec2 q = abs(warped) - vec2(1.0 - 0.11);
-            float dist = length(max(q, 0.0)) + min(max(q.x, q.y), 0.0) - 0.11;
-            float tubeMask = 1.0 - smoothstep(-0.008, 0.005, dist);
+            vec2 q = abs(warped) - vec2(1.0 - 0.075);
+            float dist = length(max(q, 0.0)) + min(max(q.x, q.y), 0.0) - 0.075;
+            float tubeMask = 1.0 - smoothstep(-0.007, 0.004, dist);
             if (tubeMask <= 0.001) {
                 gl_FragColor = vec4(0.0, 0.0, 0.0, 1.0);
                 return;
@@ -150,14 +159,20 @@ object RetroShaders {
 
             vec2 uv = warped * 0.5 + 0.5;
             vec2 sampleUv = sharpUv(clamp(uv, 0.001, 0.999), uTexSize);
-            vec3 col = texture2D(uTexture, sampleUv).rgb;
-            vec3 lin = pow(max(col, vec3(0.0)), vec3(2.2));
+            vec2 dx = vec2(1.0 / uTexSize.x, 0.0);
+            vec3 cCenter = pow(max(texture2D(uTexture, sampleUv).rgb, vec3(0.0)), vec3(2.2));
+            vec3 cLeft   = pow(max(texture2D(uTexture, clamp(sampleUv - dx, 0.001, 0.999)).rgb, vec3(0.0)), vec3(2.2));
+            vec3 cRight  = pow(max(texture2D(uTexture, clamp(sampleUv + dx, 0.001, 0.999)).rgb, vec3(0.0)), vec3(2.2));
+            vec3 lin = cCenter * 0.84 + (cLeft + cRight) * 0.08;
             float luma = dot(lin, vec3(0.299, 0.587, 0.114));
+
+            lin = mix(vec3(luma), lin, 1.07);
+            lin *= vec3(1.03, 1.00, 0.96);
 
             float yFrac = fract(uv.y * uTexSize.y);
             float beam = 0.5 - 0.5 * cos(yFrac * 6.2831853);
             float darkFloor = mix(0.36, 0.72, sqrt(luma));
-            float scan = mix(darkFloor, 1.12, pow(beam, mix(1.25, 0.72, luma)));
+            float scan = mix(darkFloor, 1.13, pow(beam, mix(1.22, 0.72, luma)));
             lin *= scan;
 
             float sub = mod(floor(gl_FragCoord.x), 3.0);
@@ -167,13 +182,12 @@ object RetroShaders {
             lin *= grille;
 
             // Viñeta suave de cristal de tubo CRT
-            float vig = 1.0 - dot(warped, warped) * 0.11;
-            lin *= clamp(vig, 0.72, 1.0);
+            float vig = 1.0 - dot(warped, warped) * 0.10;
+            lin *= clamp(vig, 0.75, 1.0);
 
             vec3 outCol = pow(clamp(lin, 0.0, 1.0), vec3(1.0 / 2.2));
-            // Borde biselado sutil del cristal del tubo
-            float rim = smoothstep(-0.022, -0.006, dist) * (1.0 - smoothstep(-0.006, 0.003, dist));
-            outCol = outCol * tubeMask + vec3(0.10, 0.11, 0.13) * rim;
+            float rim = smoothstep(-0.020, -0.005, dist) * (1.0 - smoothstep(-0.005, 0.003, dist));
+            outCol = outCol * tubeMask + vec3(0.09, 0.10, 0.12) * rim;
             gl_FragColor = vec4(outCol, 1.0);
         }
     """

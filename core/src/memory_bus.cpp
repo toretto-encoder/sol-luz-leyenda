@@ -97,6 +97,7 @@ void MemoryBus::reset(bool clearSram) {
     lcXyzLatched_ = 0;
     lcPrevXyzBits_ = 0;
     godModeDamageSeq_ = 0U;
+    enemyHitSeq_ = 0U;
 }
 
 void MemoryBus::setPad1State(uint16_t buttonsMask) {
@@ -603,15 +604,20 @@ uint64_t MemoryBus::getHapticTelemetry(bool inGameMenuActive) const {
         return 0ULL;
     }
 
-    const uint64_t sfxSeq = (audio_ != nullptr) ? static_cast<uint64_t>(audio_->sfxHapticSeq() & 0xFFU) : 0ULL;
-    const uint64_t godDmgSeq = static_cast<uint64_t>(godModeDamageSeq_ & 0x3FU);
+    const uint64_t hitSeq = static_cast<uint64_t>(enemyHitSeq_ & 0x1FU);
+    const uint64_t godDmgSeq = static_cast<uint64_t>(godModeDamageSeq_ & 0x0FU);
+    const uint64_t soleilLightSeq = (audio_ != nullptr && romIsSoleil_)
+        ? static_cast<uint64_t>(audio_->soleilLightSfxSeq() & 0x07U)
+        : 0ULL;
+    const uint64_t soleilChargeSeq = (audio_ != nullptr && romIsSoleil_)
+        ? static_cast<uint64_t>(audio_->soleilChargeSeq() & 0x07U)
+        : 0ULL;
 
-    auto pack = [&](uint16_t curHp, uint16_t maxHp, uint16_t curSp, bool allowSfx) -> uint64_t {
-        const uint64_t sfxBits = allowSfx ? (sfxSeq << 49) : 0ULL;
-        const uint64_t sfxValidBit = allowSfx ? (1ULL << 63) : 0ULL;
-        return sfxValidBit |
-               (godDmgSeq << 57) |
-               sfxBits |
+    auto pack = [&](uint16_t curHp, uint16_t maxHp, uint16_t curSp) -> uint64_t {
+        return (soleilChargeSeq << 61) |
+               (soleilLightSeq << 58) |
+               (godDmgSeq << 54) |
+               (hitSeq << 49) |
                (1ULL << 48) |
                (static_cast<uint64_t>(curSp) << 32) |
                (static_cast<uint64_t>(maxHp) << 16) |
@@ -628,7 +634,7 @@ uint64_t MemoryBus::getHapticTelemetry(bool inGameMenuActive) const {
             if (curHp > maxHp) {
                 return 0ULL;
             }
-            return pack(curHp, maxHp, 0U, true);
+            return pack(curHp, maxHp, 0U);
         }
         case GameId::StoryOfThor: {
             const uint16_t state = readWramWord(0x10AEU);
@@ -642,7 +648,7 @@ uint64_t MemoryBus::getHapticTelemetry(bool inGameMenuActive) const {
             const uint16_t curHp = readWramWord(0x1A72U);
             const uint16_t maxSp = readWramWord(0x1A74U);
             const uint16_t curSp = (maxSp >= 0x0020U && maxSp <= 0x03E7U) ? readWramWord(0x1A76U) : 0U;
-            return pack(curHp, maxHp, curSp, true);
+            return pack(curHp, maxHp, curSp);
         }
         case GameId::LightCrusader: {
             const uint16_t mainMode = readWramWord(0xEA04U);
@@ -663,8 +669,7 @@ uint64_t MemoryBus::getHapticTelemetry(bool inGameMenuActive) const {
             if (curHp > maxHp + 200U) {
                 return 0ULL;
             }
-            const bool dialogueOpen = (readWramWord(0xEB88U) != 0U || readWramWord(0xEB8AU) != 0U);
-            return pack(curHp, maxHp, 0U, !dialogueOpen);
+            return pack(curHp, maxHp, 0U);
         }
         default:
             return 0ULL;
@@ -902,7 +907,11 @@ uint8_t MemoryBus::read8(uint32_t address) const {
     }
 
     // 0xA130DE - 0xA130DF: Registro virtual universal One Shot (0 = off, 1 = activo) para los 3 juegos
+    // Se lee justo al asestar un golpe real a un enemigo/objetivo en Soleil, Story of Thor y Light Crusader.
     if (addr == 0xA130DEU || addr == 0xA130DFU) {
+        if (addr == 0xA130DEU) {
+            ++enemyHitSeq_;
+        }
         const uint16_t word = debugOneShot_ ? 0x0001U : 0x0000U;
         return (addr == 0xA130DEU) ? static_cast<uint8_t>(word >> 8)
                                    : static_cast<uint8_t>(word & 0xFFU);
