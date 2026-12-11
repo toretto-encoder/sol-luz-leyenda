@@ -21,44 +21,42 @@ import javax.microedition.khronos.opengles.GL10
 enum class VisualFilterMode(
     val id: String,
     val shortLabel: String,
-    val title: String,
-    val description: String
+    val title: String
 ) {
     NONE(
         id = "none",
-        shortLabel = "Nítido",
-        title = "Nítido (Original)",
-        description = "Píxel perfecto sin filtros"
+        shortLabel = "NÍTIDO",
+        title = "NÍTIDO"
     ),
     SMOOTH(
         id = "smooth",
-        shortLabel = "Suave",
-        title = "Suavizado bilineal",
-        description = "Escalado suave sin líneas de barrido"
+        shortLabel = "SUAVIZADO",
+        title = "SUAVIZADO"
     ),
     SCANLINES(
         id = "scanlines",
-        shortLabel = "Scanlines",
-        title = "Scanlines clásicas",
-        description = "Shader gamma-correct con colores fieles"
+        shortLabel = "SCANLINES",
+        title = "SCANLINES"
     ),
     LCD(
         id = "lcd",
-        shortLabel = "LCD",
-        title = "Matriz LCD retro",
-        description = "Shader estilo RetroArch zfast-lcd sin moiré"
+        shortLabel = "LCD GRID",
+        title = "LCD GRID"
     ),
     CRT(
         id = "crt",
         shortLabel = "CRT",
-        title = "CRT Plano (PVM / Trinitron)",
-        description = "Shader estilo RetroArch zfast-crt con fósforo RGB"
+        title = "CRT"
     ),
     CRT_CURVED(
         id = "crt_curved",
-        shortLabel = "CRT Curvo",
-        title = "CRT Curvo (TV de tubo)",
-        description = "Shader CRT con tubo curvo y esquinas redondeadas"
+        shortLabel = "CRT CURVO",
+        title = "CRT CURVO"
+    ),
+    CRT_CURVED_BEZEL(
+        id = "crt_curved_bezel",
+        shortLabel = "CRT MARCO",
+        title = "CRT CURVO CON MARCO"
     );
 
     companion object {
@@ -116,10 +114,13 @@ class ViewportView(
     private val pendingPadMask = AtomicInteger(0)
 
     private val pcmBuffer = ShortArray(4096)
-    private var frontBitmap: Bitmap? = null
-    private var backBitmap: Bitmap? = null
-    private var frontAspectRatio: Float = 4f / 3f
-    private var frontFrameSeq: Long = 0L
+    private var readyBitmap: Bitmap? = null
+    private var writeBitmap: Bitmap? = null
+    private var renderBitmap: Bitmap? = null
+    private var readyAspectRatio: Float = 4f / 3f
+    private var renderAspectRatio: Float = 4f / 3f
+    private var readyFrameSeq: Long = 0L
+    private var renderFrameSeq: Long = -1L
     private var uploadedFrameSeq: Long = -1L
     private var isDetached = false
 
@@ -161,7 +162,7 @@ class ViewportView(
 
     fun captureThumbnailBitmap(maxWidth: Int = 240): Bitmap? {
         synchronized(bitmapLock) {
-            val src = frontBitmap ?: return null
+            val src = readyBitmap ?: renderBitmap ?: return null
             if (src.isRecycled || src.width <= 0 || src.height <= 0) return null
             val scale = if (src.width > maxWidth) maxWidth.toFloat() / src.width.toFloat() else 1f
             val dstW = (src.width * scale).toInt().coerceAtLeast(1)
@@ -290,7 +291,7 @@ class ViewportView(
                 aspect = engine.getDisplayAspectRatio()
 
                 if (frameW > 0 && frameH > 0) {
-                    val back = ensureBackBitmap(frameW, frameH)
+                    val back = ensureWriteBitmap(frameW, frameH)
                     copiedOk = engine.copyFramebuffer(back)
                 }
             }
@@ -302,11 +303,11 @@ class ViewportView(
             if (copiedOk) {
                 synchronized(bitmapLock) {
                     if (!isDetached) {
-                        val oldFront = frontBitmap
-                        frontBitmap = backBitmap
-                        backBitmap = oldFront
-                        frontAspectRatio = aspect
-                        frontFrameSeq++
+                        val oldReady = readyBitmap
+                        readyBitmap = writeBitmap
+                        writeBitmap = oldReady
+                        readyAspectRatio = aspect
+                        readyFrameSeq++
                     }
                 }
                 requestRender()
@@ -386,31 +387,43 @@ class ViewportView(
         GLES20.glViewport(0, 0, surfaceW, surfaceH)
         GLES20.glClear(GLES20.GL_COLOR_BUFFER_BIT)
 
-        val texW: Int
-        val texH: Int
+        // Intercambio triple-buffer en <1 microsegundo: GLThread NUNCA bloquea a SoleilEmuThread
+        val bmp: Bitmap?
         val aspect: Float
-
+        val seq: Long
         synchronized(bitmapLock) {
-            val bmp = frontBitmap
-            if (bmp == null || bmp.isRecycled || bmp.width <= 0 || bmp.height <= 0) {
+            if (isDetached) {
                 return
             }
-            texW = bmp.width
-            texH = bmp.height
-            aspect = frontAspectRatio
-
-            GLES20.glActiveTexture(GLES20.GL_TEXTURE0)
-            GLES20.glBindTexture(GLES20.GL_TEXTURE_2D, textureId)
-
-            if (texW != uploadedTexW || texH != uploadedTexH) {
-                GLUtils.texImage2D(GLES20.GL_TEXTURE_2D, 0, bmp, 0)
-                uploadedTexW = texW
-                uploadedTexH = texH
-                uploadedFrameSeq = frontFrameSeq
-            } else if (uploadedFrameSeq != frontFrameSeq) {
-                GLUtils.texSubImage2D(GLES20.GL_TEXTURE_2D, 0, 0, 0, bmp)
-                uploadedFrameSeq = frontFrameSeq
+            if (readyBitmap != null && readyFrameSeq != renderFrameSeq) {
+                val oldRender = renderBitmap
+                renderBitmap = readyBitmap
+                readyBitmap = oldRender
+                renderAspectRatio = readyAspectRatio
+                renderFrameSeq = readyFrameSeq
             }
+            bmp = renderBitmap
+            aspect = renderAspectRatio
+            seq = renderFrameSeq
+        }
+
+        if (bmp == null || bmp.isRecycled || bmp.width <= 0 || bmp.height <= 0) {
+            return
+        }
+        val texW = bmp.width
+        val texH = bmp.height
+
+        GLES20.glActiveTexture(GLES20.GL_TEXTURE0)
+        GLES20.glBindTexture(GLES20.GL_TEXTURE_2D, textureId)
+
+        if (texW != uploadedTexW || texH != uploadedTexH) {
+            GLUtils.texImage2D(GLES20.GL_TEXTURE_2D, 0, bmp, 0)
+            uploadedTexW = texW
+            uploadedTexH = texH
+            uploadedFrameSeq = seq
+        } else if (uploadedFrameSeq != seq) {
+            GLUtils.texSubImage2D(GLES20.GL_TEXTURE_2D, 0, 0, 0, bmp)
+            uploadedFrameSeq = seq
         }
 
         if (surfaceW != cachedSurfaceW || surfaceH != cachedSurfaceH || aspect != cachedAspect) {
@@ -500,22 +513,24 @@ class ViewportView(
         stopRendering()
         synchronized(bitmapLock) {
             isDetached = true
-            frontBitmap?.recycle()
-            frontBitmap = null
-            backBitmap?.recycle()
-            backBitmap = null
+            readyBitmap?.recycle()
+            readyBitmap = null
+            writeBitmap?.recycle()
+            writeBitmap = null
+            renderBitmap?.recycle()
+            renderBitmap = null
         }
         super.onDetachedFromWindow()
     }
 
-    private fun ensureBackBitmap(frameW: Int, frameH: Int): Bitmap {
-        val current = backBitmap
+    private fun ensureWriteBitmap(frameW: Int, frameH: Int): Bitmap {
+        val current = writeBitmap
         if (current != null && !current.isRecycled && current.width == frameW && current.height == frameH) {
             return current
         }
         current?.recycle()
         val created = Bitmap.createBitmap(frameW, frameH, Bitmap.Config.ARGB_8888)
-        backBitmap = created
+        writeBitmap = created
         return created
     }
 

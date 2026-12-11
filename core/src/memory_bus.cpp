@@ -97,6 +97,7 @@ void MemoryBus::reset(bool clearSram) {
     lcXyzLatched_ = 0;
     lcPrevXyzBits_ = 0;
     godModeDamageSeq_ = 0U;
+    thorGodSpSeq_ = 0U;
     enemyHitSeq_ = 0U;
 }
 
@@ -261,6 +262,7 @@ void MemoryBus::applyThorGodModeFrame() {
     const uint16_t maxSp = readWramWord(0x1A74U);
     if (maxSp >= 0x0020U && maxSp <= 0x03E7U) {
         if (readWramWord(0x1A76U) < maxSp) {
+            ++thorGodSpSeq_;
             writeWramWord(0x1A76U, maxSp);
         }
     }
@@ -606,16 +608,16 @@ uint64_t MemoryBus::getHapticTelemetry(bool inGameMenuActive) const {
 
     const uint64_t hitSeq = static_cast<uint64_t>(enemyHitSeq_ & 0x1FU);
     const uint64_t godDmgSeq = static_cast<uint64_t>(godModeDamageSeq_ & 0x0FU);
-    const uint64_t soleilLightSeq = (audio_ != nullptr && romIsSoleil_)
+    const uint64_t auxSeq = (romIsSoleil_ && audio_ != nullptr)
         ? static_cast<uint64_t>(audio_->soleilLightSfxSeq() & 0x07U)
-        : 0ULL;
+        : (romGameId_ == GameId::StoryOfThor ? static_cast<uint64_t>(thorGodSpSeq_ & 0x07U) : 0ULL);
     const uint64_t soleilChargeSeq = (audio_ != nullptr && romIsSoleil_)
         ? static_cast<uint64_t>(audio_->soleilChargeSeq() & 0x07U)
         : 0ULL;
 
     auto pack = [&](uint16_t curHp, uint16_t maxHp, uint16_t curSp) -> uint64_t {
         return (soleilChargeSeq << 61) |
-               (soleilLightSeq << 58) |
+               (auxSeq << 58) |
                (godDmgSeq << 54) |
                (hitSeq << 49) |
                (1ULL << 48) |
@@ -648,11 +650,14 @@ uint64_t MemoryBus::getHapticTelemetry(bool inGameMenuActive) const {
             const uint16_t curHp = readWramWord(0x1A72U);
             const uint16_t maxSp = readWramWord(0x1A74U);
             const uint16_t curSp = (maxSp >= 0x0020U && maxSp <= 0x03E7U) ? readWramWord(0x1A76U) : 0U;
-            return pack(curHp, maxHp, curSp);
+            // Bit 15 de curSp indica si hay un Espiritu invocado activo ($FF1AA4 != 0)
+            const uint16_t spiritBit = (readWramWord(0x1AA4U) != 0U) ? 0x8000U : 0x0000U;
+            return pack(curHp, maxHp, static_cast<uint16_t>(spiritBit | (curSp & 0x7FFFU)));
         }
         case GameId::LightCrusader: {
             const uint16_t mainMode = readWramWord(0xEA04U);
-            if (mainMode != 0x001CU) {
+            // 0x001C = ciudad/exterior, 0x0020 = mazmorras/combate
+            if (mainMode != 0x001CU && mainMode != 0x0020U) {
                 return 0ULL;
             }
             const uint16_t maxHp = static_cast<uint16_t>(
@@ -669,7 +674,10 @@ uint64_t MemoryBus::getHapticTelemetry(bool inGameMenuActive) const {
             if (curHp > maxHp + 200U) {
                 return 0ULL;
             }
-            return pack(curHp, maxHp, 0U);
+            // Suma de los 4 elementos magicos (Tierra, Agua, Fuego, Aire) en $FFF130..$FFF133
+            const uint16_t magicSum = static_cast<uint16_t>(
+                workRam_[0xF130U] + workRam_[0xF131U] + workRam_[0xF132U] + workRam_[0xF133U]);
+            return pack(curHp, maxHp, static_cast<uint16_t>(magicSum & 0x7FFFU));
         }
         default:
             return 0ULL;

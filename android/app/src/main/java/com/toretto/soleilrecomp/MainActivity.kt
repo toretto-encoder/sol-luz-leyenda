@@ -3932,12 +3932,12 @@ class MainActivity : Activity() {
         val modes = VisualFilterMode.values()
         val items = modes.map { mode ->
             val check = if (mode == activeVisualFilter) "  ✓" else ""
-            "${mode.title} — ${mode.description}$check"
+            "${mode.title}$check"
         }
         GrimoireDialog.showList(
             activity = this,
             title = "Filtro visual · ${activeSlot.title}",
-            subtitle = "Se guarda de forma independiente para ${activeSlot.title}",
+            subtitle = null,
             items = items,
             initialSelection = activeVisualFilter.ordinal
         ) { which ->

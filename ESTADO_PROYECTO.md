@@ -1,6 +1,6 @@
 # Estado del Proyecto — Sol, Luz y Leyenda (Trilogía RPG Mega Drive para Android)
 
-> Última actualización: **Fase 9N4 (en curso — Pulido fino de shaders CRT con calidez/glow de tubo y curvatura suave + filtros guardados por juego + vuelta automática al juego desde Filtro y Debug + vibración quirúrgica en los 3 juegos)**. Motor gráfico/audio de los 3 juegos 100 % intacto. Siguiente paso inmediato tras verificar 9N4: **Fase 9O — Sistema propio de logros offline + Perfil `@usuario` Telegram + tarjeta PNG compartible**, seguido de Exportar/Importar `.sllbackup` (9P), Sección Cheats y retirada final de `DEBUG_TOOLS_ENABLED` (9Q).
+> Última actualización: **Fase 9N5 (en curso — Nombres limpios de filtros + nuevo `CRT CURVO CON MARCO` + optimización 60 fps triple-buffer/gamma rápida para Retroid Pocket Classic + corrección de vibración en los 3 juegos)**. Motor gráfico/audio de los 3 juegos 100 % intacto. Siguiente paso inmediato tras verificar 9N5: **Fase 9O — Sistema propio de logros offline + Perfil `@usuario` Telegram + tarjeta PNG compartible**, seguido de Exportar/Importar `.sllbackup` (9P), Sección Cheats y retirada final de `DEBUG_TOOLS_ENABLED` (9Q).
 
 ## 1. ROMs locales analizadas (NUNCA suben a GitHub — bloqueadas en `.gitignore`)
 - **`rom_local/Soleil (Spain).md`**: `2 MB` (`GM MK-01182-00`, oct 1994), binario directo, Región `'E'` (PAL → motor a 60 Hz), 3 botones (`'J'`), SRAM `8 KB` (`0x200001–0x203FFF`), checksum `0x9878`.
@@ -978,7 +978,18 @@
      - **Golpes a enemigos en los 3 juegos:** detectados directamente vía `0xA130DE` (el hook de daño real a enemigos/objetivos de *Soleil*, *The Story of Thor* y *Light Crusader*), garantizando vibración al golpear enemigos en los 3 juegos y cero vibración al correr en *Thor*.
      - ***Soleil*:** excluidos `0x60` (tocar hierba), `0x47` (monedas) y `0x42` (salto); pulso leve al cortar hierba/arbustos (`0x43`) y **vibración continua** mientras se carga la espada (`0x5F`) hasta lanzarla (`0x5E`).
   4. **APK Fase 9N4 (`NativeEngine.kt`, `build.gradle.kts`, `android-apk.yml`):**
-     - Títulos `Soleil 9N4`, `Thor 9N4`, `Light 9N4` y artefacto `sol-luz-leyenda-fase9n4-debug.apk` (`versionCode = 123`, `versionName = "1.0.19-fase9n4"`).
+     - Títulos `Soleil 9N4`, `Thor 9N4`, `Light 9N4` y artefacto `sol-luz-leyenda-fase9n4-debug.apk` (`versionCode = 123`, `versionName = "1.0.19-fase9n4"`, commit `3282154`). Filtros CRT/LCD verificados muy bien; faltaba marco CRT, limpiar nombres, optimizar 60 fps en Classic (`1240×1080`) y corregir telemetría de mazmorras en *Light Crusader*, invocación en *Thor* y suavidad de carga/golpes en *Soleil*.
+- **Fase 9N5 (en curso — Nombres limpios + `CRT CURVO CON MARCO` + fluidez 60 fps Classic + vibración completa en los 3 juegos):**
+  1. **7 filtros con nombres limpios y nuevo `CRT CURVO CON MARCO` (`RetroShaders.kt`, `ViewportView.kt`, `MainActivity.kt`):**
+     - Lista limpia sin texto extra: **`NÍTIDO`**, **`SUAVIZADO`**, **`SCANLINES`**, **`LCD GRID`**, **`CRT`**, **`CRT CURVO`** y **`CRT CURVO CON MARCO`** (marco retro de televisor biselado en 3D con sombra interior y LED verde de encendido en GPU).
+  2. **Fluidez 60 fps restaurada en Retroid Pocket Classic (`ViewportView.kt`, `RetroShaders.kt`):**
+     - Gamma rápida (`x*x` / `sqrt` en lugar de `pow()` por píxel) + **triple búfer sin bloqueos** (`writeBitmap` / `readyBitmap` / `renderBitmap`) para que `SoleilEmuThread` nunca espere a `GLUtils.texSubImage2D` en pantallas de alta resolución (`1240×1080`).
+  3. **Vibración corregida en los 3 juegos (`audio.cpp`, `memory_bus.h/cpp`, `HapticFeedbackManager.kt`):**
+     - ***Light Crusader*:** admitido `mainMode == 0x0020` (mazmorras!) para golpes a enemigos (`0xA130DE`) y lectura de los 4 elementos mágicos (`$F130..$F133`) al lanzar magias.
+     - ***The Story of Thor*:** golpes a enemigos más contundentes (`54–82 ms`) + vibración al invocar espíritu (`$FF1AA4`) o gastar SP (también en Modo Dios).
+     - ***Soleil*:** carga de espada mucho más suave (`20–34 ms` a bajo ciclo), golpes a enemigos contundentes (`54–82 ms`) y corte de hierba/rotura de cajas (`34–50 ms`) sin vibrar al tocar hierba ni recoger monedas.
+  4. **APK Fase 9N5 (`NativeEngine.kt`, `build.gradle.kts`, `android-apk.yml`):**
+     - Títulos `Soleil 9N5`, `Thor 9N5`, `Light 9N5` y artefacto `sol-luz-leyenda-fase9n5-debug.apk` (`versionCode = 124`, `versionName = "1.0.20-fase9n5"`).
 
 ## 3. Resumen del estado actual y hoja de ruta
 - **Launcher y juegos:** Pantalla **«Sol, Luz y Leyenda»** con *Soleil*, *The Story of Thor* y *Light Crusader* funcionando a 60 Hz, ROM y guardado SRAM independientes por juego (`soleil_save.srm`, `thor_save.srm`, `lightcrusader_save.srm`).
