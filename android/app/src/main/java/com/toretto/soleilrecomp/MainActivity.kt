@@ -1014,13 +1014,9 @@ class MainActivity : Activity() {
             val hasBsoRemastered = bsoPlayer.isRemasteredEnabledFor(slot)
             views.bsoButton.text = if (hasBsoRemastered) "BSO♪" else "BSO"
             views.bsoButton.setTextColor(
-                Color.parseColor(if (hasBsoRemastered) "#1A1205" else TrinidadTheme.GOLD_BRIGHT)
+                Color.parseColor(if (hasBsoRemastered) "#4ADE80" else TrinidadTheme.TEXT_IVORY)
             )
-            views.bsoButton.background = if (hasBsoRemastered) {
-                TrinidadTheme.goldSelectedButtonDrawable(this, radiusDp = 9f)
-            } else {
-                TrinidadTheme.stoneButtonDrawable(this, radiusDp = 9f)
-            }
+            views.bsoButton.background = TrinidadTheme.stoneButtonDrawable(this, radiusDp = 9f)
 
             if (romExists) {
                 views.statusView.text = when {
@@ -1383,6 +1379,9 @@ class MainActivity : Activity() {
         // Restaurar estilos base de todos los botones del Grimorio
         resumeGameButton.setTextColor(TrinidadTheme.gemButtonTextColor(activeSlot))
         resumeGameButton.background = TrinidadTheme.playButtonDrawable(this, activeSlot, romReady = true)
+        resumeGameButton.scaleX = 1.0f
+        resumeGameButton.scaleY = 1.0f
+        resumeGameButton.alpha = 0.86f
         gameControlsButton.background = TrinidadTheme.grimoireActionRowDrawable(this, selected = false)
         aspectMenuButton.background = TrinidadTheme.grimoireActionRowDrawable(this, selected = false)
         resetButton.background = TrinidadTheme.grimoireActionRowDrawable(this, selected = false)
@@ -1400,11 +1399,19 @@ class MainActivity : Activity() {
         updateBsoButton()
         updateButtonStyles()
 
-        // Resaltar el botón actualmente enfocado con borde dorado brillante
+        // Resaltar el botón actualmente enfocado con contraste inconfundible
         when (focusedBtn) {
             resumeGameButton -> {
-                resumeGameButton.background = TrinidadTheme.goldSelectedButtonDrawable(this, radiusDp = 11f)
-                resumeGameButton.setTextColor(Color.parseColor("#1A1205"))
+                resumeGameButton.alpha = 1.0f
+                resumeGameButton.scaleX = 1.03f
+                resumeGameButton.scaleY = 1.03f
+                resumeGameButton.background = GradientDrawable(
+                    GradientDrawable.Orientation.TOP_BOTTOM,
+                    TrinidadTheme.gemButtonColors(activeSlot)
+                ).apply {
+                    cornerRadius = dp(11).toFloat()
+                    setStroke(dp(3), Color.parseColor("#FFFBEB"))
+                }
             }
             returnLauncherButton -> {
                 returnLauncherButton.background = TrinidadTheme.goldSelectedButtonDrawable(this, radiusDp = 11f)
@@ -1416,9 +1423,6 @@ class MainActivity : Activity() {
                     selected = true,
                     accentHex = TrinidadTheme.GOLD_BRIGHT
                 )
-                if (focusedBtn == bsoButton) {
-                    bsoButton.setTextColor(Color.parseColor(TrinidadTheme.GOLD_BRIGHT))
-                }
             }
         }
 
@@ -1867,26 +1871,63 @@ class MainActivity : Activity() {
 
     private fun actionsForSlot(slot: GameSlot): List<GameActionSpec> = when (slot) {
         GameSlot.SOLEIL -> listOf(
-            GameActionSpec(PadBits.A, "Espada / Hablar / Acción", "Botón A"),
-            GameActionSpec(PadBits.B, "Saltar", "Botón B"),
+            GameActionSpec(PadBits.A, "Espada / Hablar / Aceptar", "Botón A"),
+            GameActionSpec(PadBits.B, "Saltar / Cancelar", "Botón B"),
             GameActionSpec(PadBits.C, "Habilidad Animal", "Botón C")
         )
         GameSlot.STORY_OF_THOR -> listOf(
             GameActionSpec(PadBits.A, "Invocar / Magia Espíritu", "Botón A"),
-            GameActionSpec(PadBits.B, "Atacar / Hablar / Coger", "Botón B"),
-            GameActionSpec(PadBits.C, "Saltar / Esquivar", "Botón C"),
+            GameActionSpec(PadBits.B, "Atacar / Hablar / Aceptar", "Botón B"),
+            GameActionSpec(PadBits.C, "Saltar / Cancelar", "Botón C"),
             GameActionSpec(PadBits.X, "Mapa", "Botón X"),
             GameActionSpec(PadBits.Y, "Menú Armas", "Botón Y"),
             GameActionSpec(PadBits.Z, "Menú Objetos", "Botón Z")
         )
         GameSlot.LIGHT_CRUSADER -> listOf(
-            GameActionSpec(PadBits.A, "Magia", "Botón A"),
-            GameActionSpec(PadBits.B, "Espada / Hablar", "Botón B"),
+            GameActionSpec(PadBits.A, "Magia / Aceptar", "Botón A"),
+            GameActionSpec(PadBits.B, "Espada / Hablar / Cancelar", "Botón B"),
             GameActionSpec(PadBits.C, "Saltar", "Botón C"),
             GameActionSpec(PadBits.X, "Mapa", "Botón X"),
             GameActionSpec(PadBits.Y, "Inventario", "Botón Y"),
             GameActionSpec(PadBits.Z, "Menú Magia", "Botón Z")
         )
+    }
+
+    private fun clearAllGameActionOverrides() {
+        val editor = getSharedPreferences(PREFS_NAME, MODE_PRIVATE).edit()
+        GameSlot.values().forEach { slot ->
+            gameActionOverrides[slot]?.clear()
+            actionsForSlot(slot).forEach { spec ->
+                editor.putInt(actionOverrideKey(slot, spec.padBit), KEY_UNSET)
+            }
+        }
+        editor.apply()
+    }
+
+    private fun effectiveButtonLabel(slot: GameSlot, padBit: Int, fallbackName: String): String {
+        val overrideCode = gameActionOverrides[slot]?.get(padBit) ?: KEY_UNSET
+        if (overrideCode != KEY_UNSET) return keyLabel(overrideCode, fallbackName)
+        val globalCode = globalKeyForPadBit(padBit)
+        if (globalCode != KEY_UNSET) return keyLabel(globalCode, fallbackName)
+        return fallbackName
+    }
+
+    private fun acceptCancelHintForSlot(slot: GameSlot): String = when (slot) {
+        GameSlot.SOLEIL -> {
+            val acc = effectiveButtonLabel(slot, PadBits.A, "A")
+            val can = effectiveButtonLabel(slot, PadBits.B, "B")
+            "En menús · Aceptar: $acc  ·  Cancelar: $can"
+        }
+        GameSlot.STORY_OF_THOR -> {
+            val acc = effectiveButtonLabel(slot, PadBits.B, "B")
+            val can = effectiveButtonLabel(slot, PadBits.C, "C")
+            "En menús · Aceptar: $acc  ·  Cancelar: $can"
+        }
+        GameSlot.LIGHT_CRUSADER -> {
+            val acc = effectiveButtonLabel(slot, PadBits.A, "A")
+            val can = effectiveButtonLabel(slot, PadBits.B, "B")
+            "En menús · Aceptar: $acc  ·  Cancelar: $can"
+        }
     }
 
     private fun saveGameActionOverrides(slot: GameSlot) {
@@ -1941,7 +1982,7 @@ class MainActivity : Activity() {
         GrimoireDialog.showList(
             activity = this,
             title = "Controles de ${slot.title}",
-            subtitle = "Reasigna acciones sin afectar a los otros juegos",
+            subtitle = acceptCancelHintForSlot(slot),
             items = items,
             initialSelection = initialSelection
         ) { which ->
@@ -2047,7 +2088,8 @@ class MainActivity : Activity() {
                     customKeyStart = KEY_UNSET
                     customKeyMenu = KEY_UNSET
                     saveButtonBindings()
-                    Toast.makeText(this, "Botones globales restablecidos.", Toast.LENGTH_SHORT).show()
+                    clearAllGameActionOverrides()
+                    Toast.makeText(this, "Controles globales y de los 3 juegos restablecidos.", Toast.LENGTH_SHORT).show()
                     openButtonRemapMenu(0)
                 }
             }
@@ -2070,7 +2112,8 @@ class MainActivity : Activity() {
             if (step + 1 < steps.size) {
                 captureSixButtonWizard(step + 1)
             } else {
-                Toast.makeText(this, "Botones A, B, C, X, Y y Z guardados.", Toast.LENGTH_SHORT).show()
+                clearAllGameActionOverrides()
+                Toast.makeText(this, "A, B, C, X, Y y Z guardados (juegos restablecidos a global).", Toast.LENGTH_SHORT).show()
                 openButtonRemapMenu()
             }
         }
@@ -2099,6 +2142,9 @@ class MainActivity : Activity() {
             SLOT_MENU -> customKeyMenu = keyCode
         }
         saveButtonBindings()
+        if (isLauncherVisible) {
+            clearAllGameActionOverrides()
+        }
         if (showToast) {
             Toast.makeText(this, "Asignado: ${keyLabel(keyCode, "")}", Toast.LENGTH_SHORT).show()
         }
@@ -2910,13 +2956,9 @@ class MainActivity : Activity() {
         val activeRemastered = bsoPlayer.remasteredEnabled && bsoPlayer.matchedTrackCount > 0
         bsoButton.text = if (activeRemastered) "BSO♪" else "BSO"
         bsoButton.setTextColor(
-            Color.parseColor(if (activeRemastered) "#1A1205" else TrinidadTheme.GOLD_BRIGHT)
+            Color.parseColor(if (activeRemastered) "#4ADE80" else TrinidadTheme.TEXT_IVORY)
         )
-        bsoButton.background = if (activeRemastered) {
-            TrinidadTheme.goldSelectedButtonDrawable(this, radiusDp = 8f)
-        } else {
-            TrinidadTheme.stoneButtonDrawable(this, radiusDp = 8f)
-        }
+        bsoButton.background = TrinidadTheme.grimoireActionRowDrawable(this, selected = false)
     }
 
     private fun openBsoFolderPicker(slot: GameSlot = activeSlot) {

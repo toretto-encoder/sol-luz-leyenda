@@ -73,6 +73,7 @@ class TouchControlsView(
 
     private val startRect = RectF()
     private val menuRect = RectF()
+    private val menuHitRect = RectF()
     private var menuPressed = false
     private var currentMask = 0
 
@@ -104,16 +105,23 @@ class TouchControlsView(
     private fun recomputeLayout(w: Int, h: Int) {
         val unit = min(w, h).toFloat()
 
-        // Botón MENÚ discreto en la esquina superior derecha
-        val menuW = (unit * 0.135f).coerceIn(76f, 118f)
-        val menuH = (unit * 0.058f).coerceIn(32f, 46f)
-        val marginTop = (unit * 0.028f).coerceIn(12f, 24f)
-        val marginRight = (unit * 0.032f).coerceIn(14f, 28f)
+        // Botón MENÚ discreto en la esquina superior derecha (con área táctil amplia)
+        val menuW = (unit * 0.155f).coerceIn(92f, 134f)
+        val menuH = (unit * 0.068f).coerceIn(40f, 54f)
+        val marginTop = (unit * 0.024f).coerceIn(10f, 22f)
+        val marginRight = (unit * 0.028f).coerceIn(12f, 26f)
         menuRect.set(
             w - marginRight - menuW,
             marginTop,
             w - marginRight,
             marginTop + menuH
+        )
+        val padHit = (unit * 0.036f).coerceIn(22f, 38f)
+        menuHitRect.set(
+            menuRect.left - padHit,
+            0f,
+            w.toFloat(),
+            menuRect.bottom + padHit
         )
 
         if (sixButtonMode) {
@@ -190,17 +198,17 @@ class TouchControlsView(
     override fun onTouchEvent(event: MotionEvent): Boolean {
         val action = event.actionMasked
 
-        // Detectar toque sobre el botón discreto MENÚ en la esquina superior derecha
+        // Detectar toque sobre el botón discreto MENÚ en la esquina superior derecha (área amplia)
         if (action == MotionEvent.ACTION_DOWN || action == MotionEvent.ACTION_POINTER_DOWN) {
             val idx = event.actionIndex
-            if (menuRect.contains(event.getX(idx), event.getY(idx))) {
+            if (menuHitRect.contains(event.getX(idx), event.getY(idx))) {
                 menuPressed = true
                 invalidate()
                 return true
             }
         } else if (action == MotionEvent.ACTION_UP || action == MotionEvent.ACTION_POINTER_UP) {
             val idx = event.actionIndex
-            if (menuPressed && menuRect.contains(event.getX(idx), event.getY(idx))) {
+            if (menuPressed && menuHitRect.contains(event.getX(idx), event.getY(idx))) {
                 menuPressed = false
                 if (currentMask != 0) {
                     currentMask = 0
@@ -228,7 +236,7 @@ class TouchControlsView(
                 if (i == upIndex) continue
                 val x = event.getX(i)
                 val y = event.getY(i)
-                if (menuRect.contains(x, y)) {
+                if (menuHitRect.contains(x, y)) {
                     stillMenu = true
                 } else {
                     mask = mask or evaluatePointer(x, y)

@@ -1,6 +1,6 @@
 # Estado del Proyecto — Sol, Luz y Leyenda (Trilogía RPG Mega Drive para Android)
 
-> Última actualización: **Fase 9F — Cierre del bloque visual «La Trinidad Dorada» (Launcher + Menú Grimorio + Controles + Mando Táctil Mega Drive)**: eliminado definitivamente el velo gris de foco en `ScrollView` y tema global (`android:defaultFocusHighlightEnabled=false`). Controles de los 3 juegos, navegación 2D y cursor inteligente verificados OK. Motor C++ 100 % intacto.
+> Última actualización: **Fase 9G — Cierre definitivo del bloque visual «La Trinidad Dorada»**: botón BSO en piedra oscura (sin amarillo confuso), foco de alto contraste en `▶ Reanudar partida` (incluso en *Soleil*), reinicio automático de overrides por juego al mapear globales en el Launcher, guía en vivo `Aceptar / Cancelar` por juego y área táctil ampliada para el botón `MENÚ`. Motor C++ 100 % intacto.
 
 ## 1. ROMs locales analizadas (NUNCA suben a GitHub — bloqueadas en `.gitignore`)
 - **`rom_local/Soleil (Spain).md`**: `2 MB` (`GM MK-01182-00`, oct 1994), binario directo, Región `'E'` (PAL → motor a 60 Hz), 3 botones (`'J'`), SRAM `8 KB` (`0x200001–0x203FFF`), checksum `0x9878`.
@@ -850,7 +850,20 @@
   1. **Desactivación global de `defaultFocusHighlightEnabled` (`themes.xml`, `MainActivity.kt`, `GrimoireDialog.kt`):**
      - Añadido `<item name="android:defaultFocusHighlightEnabled">false</item>` al tema `Theme.SoleilRecomp` y aplicado `disableSystemHighlight` a todos los `ScrollView` del Launcher y de `GrimoireDialog`, eliminando definitivamente el velo gris sobre la pantalla del Launcher y sobre la lista de botones de mapeo.
   2. **APK Fase 9F (`NativeEngine.kt`, `build.gradle.kts`, `android-apk.yml`):**
-     - Títulos `Soleil 9F`, `Thor 9F`, `Light 9F` y artefacto `sol-luz-leyenda-fase9f-debug.apk` (`versionCode = 109`, `versionName = "1.0.5-fase9f"`).
+     - Títulos `Soleil 9F`, `Thor 9F`, `Light 9F` y artefacto `sol-luz-leyenda-fase9f-debug.apk` (`versionCode = 109`, `versionName = "1.0.5-fase9f"`, commit `c6eb992`). Verificado OK: desaparición total del velo gris.
+- **Fase 9G (en curso — Pulido final de contraste, guía Aceptar/Cancelar, sincronización de controles y área táctil MENÚ; motor C++ 100 % intacto):**
+  1. **Botón `BSO` / `BSO♪` sin relleno amarillo (`MainActivity.kt`):**
+     - Siempre en piedra oscura elegante (texto verde `#4ADE80` para `BSO♪` activa, marfil para `BSO`), evitando que parezca seleccionado.
+  2. **Foco inconfundible en `▶ Reanudar partida` (`MainActivity.kt`):**
+     - Al seleccionarlo muestra borde luminoso blanco-marfil de `3dp` (`#FFFBEB`) y escala `1.03x` (frente a `alpha 0.86` sin seleccionar), perfectamente distinguible también en *Soleil*.
+  3. **Sincronización automática al mapear globales desde el Launcher (`MainActivity.kt`):**
+     - Al mapear o restablecer botones globales desde el Launcher, se restablecen automáticamente los overrides por acción de los 3 juegos.
+  4. **Guía en vivo `Aceptar / Cancelar` por juego (`MainActivity.kt`):**
+     - Etiquetas `Aceptar` / `Cancelar` en las acciones de los 3 juegos + subtítulo dinámico en `Controles de <Juego>` mostrando en vivo las teclas físicas efectivas (`En menús · Aceptar: X · Cancelar: Y`).
+  5. **Área táctil amplia para el botón `MENÚ` (`TouchControlsView.kt`):**
+     - Botón ligeramente más cómodo y zona táctil expandida `menuHitRect` hasta la esquina superior derecha para responder al instante.
+  6. **APK Fase 9G (`NativeEngine.kt`, `build.gradle.kts`, `android-apk.yml`):**
+     - Títulos `Soleil 9G`, `Thor 9G`, `Light 9G` y artefacto `sol-luz-leyenda-fase9g-debug.apk` (`versionCode = 110`, `versionName = "1.0.6-fase9g"`).
 
 ## 3. Resumen del estado actual y hoja de ruta
 - **Launcher y juegos:** Pantalla **«Sol, Luz y Leyenda»** con *Soleil*, *The Story of Thor* y *Light Crusader* funcionando a 60 Hz, ROM y guardado SRAM independientes por juego (`soleil_save.srm`, `thor_save.srm`, `lightcrusader_save.srm`).
