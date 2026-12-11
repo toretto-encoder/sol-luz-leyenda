@@ -72,6 +72,17 @@ class ViewportView(
 
     fun <T> withEngineLock(block: () -> T): T = synchronized(engineLock) { block() }
 
+    fun captureThumbnailBitmap(maxWidth: Int = 240): Bitmap? {
+        synchronized(bitmapLock) {
+            val src = frontBitmap ?: return null
+            if (src.isRecycled || src.width <= 0 || src.height <= 0) return null
+            val scale = if (src.width > maxWidth) maxWidth.toFloat() / src.width.toFloat() else 1f
+            val dstW = (src.width * scale).toInt().coerceAtLeast(1)
+            val dstH = (src.height * scale).toInt().coerceAtLeast(1)
+            return Bitmap.createScaledBitmap(src, dstW, dstH, true)
+        }
+    }
+
     fun setPad1State(buttonsMask: Int) {
         pendingPadMask.set(buttonsMask)
     }

@@ -10,6 +10,8 @@
 namespace soleil {
 
 class AudioSubsystem;
+class StateWriter;
+class StateReader;
 
 // Mapa de memoria de 24 bits del procesador Motorola 68000 en Sega Mega Drive:
 // - 0x000000 - 0x1FFFFF : ROM del cartucho (2 MB en Soleil)
@@ -86,6 +88,9 @@ public:
     void loadSram(const uint8_t* data, size_t size);
     bool isSramDirty() const;
     void clearSramDirty();
+
+    void saveState(StateWriter& w) const;
+    bool loadState(StateReader& r);
 
 private:
     void refreshRomCache();

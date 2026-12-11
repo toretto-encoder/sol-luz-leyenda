@@ -36,6 +36,7 @@ class MainActivity : Activity() {
     private lateinit var engine: NativeEngine
     private lateinit var audioOutput: AudioOutput
     private lateinit var bsoPlayer: BsoPlayer
+    private lateinit var saveStateManager: SaveStateManager
 
     private lateinit var rootFrame: FrameLayout
     private lateinit var gameRootLayout: FrameLayout
@@ -51,6 +52,7 @@ class MainActivity : Activity() {
     private lateinit var statusText: TextView
     private lateinit var inGameMenuHintView: TextView
     private lateinit var resumeGameButton: Button
+    private lateinit var saveStatesButton: Button
     private lateinit var gameControlsButton: Button
     private lateinit var debugButton: Button
     private lateinit var resetButton: Button
@@ -137,6 +139,7 @@ class MainActivity : Activity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
 
+        saveStateManager = SaveStateManager(this)
         loadButtonBindings()
         showTouchControls = !hasPhysicalGamepad()
 
@@ -395,6 +398,11 @@ class MainActivity : Activity() {
             setOnClickListener { setFullscreen(true) }
         }
 
+        // Fila 0: Guardado rápido (Save States con miniaturas)
+        saveStatesButton = createGrimoireButton("Guardado rápido (5 ranuras)", "#4ADE80") {
+            openSaveStatesMenu()
+        }
+
         // Fila 1: Controles del juego | BSO
         gameControlsButton = createGrimoireButton("Controles del juego", "#7DD3FC") {
             openGameActionRemapMenu(activeSlot)
@@ -470,6 +478,12 @@ class MainActivity : Activity() {
             }
         )
         grimoireCard.addView(
+            saveStatesButton,
+            LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, dp(38)).apply {
+                bottomMargin = dp(6)
+            }
+        )
+        grimoireCard.addView(
             row1,
             LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT).apply {
                 bottomMargin = dp(6)
@@ -536,6 +550,106 @@ class MainActivity : Activity() {
             viewportView.resetTiming()
             setFullscreen(true)
             Toast.makeText(this, "Consola reiniciada.", Toast.LENGTH_SHORT).show()
+        }
+    }
+
+    private fun openSaveStatesMenu(initialSelection: Int = 0) {
+        val loaded = viewportView.withEngineLock { engine.isRomLoaded() }
+        if (!loaded) {
+            Toast.makeText(this, "Carga una ROM primero.", Toast.LENGTH_SHORT).show()
+            return
+        }
+        val slots = saveStateManager.listSlots(activeSlot)
+        GrimoireDialog.showSaveStates(
+            activity = this,
+            gameSlot = activeSlot,
+            slots = slots,
+            thumbnailLoader = { info -> saveStateManager.loadThumbnail(info) },
+            initialSelection = initialSelection
+        ) { slotInfo, selectedIdx ->
+            if (!slotInfo.exists) {
+                saveStateToSlot(slotInfo.slotIndex, reopenAtSelection = selectedIdx)
+            } else {
+                val actions = listOf(
+                    "▶  Cargar partida",
+                    "Guardar / sobrescribir aquí",
+                    "Borrar ranura"
+                )
+                GrimoireDialog.showList(
+                    activity = this,
+                    title = "Ranura ${slotInfo.slotIndex} · ${activeSlot.title}",
+                    subtitle = slotInfo.formattedDate(),
+                    items = actions,
+                    initialSelection = 0
+                ) { actionIdx ->
+                    when (actionIdx) {
+                        0 -> loadStateFromSlot(slotInfo.slotIndex)
+                        1 -> saveStateToSlot(slotInfo.slotIndex, reopenAtSelection = selectedIdx)
+                        2 -> {
+                            GrimoireDialog.showConfirm(
+                                activity = this,
+                                title = "Borrar Ranura ${slotInfo.slotIndex}",
+                                message = "¿Seguro que quieres eliminar el guardado rápido de la Ranura ${slotInfo.slotIndex}?",
+                                confirmLabel = "Borrar"
+                            ) {
+                                saveStateManager.deleteSlot(activeSlot, slotInfo.slotIndex)
+                                Toast.makeText(
+                                    this,
+                                    "Ranura ${slotInfo.slotIndex} borrada.",
+                                    Toast.LENGTH_SHORT
+                                ).show()
+                                openSaveStatesMenu(initialSelection = selectedIdx)
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    private fun saveStateToSlot(slotIndex: Int, reopenAtSelection: Int? = null) {
+        val thumb = viewportView.captureThumbnailBitmap(240)
+        val stateBytes = viewportView.withEngineLock {
+            engine.saveState()
+        }
+        val savedOk = if (stateBytes != null) {
+            saveStateManager.saveSlot(activeSlot, slotIndex, stateBytes, thumb)
+        } else {
+            false
+        }
+        thumb?.recycle()
+        if (savedOk) {
+            Toast.makeText(this, "Guardado en Ranura $slotIndex.", Toast.LENGTH_SHORT).show()
+            if (reopenAtSelection != null) {
+                openSaveStatesMenu(initialSelection = reopenAtSelection)
+            }
+        } else {
+            Toast.makeText(this, "Error al guardar en la Ranura $slotIndex.", Toast.LENGTH_SHORT).show()
+        }
+    }
+
+    private fun loadStateFromSlot(slotIndex: Int) {
+        val bytes = saveStateManager.readSlotBytes(activeSlot, slotIndex)
+        if (bytes == null) {
+            Toast.makeText(this, "La Ranura $slotIndex está vacía.", Toast.LENGTH_SHORT).show()
+            return
+        }
+        bsoPlayer.stopPlayback()
+        val loadedOk = viewportView.withEngineLock {
+            engine.loadState(bytes)
+        }
+        if (loadedOk) {
+            lastReportedRoomId = -2
+            lastReportedBgmId = -2
+            viewportView.resetTiming()
+            setFullscreen(true)
+            Toast.makeText(this, "Ranura $slotIndex cargada.", Toast.LENGTH_SHORT).show()
+        } else {
+            Toast.makeText(
+                this,
+                "No se pudo cargar la Ranura $slotIndex (archivo incompatible o dañado).",
+                Toast.LENGTH_LONG
+            ).show()
         }
     }
 
@@ -1390,6 +1504,7 @@ class MainActivity : Activity() {
     private fun getGrimoireNavGrid(): List<List<Button>> {
         val rows = mutableListOf<List<Button>>()
         rows.add(listOf(resumeGameButton))
+        rows.add(listOf(saveStatesButton))
         val row1 = listOf(gameControlsButton, bsoButton).filter { it.visibility == View.VISIBLE }
         if (row1.isNotEmpty()) rows.add(row1)
         rows.add(listOf(aspectMenuButton))
@@ -1419,6 +1534,7 @@ class MainActivity : Activity() {
         resumeGameButton.setTextColor(TrinidadTheme.gemButtonTextColor(activeSlot))
         resumeGameButton.background = TrinidadTheme.playButtonDrawable(this, activeSlot, romReady = true)
         resumeGameButton.alpha = 0.84f
+        saveStatesButton.background = TrinidadTheme.grimoireActionRowDrawable(this, selected = false)
         gameControlsButton.background = TrinidadTheme.grimoireActionRowDrawable(this, selected = false)
         aspectMenuButton.background = TrinidadTheme.grimoireActionRowDrawable(this, selected = false)
         resetButton.background = TrinidadTheme.grimoireActionRowDrawable(this, selected = false)

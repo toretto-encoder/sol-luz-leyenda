@@ -5,6 +5,9 @@
 
 namespace soleil {
 
+class StateWriter;
+class StateReader;
+
 // Generador de sonido programable Texas Instruments SN76489 (PSG de Sega Mega Drive):
 // 3 canales de onda cuadrada + 1 canal de ruido (LFSR de 16 bits con taps 0x0009).
 class Psg {
@@ -18,6 +21,9 @@ public:
     // Avanza el reloj del PSG el tiempo equivalente a 1 muestra de salida (p. ej. 44100 Hz)
     // y devuelve una muestra mono firmada lista para mezclar en estereo.
     int32_t generateSample(double outputRateHz);
+
+    void saveState(StateWriter& w) const;
+    bool loadState(StateReader& r);
 
 private:
     void stepTick();

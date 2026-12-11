@@ -5,6 +5,8 @@
 namespace soleil {
 
 class MemoryBus;
+class StateWriter;
+class StateReader;
 
 // Wrapper modular del procesador Motorola 68000 (impulsado por Musashi, licencia MIT).
 // Ejecuta el codigo de Mega Drive y permite registrar interrupciones V-Int (nivel 6)
@@ -28,6 +30,9 @@ public:
 
     // Llamado internamente por el callback de reconocimiento de interrupcion de Musashi.
     int onInterruptAck(int level);
+
+    void saveState(StateWriter& w) const;
+    bool loadState(StateReader& r);
 
 private:
     void syncIrqLine();

@@ -1,6 +1,7 @@
 #include "soleil/cpu_68k.h"
 
 #include "soleil/memory_bus.h"
+#include "soleil/state_stream.h"
 
 extern "C" {
 #include "m68k.h"
@@ -146,6 +147,82 @@ uint32_t Cpu68k::getPc() const {
 
 uint32_t Cpu68k::getSr() const {
     return initialized_ ? static_cast<uint32_t>(m68k_get_reg(nullptr, M68K_REG_SR)) : 0U;
+}
+
+void Cpu68k::saveState(StateWriter& w) const {
+    static constexpr m68k_register_t kDataRegs[8] = {
+        M68K_REG_D0, M68K_REG_D1, M68K_REG_D2, M68K_REG_D3,
+        M68K_REG_D4, M68K_REG_D5, M68K_REG_D6, M68K_REG_D7
+    };
+    static constexpr m68k_register_t kAddrRegs[8] = {
+        M68K_REG_A0, M68K_REG_A1, M68K_REG_A2, M68K_REG_A3,
+        M68K_REG_A4, M68K_REG_A5, M68K_REG_A6, M68K_REG_A7
+    };
+    for (int i = 0; i < 8; ++i) {
+        w.writeU32(initialized_ ? static_cast<uint32_t>(m68k_get_reg(nullptr, kDataRegs[i])) : 0U);
+    }
+    for (int i = 0; i < 8; ++i) {
+        w.writeU32(initialized_ ? static_cast<uint32_t>(m68k_get_reg(nullptr, kAddrRegs[i])) : 0U);
+    }
+    w.writeU32(initialized_ ? static_cast<uint32_t>(m68k_get_reg(nullptr, M68K_REG_PC)) : 0U);
+    w.writeU32(initialized_ ? static_cast<uint32_t>(m68k_get_reg(nullptr, M68K_REG_SR)) : 0U);
+    w.writeU32(initialized_ ? static_cast<uint32_t>(m68k_get_reg(nullptr, M68K_REG_USP)) : 0U);
+    w.writeU32(initialized_ ? static_cast<uint32_t>(m68k_get_reg(nullptr, M68K_REG_ISP)) : 0U);
+    w.writeU32(initialized_ ? static_cast<uint32_t>(m68k_get_reg(nullptr, M68K_REG_PPC)) : 0U);
+    w.writeU32(initialized_ ? static_cast<uint32_t>(m68k_get_reg(nullptr, M68K_REG_IR)) : 0U);
+    w.writeU8(pendingIrqMask_);
+}
+
+bool Cpu68k::loadState(StateReader& r) {
+    uint32_t d[8]{};
+    uint32_t a[8]{};
+    uint32_t pc = 0U;
+    uint32_t sr = 0U;
+    uint32_t usp = 0U;
+    uint32_t isp = 0U;
+    uint32_t ppc = 0U;
+    uint32_t ir = 0U;
+    uint8_t irqMask = 0U;
+
+    for (int i = 0; i < 8; ++i) {
+        if (!r.readU32(d[i])) return false;
+    }
+    for (int i = 0; i < 8; ++i) {
+        if (!r.readU32(a[i])) return false;
+    }
+    if (!r.readU32(pc) || !r.readU32(sr) || !r.readU32(usp) || !r.readU32(isp) ||
+        !r.readU32(ppc) || !r.readU32(ir) || !r.readU8(irqMask)) {
+        return false;
+    }
+
+    reset();
+
+    static constexpr m68k_register_t kDataRegs[8] = {
+        M68K_REG_D0, M68K_REG_D1, M68K_REG_D2, M68K_REG_D3,
+        M68K_REG_D4, M68K_REG_D5, M68K_REG_D6, M68K_REG_D7
+    };
+    static constexpr m68k_register_t kAddrRegs[8] = {
+        M68K_REG_A0, M68K_REG_A1, M68K_REG_A2, M68K_REG_A3,
+        M68K_REG_A4, M68K_REG_A5, M68K_REG_A6, M68K_REG_A7
+    };
+    for (int i = 0; i < 8; ++i) {
+        m68k_set_reg(kDataRegs[i], d[i]);
+    }
+    for (int i = 0; i < 7; ++i) {
+        m68k_set_reg(kAddrRegs[i], a[i]);
+    }
+    // Restaurar SR antes que USP/ISP/A7 para que el puntero de pila activo quede exacto.
+    m68k_set_reg(M68K_REG_SR, sr);
+    m68k_set_reg(M68K_REG_USP, usp);
+    m68k_set_reg(M68K_REG_ISP, isp);
+    m68k_set_reg(M68K_REG_A7, a[7]);
+    m68k_set_reg(M68K_REG_PC, pc);
+    m68k_set_reg(M68K_REG_PPC, ppc);
+    m68k_set_reg(M68K_REG_IR, ir);
+
+    pendingIrqMask_ = irqMask;
+    syncIrqLine();
+    return true;
 }
 
 } // namespace soleil

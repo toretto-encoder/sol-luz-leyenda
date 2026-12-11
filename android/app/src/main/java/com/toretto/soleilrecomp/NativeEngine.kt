@@ -21,7 +21,7 @@ enum class GameSlot(
     SOLEIL(
         gameId = 1,
         title = "Soleil",
-        shortTitle = "Soleil 9L",
+        shortTitle = "Soleil 9M",
         subtitle = "Nextech · 1994",
         romFileName = "soleil_local_rom.bin",
         sramFileName = "soleil_save.srm",
@@ -30,7 +30,7 @@ enum class GameSlot(
     STORY_OF_THOR(
         gameId = 2,
         title = "The Story of Thor",
-        shortTitle = "Thor 9L",
+        shortTitle = "Thor 9M",
         subtitle = "Ancient · 1994",
         romFileName = "thor_local_rom.bin",
         sramFileName = "thor_save.srm",
@@ -39,7 +39,7 @@ enum class GameSlot(
     LIGHT_CRUSADER(
         gameId = 3,
         title = "Light Crusader",
-        shortTitle = "Light 9L",
+        shortTitle = "Light 9M",
         subtitle = "Treasure · 1995",
         romFileName = "lightcrusader_local_rom.bin",
         sramFileName = "lightcrusader_save.srm",
@@ -197,6 +197,12 @@ class NativeEngine {
         }
     }
 
+    fun saveState(): ByteArray? =
+        if (nativeHandle != 0L) nativeSaveState(nativeHandle) else null
+
+    fun loadState(stateBytes: ByteArray): Boolean =
+        if (nativeHandle != 0L) nativeLoadState(nativeHandle, stateBytes) else false
+
     fun drainAudioPcm(outBuffer: ShortArray): Int =
         if (nativeHandle != 0L) nativeDrainAudioPcm(nativeHandle, outBuffer) else 0
 
@@ -296,6 +302,8 @@ class NativeEngine {
     private external fun nativeExportSram(handle: Long): ByteArray?
     private external fun nativeIsSramDirty(handle: Long): Boolean
     private external fun nativeClearSramDirty(handle: Long)
+    private external fun nativeSaveState(handle: Long): ByteArray?
+    private external fun nativeLoadState(handle: Long, stateBytes: ByteArray): Boolean
     private external fun nativeDrainAudioPcm(handle: Long, outBuffer: ShortArray): Int
     private external fun nativeSetBgmMuted(handle: Long, muted: Boolean)
     private external fun nativeGetCurrentBgmId(handle: Long): Int

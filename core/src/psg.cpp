@@ -1,4 +1,5 @@
 #include "soleil/psg.h"
+#include "soleil/state_stream.h"
 
 namespace soleil {
 
@@ -145,6 +146,42 @@ int32_t Psg::generateSample(double outputRateHz) {
     const int noiseOut = (lfsr_ & 1U) ? 1 : -1;
     mix += noiseOut * kPsgVolumeTable[volumeRegs_[3] & 0x0FU];
     return mix;
+}
+
+void Psg::saveState(StateWriter& w) const {
+    w.writeDouble(tickAccum_);
+    for (int i = 0; i < 4; ++i) w.writeU16(toneRegs_[i]);
+    for (int i = 0; i < 4; ++i) w.writeU8(volumeRegs_[i]);
+    for (int i = 0; i < 4; ++i) w.writeI32(counters_[i]);
+    for (int i = 0; i < 4; ++i) w.writeI32(outputs_[i]);
+    w.writeU8(latchedChannel_);
+    w.writeBool(latchedVolume_);
+    w.writeU16(lfsr_);
+}
+
+bool Psg::loadState(StateReader& r) {
+    if (!r.readDouble(tickAccum_)) return false;
+    for (int i = 0; i < 4; ++i) {
+        if (!r.readU16(toneRegs_[i])) return false;
+    }
+    for (int i = 0; i < 4; ++i) {
+        if (!r.readU8(volumeRegs_[i])) return false;
+    }
+    for (int i = 0; i < 4; ++i) {
+        int32_t c = 1;
+        if (!r.readI32(c)) return false;
+        counters_[i] = c;
+    }
+    for (int i = 0; i < 4; ++i) {
+        int32_t o = 1;
+        if (!r.readI32(o)) return false;
+        outputs_[i] = (o >= 0) ? 1 : -1;
+    }
+    if (!r.readU8(latchedChannel_)) return false;
+    latchedChannel_ &= 0x03U;
+    if (!r.readBool(latchedVolume_)) return false;
+    if (!r.readU16(lfsr_)) return false;
+    return true;
 }
 
 } // namespace soleil

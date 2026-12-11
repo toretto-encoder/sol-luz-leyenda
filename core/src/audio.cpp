@@ -1,6 +1,7 @@
 #include "soleil/audio.h"
 
 #include "soleil/memory_bus.h"
+#include "soleil/state_stream.h"
 
 #include "ymfm_opn.h"
 
@@ -20,6 +21,16 @@ public:
     void resetTimers() {
         timerRemaining_[0] = -1;
         timerRemaining_[1] = -1;
+    }
+
+    int32_t getTimerRemaining(uint32_t tnum) const {
+        return tnum < 2 ? timerRemaining_[tnum] : -1;
+    }
+
+    void setTimerRemaining(uint32_t tnum, int32_t val) {
+        if (tnum < 2) {
+            timerRemaining_[tnum] = val;
+        }
     }
 
     void ymfm_set_timer(uint32_t tnum, int32_t duration_in_clocks) override {
@@ -775,6 +786,123 @@ size_t AudioSubsystem::drainPcm(int16_t* outSamples, size_t maxSamples) {
 
 void AudioSubsystem::clearPcmBuffer() {
     pcmQueue_.clear();
+}
+
+void AudioSubsystem::saveState(StateWriter& w) const {
+    w.writeBytes(z80Ram_.data(), z80Ram_.size());
+    w.writeBool(isPal_);
+    w.writeBool(z80BusRequested_);
+    w.writeBool(z80Reset_);
+    w.writeU32(z80Bank_);
+
+    w.writeDouble(ymCycleAccum_);
+    w.writeDouble(resampleAccum_);
+    w.writeI32(prevYmL_);
+    w.writeI32(prevYmR_);
+    w.writeI32(currYmL_);
+    w.writeI32(currYmR_);
+
+    w.writeI32(currentBgmId_);
+    w.writeI32(savedThorBgmId_);
+    w.writeBool(bgmPaused_);
+    w.writeU8(ymReg0_);
+    w.writeU8(ymReg1_);
+    w.writeBytes(ymShadowReg_[0].data(), ymShadowReg_[0].size());
+    w.writeBytes(ymShadowReg_[1].data(), ymShadowReg_[1].size());
+
+    // Z80 CPU struct (guardamos tamano y restauramos callbacks al cargar)
+    z80 cpuCopy = impl_->cpu;
+    cpuCopy.userdata = nullptr;
+    cpuCopy.read_byte = nullptr;
+    cpuCopy.write_byte = nullptr;
+    cpuCopy.port_in = nullptr;
+    cpuCopy.port_out = nullptr;
+    w.writeU32(static_cast<uint32_t>(sizeof(z80)));
+    w.writeBytes(&cpuCopy, sizeof(z80));
+
+    // YM2612 (ymfm) + timers
+    w.writeI32(impl_->ymIntf.getTimerRemaining(0));
+    w.writeI32(impl_->ymIntf.getTimerRemaining(1));
+    std::vector<uint8_t> ymBlob;
+    {
+        ymfm::ymfm_saved_state ymState(ymBlob, true);
+        impl_->ym2612.save_restore(ymState);
+    }
+    w.writeBlob(ymBlob);
+
+    // PSG SN76489
+    psg_.saveState(w);
+}
+
+bool AudioSubsystem::loadState(StateReader& r) {
+    const bool keepMuteBgm = muteBgmChannels_;
+
+    if (!r.readBytes(z80Ram_.data(), z80Ram_.size())) return false;
+    bool pal = false;
+    if (!r.readBool(pal)) return false;
+    setClockMode(pal);
+
+    if (!r.readBool(z80BusRequested_) || !r.readBool(z80Reset_) || !r.readU32(z80Bank_)) {
+        return false;
+    }
+    if (!r.readDouble(ymCycleAccum_) || !r.readDouble(resampleAccum_) ||
+        !r.readI32(prevYmL_) || !r.readI32(prevYmR_) ||
+        !r.readI32(currYmL_) || !r.readI32(currYmR_)) {
+        return false;
+    }
+    int32_t bgmId = 0;
+    int32_t savedThorId = 0;
+    if (!r.readI32(bgmId) || !r.readI32(savedThorId) || !r.readBool(bgmPaused_) ||
+        !r.readU8(ymReg0_) || !r.readU8(ymReg1_)) {
+        return false;
+    }
+    currentBgmId_ = bgmId;
+    savedThorBgmId_ = savedThorId;
+
+    if (!r.readBytes(ymShadowReg_[0].data(), ymShadowReg_[0].size()) ||
+        !r.readBytes(ymShadowReg_[1].data(), ymShadowReg_[1].size())) {
+        return false;
+    }
+
+    uint32_t z80Size = 0U;
+    if (!r.readU32(z80Size) || z80Size != static_cast<uint32_t>(sizeof(z80))) {
+        return false;
+    }
+    if (!r.readBytes(&impl_->cpu, sizeof(z80))) {
+        return false;
+    }
+    impl_->cpu.userdata = this;
+    impl_->cpu.read_byte = z80ReadCallback;
+    impl_->cpu.write_byte = z80WriteCallback;
+    impl_->cpu.port_in = z80PortInCallback;
+    impl_->cpu.port_out = z80PortOutCallback;
+
+    int32_t timer0 = -1;
+    int32_t timer1 = -1;
+    if (!r.readI32(timer0) || !r.readI32(timer1)) {
+        return false;
+    }
+    std::vector<uint8_t> ymBlob;
+    if (!r.readBlob(ymBlob)) {
+        return false;
+    }
+    {
+        ymfm::ymfm_saved_state ymState(ymBlob, false);
+        impl_->ym2612.save_restore(ymState);
+    }
+    impl_->ymIntf.setTimerRemaining(0, timer0);
+    impl_->ymIntf.setTimerRemaining(1, timer1);
+
+    if (!psg_.loadState(r)) {
+        return false;
+    }
+
+    pcmQueue_.clear();
+    ++bgmChangeSeq_;
+    // Re-aplicar preferencia actual de BSO remasterizada/original del usuario
+    muteBgmChannels_ = !keepMuteBgm;
+    setMuteBgmChannels(keepMuteBgm);
+    return true;
 }
 
 } // namespace soleil

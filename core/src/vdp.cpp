@@ -3,6 +3,7 @@
 #include "soleil/cpu_68k.h"
 #include "soleil/memory_bus.h"
 #include "soleil/rom.h"
+#include "soleil/state_stream.h"
 
 #include <algorithm>
 #include <cstdio>
@@ -4741,6 +4742,67 @@ void Vdp::renderScanline(int mdY, uint8_t* rgbaOut, int outW, int outH) const {
             }
         }
     }
+}
+
+void Vdp::saveState(StateWriter& w) const {
+    w.writeBytes(vram_.data(), vram_.size());
+    for (size_t i = 0; i < cram_.size(); ++i) {
+        w.writeU16(cram_[i]);
+    }
+    for (size_t i = 0; i < vsram_.size(); ++i) {
+        w.writeU16(vsram_[i]);
+    }
+    w.writeBytes(regs_.data(), regs_.size());
+
+    w.writeBool(palMode_);
+    w.writeBool(vblankActive_);
+    w.writeBool(hblankActive_);
+    w.writeBool(vIntFlag_);
+    w.writeI32(currentScanline_);
+    w.writeI32(hIntCounter_);
+
+    w.writeBool(controlLatch_);
+    w.writeU16(firstControlWord_);
+    w.writeU8(commandCode_);
+    w.writeU16(addressReg_);
+    w.writeBool(dmaFillPending_);
+    w.writeU32(thorAnimTick_);
+    w.writeBool(lcMapScreenActive_);
+}
+
+bool Vdp::loadState(StateReader& r) {
+    if (!r.readBytes(vram_.data(), vram_.size())) return false;
+    for (size_t i = 0; i < cram_.size(); ++i) {
+        uint16_t color = 0U;
+        if (!r.readU16(color)) return false;
+        writeCramColor(static_cast<uint8_t>(i), color);
+    }
+    for (size_t i = 0; i < vsram_.size(); ++i) {
+        if (!r.readU16(vsram_[i])) return false;
+    }
+    if (!r.readBytes(regs_.data(), regs_.size())) return false;
+
+    int32_t scanline = 0;
+    int32_t hintCnt = 0;
+    if (!r.readBool(palMode_) || !r.readBool(vblankActive_) || !r.readBool(hblankActive_) ||
+        !r.readBool(vIntFlag_) || !r.readI32(scanline) || !r.readI32(hintCnt) ||
+        !r.readBool(controlLatch_) || !r.readU16(firstControlWord_) || !r.readU8(commandCode_) ||
+        !r.readU16(addressReg_) || !r.readBool(dmaFillPending_) || !r.readU32(thorAnimTick_) ||
+        !r.readBool(lcMapScreenActive_)) {
+        return false;
+    }
+    currentScanline_ = scanline;
+    hIntCounter_ = hintCnt;
+
+    // Limpiar caches transitorios de renderizado extendido (se recalculan en el siguiente fotograma)
+    mapCtx_ = {};
+    thorCtx_ = {};
+    lcCtx_ = {};
+    lcHasSavedWram_ = false;
+    menuWallMode_ = MenuWallMode::None;
+    fileSelectExpandFrame_ = false;
+    borderRgb_ = {0, 0, 0};
+    return true;
 }
 
 } // namespace soleil

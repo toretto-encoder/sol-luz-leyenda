@@ -1,6 +1,7 @@
 #include "soleil/memory_bus.h"
 
 #include "soleil/audio.h"
+#include "soleil/state_stream.h"
 
 #include <algorithm>
 #include <cstdlib>
@@ -1234,6 +1235,55 @@ void MemoryBus::write32(uint32_t address, uint32_t value) {
 
     write16(addr, static_cast<uint16_t>(value >> 16));
     write16(addr + 2U, static_cast<uint16_t>(value & 0xFFFFU));
+}
+
+void MemoryBus::saveState(StateWriter& w) const {
+    w.writeBytes(workRam_.data(), workRam_.size());
+    w.writeBytes(sram_.data(), sram_.size());
+    w.writeBool(sramEnabled_);
+    w.writeBool(sramWritable_);
+    w.writeU32(tmssRegister_);
+
+    w.writeU8(ioData1_);
+    w.writeU8(ioData2_);
+    w.writeU8(ioDataExt_);
+    w.writeU8(ioCtrl1_);
+    w.writeU8(ioCtrl2_);
+    w.writeU8(ioCtrlExt_);
+    w.writeBool(pad1SixButtonMode_);
+    w.writeU8(pad1ThCounter_);
+    w.writeU8(pad1IdleLines_);
+
+    w.writeBytes(thorExtSat_.data(), thorExtSat_.size());
+    w.writeU8(thorSoundCmdHi_);
+    w.writeBool(lcDoubleJumpUsed_);
+    w.writeU8(lcMapScreenLatch_);
+    w.writeU16(lcMenuTarget_);
+}
+
+bool MemoryBus::loadState(StateReader& r) {
+    if (!r.readBytes(workRam_.data(), workRam_.size())) return false;
+    if (!r.readBytes(sram_.data(), sram_.size())) return false;
+    if (!r.readBool(sramEnabled_) || !r.readBool(sramWritable_) || !r.readU32(tmssRegister_)) {
+        return false;
+    }
+    if (!r.readU8(ioData1_) || !r.readU8(ioData2_) || !r.readU8(ioDataExt_) ||
+        !r.readU8(ioCtrl1_) || !r.readU8(ioCtrl2_) || !r.readU8(ioCtrlExt_) ||
+        !r.readBool(pad1SixButtonMode_) || !r.readU8(pad1ThCounter_) || !r.readU8(pad1IdleLines_)) {
+        return false;
+    }
+    if (!r.readBytes(thorExtSat_.data(), thorExtSat_.size())) return false;
+    if (!r.readU8(thorSoundCmdHi_) || !r.readBool(lcDoubleJumpUsed_) ||
+        !r.readU8(lcMapScreenLatch_) || !r.readU16(lcMenuTarget_)) {
+        return false;
+    }
+    // Limpiar entradas/warps transitorios para evitar disparos accidentales al cargar
+    thorWarpPending_ = false;
+    thorPendingBgmCmd_ = 0U;
+    lcXyzPressed_ = 0U;
+    lcXyzLatched_ = 0U;
+    lcPrevXyzBits_ = 0U;
+    return true;
 }
 
 } // namespace soleil

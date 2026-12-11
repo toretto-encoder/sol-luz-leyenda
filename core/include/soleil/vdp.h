@@ -9,6 +9,8 @@ namespace soleil {
 class Cpu68k;
 class MemoryBus;
 class RomImage;
+class StateWriter;
+class StateReader;
 
 // Procesador de video VDP de Sega Mega Drive:
 // - 64 KB VRAM, 64 colores CRAM (9-bit), 40 entradas VSRAM, 24 registros.
@@ -54,6 +56,9 @@ public:
     void writeControl16(uint16_t value, MemoryBus& bus);
 
     void renderScanline(int mdY, uint8_t* rgbaOut, int outW, int outH) const;
+
+    void saveState(StateWriter& w) const;
+    bool loadState(StateReader& r);
 
     static void decodeMdColor(uint16_t mdColor, uint8_t& r, uint8_t& g, uint8_t& b);
 

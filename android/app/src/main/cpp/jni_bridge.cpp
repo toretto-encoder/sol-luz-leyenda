@@ -379,6 +379,55 @@ Java_com_toretto_soleilrecomp_NativeEngine_nativeClearSramDirty(JNIEnv*, jobject
     }
 }
 
+JNIEXPORT jbyteArray JNICALL
+Java_com_toretto_soleilrecomp_NativeEngine_nativeSaveState(JNIEnv* env, jobject, jlong handle) {
+    auto* engine = fromHandle(handle);
+    if (engine == nullptr) {
+        return nullptr;
+    }
+    const std::vector<uint8_t> state = engine->saveState();
+    if (state.empty()) {
+        return nullptr;
+    }
+    jbyteArray out = env->NewByteArray(static_cast<jsize>(state.size()));
+    if (out != nullptr) {
+        env->SetByteArrayRegion(
+            out,
+            0,
+            static_cast<jsize>(state.size()),
+            reinterpret_cast<const jbyte*>(state.data())
+        );
+    }
+    return out;
+}
+
+JNIEXPORT jboolean JNICALL
+Java_com_toretto_soleilrecomp_NativeEngine_nativeLoadState(
+    JNIEnv* env,
+    jobject,
+    jlong handle,
+    jbyteArray stateBytes
+) {
+    auto* engine = fromHandle(handle);
+    if (engine == nullptr || stateBytes == nullptr) {
+        return JNI_FALSE;
+    }
+    const jsize len = env->GetArrayLength(stateBytes);
+    if (len <= 0) {
+        return JNI_FALSE;
+    }
+    jbyte* raw = env->GetByteArrayElements(stateBytes, nullptr);
+    if (raw == nullptr) {
+        return JNI_FALSE;
+    }
+    const bool ok = engine->loadState(
+        reinterpret_cast<const uint8_t*>(raw),
+        static_cast<size_t>(len)
+    );
+    env->ReleaseByteArrayElements(stateBytes, raw, JNI_ABORT);
+    return ok ? JNI_TRUE : JNI_FALSE;
+}
+
 JNIEXPORT jint JNICALL
 Java_com_toretto_soleilrecomp_NativeEngine_nativeDrainAudioPcm(
     JNIEnv* env,

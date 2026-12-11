@@ -60,6 +60,10 @@ public:
     bool isSramDirty() const;
     void clearSramDirty();
 
+    // Save States (guardado rapido del estado completo de la consola)
+    std::vector<uint8_t> saveState() const;
+    bool loadState(const uint8_t* data, size_t size);
+
     // Audio PCM estereo a 44100 Hz
     size_t drainAudioPcm(int16_t* outSamples, size_t maxSamples);
 

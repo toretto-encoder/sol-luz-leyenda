@@ -11,6 +11,8 @@
 namespace soleil {
 
 class MemoryBus;
+class StateWriter;
+class StateReader;
 
 enum class BgmDriverMode : int {
     None = 0,
@@ -73,6 +75,9 @@ public:
     // Metodos internos usados por los callbacks de memoria del Z80
     uint8_t z80ReadByte(uint16_t addr);
     void z80WriteByte(uint16_t addr, uint8_t value);
+
+    void saveState(StateWriter& w) const;
+    bool loadState(StateReader& r);
 
 private:
     void resetZ80Cpu();

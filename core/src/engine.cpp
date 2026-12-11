@@ -1,4 +1,5 @@
 #include "soleil/engine.h"
+#include "soleil/state_stream.h"
 
 #include <algorithm>
 #include <cmath>
@@ -642,6 +643,109 @@ void Engine::renderDiagnosticPattern() {
             }
         }
     }
+}
+
+namespace {
+
+constexpr char kStateMagic[8] = {'S', 'L', 'L', 'S', 'T', 'A', 'T', 'E'};
+constexpr uint32_t kStateVersion = 1U;
+constexpr size_t kStateHeaderBytes = 24U; // 8 magic + 4 version + 4 gameId + 2 checksum + 2 reserved + 4 fnv1a
+
+uint32_t computeFnv1a32(const uint8_t* data, size_t size) {
+    uint32_t h = 2166136261U;
+    for (size_t i = 0; i < size; ++i) {
+        h ^= data[i];
+        h *= 16777619U;
+    }
+    return h;
+}
+
+} // namespace
+
+std::vector<uint8_t> Engine::saveState() const {
+    if (!rom_.isLoaded()) {
+        return {};
+    }
+
+    std::vector<uint8_t> payload;
+    payload.reserve(160U * 1024U);
+    StateWriter pw(payload);
+
+    pw.writeU64(frameCounter_);
+    pw.writeDouble(z80CycleAccum_);
+    bus_.saveState(pw);
+    vdp_.saveState(pw);
+    audio_.saveState(pw);
+    cpu_.saveState(pw);
+
+    const uint32_t hash = computeFnv1a32(payload.data(), payload.size());
+
+    std::vector<uint8_t> out;
+    out.reserve(kStateHeaderBytes + payload.size());
+    StateWriter hw(out);
+    hw.writeBytes(kStateMagic, sizeof(kStateMagic));
+    hw.writeU32(kStateVersion);
+    hw.writeU32(static_cast<uint32_t>(rom_.header().gameId));
+    hw.writeU16(rom_.header().headerChecksum);
+    hw.writeU16(0U);
+    hw.writeU32(hash);
+    hw.writeBytes(payload.data(), payload.size());
+    return out;
+}
+
+bool Engine::loadState(const uint8_t* data, size_t size) {
+    if (!rom_.isLoaded() || data == nullptr || size <= kStateHeaderBytes) {
+        return false;
+    }
+
+    StateReader hr(data, kStateHeaderBytes);
+    char magic[8]{};
+    uint32_t version = 0U;
+    uint32_t gameId = 0U;
+    uint16_t romChecksum = 0U;
+    uint16_t reserved = 0U;
+    uint32_t expectedHash = 0U;
+
+    if (!hr.readBytes(magic, sizeof(magic)) ||
+        std::memcmp(magic, kStateMagic, sizeof(kStateMagic)) != 0 ||
+        !hr.readU32(version) || version != kStateVersion ||
+        !hr.readU32(gameId) || gameId != static_cast<uint32_t>(rom_.header().gameId) ||
+        !hr.readU16(romChecksum) || romChecksum != rom_.header().headerChecksum ||
+        !hr.readU16(reserved) ||
+        !hr.readU32(expectedHash)) {
+        return false;
+    }
+
+    const uint8_t* payloadPtr = data + kStateHeaderBytes;
+    const size_t payloadSize = size - kStateHeaderBytes;
+    if (computeFnv1a32(payloadPtr, payloadSize) != expectedHash) {
+        return false;
+    }
+
+    StateReader pr(payloadPtr, payloadSize);
+    uint64_t savedFrameCounter = 0U;
+    double savedZ80Accum = 0.0;
+    if (!pr.readU64(savedFrameCounter) || !pr.readDouble(savedZ80Accum)) {
+        return false;
+    }
+    if (!bus_.loadState(pr)) return false;
+    if (!vdp_.loadState(pr)) return false;
+    if (!audio_.loadState(pr)) return false;
+    if (!cpu_.loadState(pr)) return false;
+
+    frameCounter_ = savedFrameCounter;
+    z80CycleAccum_ = savedZ80Accum;
+
+    // Re-sincronizar parches de resolucion actual y flags activos del motor
+    updateRuntimePatches();
+    bus_.setLightCrusaderGodMode(debugGodMode_);
+    bus_.setLightCrusaderDoubleJump(debugDoubleJump_);
+    bus_.setLightCrusaderNoWind(debugNoWind_);
+    bus_.setLightCrusaderNoIce(debugNoIce_);
+    bus_.setLightCrusaderOpenDoors(debugOpenDoors_);
+    bus_.setDebugOneShot(debugOneShot_);
+    resizeBufferIfNeeded();
+    return true;
 }
 
 } // namespace soleil

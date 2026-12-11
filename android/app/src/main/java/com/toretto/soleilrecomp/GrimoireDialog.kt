@@ -2,9 +2,11 @@ package com.toretto.soleilrecomp
 
 import android.app.Activity
 import android.app.Dialog
+import android.graphics.Bitmap
 import android.graphics.Color
 import android.graphics.Typeface
 import android.graphics.drawable.ColorDrawable
+import android.graphics.drawable.GradientDrawable
 import android.os.Build
 import android.util.TypedValue
 import android.view.Gravity
@@ -17,6 +19,8 @@ import android.view.WindowInsets
 import android.view.WindowInsetsController
 import android.view.WindowManager
 import android.widget.Button
+import android.widget.FrameLayout
+import android.widget.ImageView
 import android.widget.LinearLayout
 import android.widget.ScrollView
 import android.widget.TextView
@@ -729,6 +733,307 @@ object GrimoireDialog {
                 false
             }
         }
+        showImmersive(dialog)
+        return dialog
+    }
+
+    fun showSaveStates(
+        activity: Activity,
+        gameSlot: GameSlot,
+        slots: List<SaveSlotInfo>,
+        thumbnailLoader: (SaveSlotInfo) -> Bitmap?,
+        initialSelection: Int = 0,
+        onSlotActivated: (SaveSlotInfo, Int) -> Unit
+    ): Dialog {
+        val dialog = createBaseDialog(activity)
+        val card = buildCardContainer(activity).apply {
+            background = TrinidadTheme.grimoirePanelDrawable(activity, gameSlot)
+        }
+        addHeader(
+            activity,
+            card,
+            "Guardado rápido · ${gameSlot.title}",
+            "Elige ranura (libre: guardar · ocupada: cargar / sobrescribir)"
+        )
+
+        val scroll = ScrollView(activity).apply {
+            isVerticalScrollBarEnabled = false
+            disableSystemHighlight(this)
+        }
+        val listLayout = LinearLayout(activity).apply {
+            orientation = LinearLayout.VERTICAL
+        }
+
+        val loadedBitmaps = mutableListOf<Bitmap>()
+        val rowViews = mutableListOf<LinearLayout>()
+        val rowTitles = mutableListOf<TextView>()
+        val rowBadges = mutableListOf<TextView>()
+        var selectedIdx = initialSelection.coerceIn(0, slots.size)
+
+        val closeBtn = Button(activity).apply {
+            text = "Cerrar"
+            isAllCaps = false
+            setTextSize(TypedValue.COMPLEX_UNIT_SP, 12.5f)
+            setTypeface(typeface, Typeface.BOLD)
+            disableSystemHighlight(this)
+            setOnClickListener { dialog.dismiss() }
+        }
+
+        fun refreshSelection() {
+            val totalCount = rowViews.size + 1
+            if (selectedIdx !in 0 until totalCount) selectedIdx = 0
+
+            rowViews.forEachIndexed { idx, row ->
+                val isSel = (idx == selectedIdx)
+                val info = slots[idx]
+                row.background = TrinidadTheme.grimoireActionRowDrawable(
+                    activity,
+                    selected = isSel,
+                    accentHex = TrinidadTheme.GOLD_BRIGHT
+                )
+                rowTitles[idx].setTextColor(
+                    Color.parseColor(
+                        if (isSel) TrinidadTheme.GOLD_BRIGHT
+                        else if (info.exists) TrinidadTheme.TEXT_IVORY
+                        else "#A8B0C2"
+                    )
+                )
+                rowBadges[idx].setTextColor(
+                    Color.parseColor(
+                        if (info.exists) {
+                            if (isSel) "#FDE68A" else "#4ADE80"
+                        } else {
+                            if (isSel) "#E2E8F0" else "#7E8799"
+                        }
+                    )
+                )
+            }
+
+            val closeSelected = (selectedIdx == rowViews.size)
+            closeBtn.background = if (closeSelected) {
+                TrinidadTheme.stoneButtonDrawable(
+                    activity,
+                    topHex = "#991B1B",
+                    bottomHex = "#6B1418",
+                    borderHex = TrinidadTheme.GOLD_BRIGHT,
+                    radiusDp = 10f
+                )
+            } else {
+                TrinidadTheme.stoneButtonDrawable(
+                    activity,
+                    topHex = "#5A1A20",
+                    bottomHex = "#380E12",
+                    borderHex = "#B85A5A",
+                    radiusDp = 10f
+                )
+            }
+            closeBtn.setTextColor(Color.parseColor(if (closeSelected) "#FFFFFF" else "#FDE2E2"))
+
+            if (selectedIdx in rowViews.indices) {
+                val target = rowViews[selectedIdx]
+                target.post {
+                    val rect = android.graphics.Rect(0, 0, target.width, target.height)
+                    target.requestRectangleOnScreen(rect, false)
+                }
+            }
+        }
+
+        slots.forEachIndexed { idx, info ->
+            val row = LinearLayout(activity).apply {
+                orientation = LinearLayout.HORIZONTAL
+                gravity = Gravity.CENTER_VERTICAL
+                setPadding(dp(activity, 8), dp(activity, 7), dp(activity, 10), dp(activity, 7))
+                isClickable = true
+                disableSystemHighlight(this)
+                setOnClickListener {
+                    dialog.dismiss()
+                    onSlotActivated(info, idx)
+                }
+            }
+
+            // Marco de miniatura (88x54 dp)
+            val thumbFrame = FrameLayout(activity).apply {
+                background = GradientDrawable().apply {
+                    setColor(Color.parseColor("#0B0E17"))
+                    cornerRadius = dp(activity, 6).toFloat()
+                    setStroke(
+                        dp(activity, 1),
+                        Color.parseColor(if (info.exists) TrinidadTheme.GOLD_MID else "#3A4256")
+                    )
+                }
+                setPadding(dp(activity, 1), dp(activity, 1), dp(activity, 1), dp(activity, 1))
+                clipToOutline = true
+            }
+
+            val bmp = if (info.exists) thumbnailLoader(info) else null
+            if (bmp != null) {
+                loadedBitmaps.add(bmp)
+                val img = ImageView(activity).apply {
+                    setImageBitmap(bmp)
+                    scaleType = ImageView.ScaleType.CENTER_CROP
+                }
+                thumbFrame.addView(
+                    img,
+                    FrameLayout.LayoutParams(
+                        FrameLayout.LayoutParams.MATCH_PARENT,
+                        FrameLayout.LayoutParams.MATCH_PARENT
+                    )
+                )
+            } else {
+                val emptyLbl = TextView(activity).apply {
+                    text = if (info.exists) "OK" else "Vacía"
+                    gravity = Gravity.CENTER
+                    setTextColor(Color.parseColor("#64748B"))
+                    setTextSize(TypedValue.COMPLEX_UNIT_SP, 10.5f)
+                    setTypeface(typeface, Typeface.BOLD)
+                }
+                thumbFrame.addView(
+                    emptyLbl,
+                    FrameLayout.LayoutParams(
+                        FrameLayout.LayoutParams.MATCH_PARENT,
+                        FrameLayout.LayoutParams.MATCH_PARENT
+                    )
+                )
+            }
+
+            val textCol = LinearLayout(activity).apply {
+                orientation = LinearLayout.VERTICAL
+                setPadding(dp(activity, 10), 0, dp(activity, 6), 0)
+            }
+            val titleTxt = TextView(activity).apply {
+                text = "Ranura ${info.slotIndex}"
+                setTextSize(TypedValue.COMPLEX_UNIT_SP, 13f)
+                setTypeface(typeface, Typeface.BOLD)
+            }
+            val dateTxt = TextView(activity).apply {
+                text = info.formattedDate()
+                setTextColor(Color.parseColor("#B6BECE"))
+                setTextSize(TypedValue.COMPLEX_UNIT_SP, 10.5f)
+                setPadding(0, dp(activity, 2), 0, 0)
+            }
+            textCol.addView(titleTxt)
+            textCol.addView(dateTxt)
+
+            val badgeTxt = TextView(activity).apply {
+                text = if (info.exists) "GUARDADA" else "LIBRE"
+                setTextSize(TypedValue.COMPLEX_UNIT_SP, 9.5f)
+                setTypeface(typeface, Typeface.BOLD)
+                gravity = Gravity.END or Gravity.CENTER_VERTICAL
+            }
+
+            row.addView(thumbFrame, LinearLayout.LayoutParams(dp(activity, 86), dp(activity, 52)))
+            row.addView(
+                textCol,
+                LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f)
+            )
+            row.addView(
+                badgeTxt,
+                LinearLayout.LayoutParams(
+                    LinearLayout.LayoutParams.WRAP_CONTENT,
+                    LinearLayout.LayoutParams.WRAP_CONTENT
+                )
+            )
+
+            rowViews.add(row)
+            rowTitles.add(titleTxt)
+            rowBadges.add(badgeTxt)
+            listLayout.addView(
+                row,
+                LinearLayout.LayoutParams(
+                    LinearLayout.LayoutParams.MATCH_PARENT,
+                    LinearLayout.LayoutParams.WRAP_CONTENT
+                ).apply {
+                    bottomMargin = dp(activity, 6)
+                }
+            )
+        }
+
+        scroll.addView(listLayout)
+        val maxListHeight = (activity.resources.displayMetrics.heightPixels * 0.56f).toInt()
+        card.addView(
+            scroll,
+            LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT,
+                LinearLayout.LayoutParams.WRAP_CONTENT
+            ).apply {
+                if (activity.resources.displayMetrics.heightPixels < 900) {
+                    height = maxListHeight
+                }
+            }
+        )
+
+        card.addView(
+            closeBtn,
+            LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, dp(activity, 36)).apply {
+                topMargin = dp(activity, 6)
+            }
+        )
+
+        refreshSelection()
+        dialog.setContentView(wrapCard(activity, card))
+
+        dialog.setOnDismissListener {
+            loadedBitmaps.forEach { if (!it.isRecycled) it.recycle() }
+            loadedBitmaps.clear()
+        }
+
+        var lastAxisDir = 0
+        val totalNavCount = rowViews.size + 1
+        dialog.setOnKeyListener { _, keyCode, event ->
+            if (event.action != KeyEvent.ACTION_DOWN || event.repeatCount != 0) {
+                return@setOnKeyListener false
+            }
+            when (keyCode) {
+                KeyEvent.KEYCODE_DPAD_UP, KeyEvent.KEYCODE_W -> {
+                    selectedIdx = (selectedIdx - 1 + totalNavCount) % totalNavCount
+                    refreshSelection()
+                    true
+                }
+                KeyEvent.KEYCODE_DPAD_DOWN, KeyEvent.KEYCODE_S -> {
+                    selectedIdx = (selectedIdx + 1) % totalNavCount
+                    refreshSelection()
+                    true
+                }
+                KeyEvent.KEYCODE_BUTTON_A,
+                KeyEvent.KEYCODE_BUTTON_START,
+                KeyEvent.KEYCODE_ENTER,
+                KeyEvent.KEYCODE_DPAD_CENTER -> {
+                    dialog.dismiss()
+                    if (selectedIdx in slots.indices) {
+                        onSlotActivated(slots[selectedIdx], selectedIdx)
+                    }
+                    true
+                }
+                KeyEvent.KEYCODE_BUTTON_B, KeyEvent.KEYCODE_BACK -> {
+                    dialog.dismiss()
+                    true
+                }
+                else -> false
+            }
+        }
+
+        card.setOnGenericMotionListener { _, event ->
+            if ((event.source and InputDevice.SOURCE_JOYSTICK) == InputDevice.SOURCE_JOYSTICK &&
+                event.action == MotionEvent.ACTION_MOVE
+            ) {
+                val y = event.getAxisValue(MotionEvent.AXIS_Y)
+                val hatY = event.getAxisValue(MotionEvent.AXIS_HAT_Y)
+                val dir = when {
+                    y < -0.5f || hatY < -0.5f -> -1
+                    y > 0.5f || hatY > 0.5f -> 1
+                    else -> 0
+                }
+                if (dir != 0 && dir != lastAxisDir) {
+                    selectedIdx = (selectedIdx + dir + totalNavCount) % totalNavCount
+                    refreshSelection()
+                }
+                lastAxisDir = dir
+                true
+            } else {
+                false
+            }
+        }
+
         showImmersive(dialog)
         return dialog
     }
