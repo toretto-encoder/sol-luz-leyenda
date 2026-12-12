@@ -40,8 +40,9 @@ public:
 private:
     static uint16_t readWord(const std::array<uint8_t, 65536>& ram, uint16_t addr);
     static int popcount32(uint32_t v);
-    void unlock(int id);
+    void queueFrameUnlock(int id);
     bool isUnlocked(int id) const;
+    void invalidateGameBaseline(GameId gameId);
 
     void evaluateSoleil(
         const std::array<uint8_t, 65536>& ram,
@@ -60,16 +61,21 @@ private:
         bool inMenu
     );
 
+    static constexpr int kBaselineSettleFrames = 20;
+
     int graceFrames_{90};
     bool cheatsTainted_{false};
 
     // Bitset para IDs 0..511
     std::array<uint64_t, 8> unlockedBits_{};
+    std::vector<int> frameUnlocks_;
     std::vector<int> pendingQueue_;
 
     // Estado de seguimiento por fotograma — Soleil
     bool solInitialized_{false};
+    int solSettleFrames_{0};
     int solPrevRoom_{-1};
+    int solPrevBgmId_{-1};
     uint16_t solPrevMaxHp_{0};
     uint16_t solPrevCurHp_{0};
     uint16_t solPrevGold_{0};
@@ -90,10 +96,12 @@ private:
 
     // Estado de seguimiento por fotograma — The Story of Thor
     bool thorInitialized_{false};
+    int thorSettleFrames_{0};
     int thorPrevRoom_{-1};
     uint16_t thorPrevHp_{0};
     uint16_t thorPrevSp_{0};
     uint8_t thorPrevSpirits_{0};
+    uint8_t thorPrevInfMask_{0};
     uint8_t thorPrevGems_[4]{0, 0, 0, 0};
     bool thorPrevAllMeat_{false};
     bool thorRoomDamaged_{false};
@@ -104,6 +112,7 @@ private:
 
     // Estado de seguimiento por fotograma — Light Crusader
     bool lcInitialized_{false};
+    int lcSettleFrames_{0};
     int lcPrevRoom_{-1};
     int lcPrevFloor_{-1};
     uint16_t lcPrevHp_{0};

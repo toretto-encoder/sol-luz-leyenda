@@ -4266,7 +4266,7 @@ class MainActivity : Activity() {
         achievementBannerView.animate().cancel()
 
         val line1 = "${def.tier.icon} ¡LOGRO DESBLOQUEADO!  +${def.points} pts"
-        val line2 = "${def.title} · ${def.game.shortLabel}"
+        val line2 = "${def.title} · ${def.game.label}"
         val ssb = android.text.SpannableStringBuilder()
         ssb.append(line1)
         ssb.setSpan(
@@ -4501,6 +4501,7 @@ class MainActivity : Activity() {
                     }
                     viewportView.withEngineLock {
                         engine.setUnlockedAchievementIds(achievementManager.getUnlockedNumericIds())
+                        engine.resetAchievementsSession(90)
                     }
                     refreshLauncherCards()
                 }

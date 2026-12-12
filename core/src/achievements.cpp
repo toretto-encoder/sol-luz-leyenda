@@ -26,10 +26,13 @@ int AchievementEvaluator::popcount32(uint32_t v) {
 void AchievementEvaluator::resetSession(int graceFrames) {
     graceFrames_ = std::max(0, graceFrames);
     cheatsTainted_ = false;
+    frameUnlocks_.clear();
     pendingQueue_.clear();
 
     solInitialized_ = false;
+    solSettleFrames_ = 0;
     solPrevRoom_ = -1;
+    solPrevBgmId_ = -1;
     solPrevMaxHp_ = 0;
     solPrevCurHp_ = 0;
     solPrevGold_ = 0;
@@ -48,10 +51,12 @@ void AchievementEvaluator::resetSession(int graceFrames) {
     solBellyClean_ = true;
 
     thorInitialized_ = false;
+    thorSettleFrames_ = 0;
     thorPrevRoom_ = -1;
     thorPrevHp_ = 0;
     thorPrevSp_ = 0;
     thorPrevSpirits_ = 0;
+    thorPrevInfMask_ = 0;
     for (int i = 0; i < 4; ++i) thorPrevGems_[i] = 0;
     thorPrevAllMeat_ = false;
     thorRoomDamaged_ = false;
@@ -61,6 +66,7 @@ void AchievementEvaluator::resetSession(int graceFrames) {
     thorWeaponAttackMask_ = 0;
 
     lcInitialized_ = false;
+    lcSettleFrames_ = 0;
     lcPrevRoom_ = -1;
     lcPrevFloor_ = -1;
     lcPrevHp_ = 0;
@@ -68,6 +74,25 @@ void AchievementEvaluator::resetSession(int graceFrames) {
     lcPrevArmors_ = 0;
     lcPrevGauntlets_ = 0;
     lcPrevSpecials_ = 0;
+}
+
+void AchievementEvaluator::invalidateGameBaseline(GameId gameId) {
+    switch (gameId) {
+        case GameId::Soleil:
+            solInitialized_ = false;
+            solSettleFrames_ = 0;
+            break;
+        case GameId::StoryOfThor:
+            thorInitialized_ = false;
+            thorSettleFrames_ = 0;
+            break;
+        case GameId::LightCrusader:
+            lcInitialized_ = false;
+            lcSettleFrames_ = 0;
+            break;
+        default:
+            break;
+    }
 }
 
 void AchievementEvaluator::setCheatsActive(bool active) {
@@ -92,12 +117,14 @@ bool AchievementEvaluator::isUnlocked(int id) const {
     return (unlockedBits_[static_cast<size_t>(id >> 6)] & (1ULL << (id & 63))) != 0ULL;
 }
 
-void AchievementEvaluator::unlock(int id) {
+void AchievementEvaluator::queueFrameUnlock(int id) {
     if (id < 0 || id >= 512 || isUnlocked(id)) {
         return;
     }
-    unlockedBits_[static_cast<size_t>(id >> 6)] |= (1ULL << (id & 63));
-    pendingQueue_.push_back(id);
+    if (std::find(frameUnlocks_.begin(), frameUnlocks_.end(), id) != frameUnlocks_.end()) {
+        return;
+    }
+    frameUnlocks_.push_back(id);
 }
 
 std::vector<int> AchievementEvaluator::drainNewlyUnlocked() {
@@ -125,6 +152,8 @@ void AchievementEvaluator::tickFrame(
         return;
     }
 
+    frameUnlocks_.clear();
+
     const auto& ram = bus.workRam();
     const int bgmId = audio.getBgmState().trackId;
     const bool inMenu = (vdp.getInGameMenuHintMode() != 0);
@@ -142,6 +171,21 @@ void AchievementEvaluator::tickFrame(
         default:
             break;
     }
+
+    // Red de seguridad global anti-ráfaga: en juego real nunca pueden desbloquearse
+    // 3 o más logros en el mismo fotograma (1/60 s). Si ocurre, es una carga de SRAM/RAM
+    // en bloque: descartamos todo el fotograma y re-capturamos la línea base.
+    if (frameUnlocks_.size() >= 3U) {
+        frameUnlocks_.clear();
+        invalidateGameBaseline(gameId);
+        return;
+    }
+
+    for (int id : frameUnlocks_) {
+        unlockedBits_[static_cast<size_t>(id >> 6)] |= (1ULL << (id & 63));
+        pendingQueue_.push_back(id);
+    }
+    frameUnlocks_.clear();
 }
 
 // ============================================================================
@@ -156,7 +200,14 @@ void AchievementEvaluator::evaluateSoleil(
     const uint16_t curHp = readWord(ram, 0xFE62U);
     const uint16_t room = readWord(ram, 0xFE76U);
 
-    if (inMenu || maxHp < 8U || maxHp > 0x0040U || curHp == 0U || curHp > maxHp || room > 0x008CU) {
+    // En pantalla de título, selección de partida o Game Over: invalidar línea base
+    // para que al cargar una partida guardada en SRAM nunca salten logros acumulados.
+    if (maxHp < 8U || maxHp > 0x0040U || curHp == 0U || curHp > maxHp || room > 0x008CU) {
+        solInitialized_ = false;
+        solSettleFrames_ = 0;
+        return;
+    }
+    if (inMenu) {
         return;
     }
 
@@ -174,10 +225,45 @@ void AchievementEvaluator::evaluateSoleil(
     const bool patosoDead = (ram[0xC506U] & 0x02U) != 0U;
     const bool marionetaDead = (ram[0xC51AU] & 0x08U) != 0U;
 
-    // Primera captura de línea base tras iniciar/cargar: evita cualquier falso disparo inicial
+    // Esperar kBaselineSettleFrames fotogramas visibles estables antes de fijar la línea base
+    // para garantizar que una carga de SRAM desde el menú de archivo haya terminado de copiarse a WRAM.
     if (!solInitialized_) {
+        if (++solSettleFrames_ < kBaselineSettleFrames) {
+            return;
+        }
         solInitialized_ = true;
         solPrevRoom_ = static_cast<int>(room);
+        solPrevBgmId_ = bgmId;
+        solPrevMaxHp_ = maxHp;
+        solPrevCurHp_ = curHp;
+        solPrevGold_ = gold;
+        solPrevAnimals_ = animals;
+        solPrevSwordThrow_ = swordThrowLearned;
+        solPrevJump_ = jumpLearned;
+        solPrevCarry_ = carryLearned;
+        solPrevPatoso_ = patosoDead;
+        solPrevMarioneta_ = marionetaDead;
+        return;
+    }
+
+    // Guardia física anti-carga de SRAM en caliente: en juego real jamás aparecen
+    // >1 habilidad, >1 animal, >8 de vida máxima o >300 Malis en un solo fotograma.
+    const uint32_t newlyRecruited = animals & (~solPrevAnimals_);
+    const int newAbilitiesCount =
+        (swordThrowLearned && !solPrevSwordThrow_ ? 1 : 0) +
+        (jumpLearned && !solPrevJump_ ? 1 : 0) +
+        (carryLearned && !solPrevCarry_ ? 1 : 0);
+    const int newAnimalsCount = popcount32(newlyRecruited);
+    const bool bulkLoadDetected =
+        (newAbilitiesCount > 1) ||
+        (newAnimalsCount > 1) ||
+        (newAbilitiesCount >= 1 && newAnimalsCount >= 1) ||
+        (maxHp > solPrevMaxHp_ && (maxHp - solPrevMaxHp_) > 8U) ||
+        (gold > solPrevGold_ && (gold - solPrevGold_) > 300U);
+
+    if (bulkLoadDetected) {
+        solPrevRoom_ = static_cast<int>(room);
+        solPrevBgmId_ = bgmId;
         solPrevMaxHp_ = maxHp;
         solPrevCurHp_ = curHp;
         solPrevGold_ = gold;
@@ -194,13 +280,13 @@ void AchievementEvaluator::evaluateSoleil(
     if (static_cast<int>(room) != solPrevRoom_) {
         if ((solPrevRoom_ == 0x58 || solPrevRoom_ == 0x02) && room == 0x8C &&
             !solRoomDamaged_ && !solRoomUsedAnimal_ && !solRoomThrewSword_) {
-            unlock(110); // Hijo heroico (Leviatán)
+            queueFrameUnlock(110); // Hijo heroico (Leviatán)
         }
         if (room == 0x80) {
             solBellyActive_ = true;
             solBellyClean_ = true;
         } else if (room == 0x81 && solBellyActive_ && solBellyClean_) {
-            unlock(119); // En las entrañas de la bestia
+            queueFrameUnlock(119); // En las entrañas de la bestia
             solBellyActive_ = false;
         }
 
@@ -220,61 +306,61 @@ void AchievementEvaluator::evaluateSoleil(
 
     // 101, 102, 166: Habilidades aprendidas en la Academia (transición real 0 -> 1 verificada en ROM PAL)
     if (swordThrowLearned && !solPrevSwordThrow_) {
-        unlock(101); // Link no puede hacer eso (lanzar la espada)
+        queueFrameUnlock(101); // Link no puede hacer eso (lanzar la espada)
     }
     if (jumpLearned && !solPrevJump_) {
-        unlock(102); // Muévete como Mario (saltar)
+        queueFrameUnlock(102); // Muévete como Mario (saltar)
     }
     if (carryLearned && !solPrevCarry_) {
-        unlock(166); // Más duro, mejor, más rápido, más fuerte (levantar/cargar)
+        queueFrameUnlock(166); // Más duro, mejor, más rápido, más fuerte (levantar/cargar)
     }
 
     // 103: Hecho de oro (transición real a >= 1000 Malis)
     if (gold >= 1000U && solPrevGold_ < 1000U) {
-        unlock(103);
+        queueFrameUnlock(103);
     }
 
     // Animales reclutados (orden exacto verificado en tabla 0x32250 de Soleil PAL, bits 5..19 de $FFFE6A..$FFFE6D):
     // 0:Perro, 1:Moa, 2:León, 3:Pingüino, 4:Guepardo, 5:Dinosaurio, 6:Dodo/Gato,
     // 7:Leviatán, 8:Mapache, 9:Ardilla, 10:Oruga, 11:Armadillo, 12:Murciélago, 13:Huevo, 14:Mariposa
-    const uint32_t newlyRecruited = animals & (~solPrevAnimals_);
     if (newlyRecruited != 0U) {
-        if ((newlyRecruited & (1U << 0)) != 0U) unlock(104);  // Perro (Ciro)
-        if ((newlyRecruited & (1U << 2)) != 0U && !solRoomThrewSword_) unlock(117); // León
-        if ((newlyRecruited & (1U << 3)) != 0U) unlock(167);  // Pingüino
-        if ((newlyRecruited & (1U << 4)) != 0U) unlock(178);  // Guepardo
-        if ((newlyRecruited & (1U << 5)) != 0U) unlock(171);  // Dinosaurio
-        if ((newlyRecruited & (1U << 6)) != 0U) unlock(162);  // Gato / Dodo
-        if ((newlyRecruited & (1U << 7)) != 0U) unlock(173);  // Leviatán
-        if ((newlyRecruited & (1U << 8)) != 0U) unlock(164);  // Mapache
-        if ((newlyRecruited & (1U << 9)) != 0U) unlock(168);  // Ardilla
-        if ((newlyRecruited & (1U << 10)) != 0U) unlock(169); // Oruga
-        if ((newlyRecruited & (1U << 12)) != 0U) unlock(163); // Murciélago
-        if ((newlyRecruited & (1U << 13)) != 0U) unlock(161); // Huevo Bomba
-        if ((newlyRecruited & (1U << 14)) != 0U) unlock(174); // Mariposa
-        if (popcount32(animals) >= 15) unlock(165);           // El Arca de Noé (15/15 animales)
+        if ((newlyRecruited & (1U << 0)) != 0U) queueFrameUnlock(104);  // Perro (Ciro)
+        if ((newlyRecruited & (1U << 2)) != 0U && !solRoomThrewSword_) queueFrameUnlock(117); // León
+        if ((newlyRecruited & (1U << 3)) != 0U) queueFrameUnlock(167);  // Pingüino
+        if ((newlyRecruited & (1U << 4)) != 0U) queueFrameUnlock(178);  // Guepardo
+        if ((newlyRecruited & (1U << 5)) != 0U) queueFrameUnlock(171);  // Dinosaurio
+        if ((newlyRecruited & (1U << 6)) != 0U) queueFrameUnlock(162);  // Gato / Dodo
+        if ((newlyRecruited & (1U << 7)) != 0U) queueFrameUnlock(173);  // Leviatán
+        if ((newlyRecruited & (1U << 8)) != 0U) queueFrameUnlock(164);  // Mapache
+        if ((newlyRecruited & (1U << 9)) != 0U) queueFrameUnlock(168);  // Ardilla
+        if ((newlyRecruited & (1U << 10)) != 0U) queueFrameUnlock(169); // Oruga
+        if ((newlyRecruited & (1U << 12)) != 0U) queueFrameUnlock(163); // Murciélago
+        if ((newlyRecruited & (1U << 13)) != 0U) queueFrameUnlock(161); // Huevo Bomba
+        if ((newlyRecruited & (1U << 14)) != 0U) queueFrameUnlock(174); // Mariposa
+        if (popcount32(animals) >= 15) queueFrameUnlock(165);           // El Arca de Noé (15/15 animales)
     }
 
     // Jefes verificados por transición real de flag 0 -> 1 en su arena exacta
     if (patosoDead && !solPrevPatoso_ && (room == 0x41 || room == 0x74) && !solRoomDamaged_) {
-        unlock(107); // Cada día barajando (Patoso)
+        queueFrameUnlock(107); // Cada día barajando (Patoso)
     }
     if (marionetaDead && !solPrevMarioneta_ && (room == 0x42 || room == 0x75) &&
         !solRoomDamaged_ && !solRoomUsedSlotB_ && !solRoomJumped_) {
-        unlock(116); // ¡Serás mi marioneta!
+        queueFrameUnlock(116); // ¡Serás mi marioneta!
     }
 
     // 146: Un cruzado lleno de vida (8 Manzanas Doradas completas = tope legal 0x0040 en $FFFE60)
     if (maxHp >= 0x0040U && solPrevMaxHp_ < 0x0040U) {
-        unlock(146);
+        queueFrameUnlock(146);
     }
 
-    // 177: Completar el juego (créditos finales)
-    if (bgmId == 0x99 || bgmId == 0x9A) {
-        unlock(177);
+    // 177: Completar el juego (transición real a créditos finales)
+    if ((bgmId == 0x99 || bgmId == 0x9A) && (solPrevBgmId_ != 0x99 && solPrevBgmId_ != 0x9A)) {
+        queueFrameUnlock(177);
     }
 
     solPrevRoom_ = static_cast<int>(room);
+    solPrevBgmId_ = bgmId;
     solPrevMaxHp_ = maxHp;
     solPrevCurHp_ = curHp;
     solPrevGold_ = gold;
@@ -296,20 +382,28 @@ void AchievementEvaluator::evaluateThor(
     bool thorMapActive
 ) {
     const uint16_t state = readWord(ram, 0x10AEU);
-    if (inMenu || !thorMapActive || ram[0x1996U] != 0U || (state != 0x0008U && state != 0x000CU)) {
+    if (state != 0x0008U && state != 0x000CU) {
         // Final / créditos reales tras la cámara del jefe final
         if (thorInitialized_ && (bgmId == 0x011E || bgmId == 0x011F) &&
             (thorPrevRoom_ == 0x0B0F || thorPrevRoom_ == 0x0C15)) {
-            unlock(210); // El Salvador de Oasis
+            queueFrameUnlock(210); // El Salvador de Oasis
             if (thorDeathsInRun_ == 0) {
-                unlock(233); // Rey del Rango
+                queueFrameUnlock(233); // Rey del Rango
             }
         }
+        // Título, selección de Diario ($0004), intro o Game Over: invalidar línea base
+        thorInitialized_ = false;
+        thorSettleFrames_ = 0;
+        return;
+    }
+    if (inMenu || !thorMapActive || ram[0x1996U] != 0U) {
         return;
     }
 
     const uint16_t maxHp = readWord(ram, 0x1A70U);
     if (maxHp < 0x0040U || maxHp > 0x03E7U) {
+        thorInitialized_ = false;
+        thorSettleFrames_ = 0;
         return;
     }
     const uint16_t curHp = readWord(ram, 0x1A72U);
@@ -317,6 +411,21 @@ void AchievementEvaluator::evaluateThor(
     const uint16_t room = readWord(ram, 0x0E40U);
     const uint8_t spirits = static_cast<uint8_t>(ram[0x0D7AU] & 0x0FU);
     const uint16_t activeSpirit = readWord(ram, 0x1AA4U);
+
+    // Máscara de las 5 Armas Secretas Infinitas (uso == 0xFE en ranuras $0D82..$0D8E)
+    uint8_t infMask = 0U;
+    for (int i = 0; i < 7; ++i) {
+        const uint16_t w = readWord(ram, static_cast<uint16_t>(0x0D82U + i * 2));
+        const uint8_t wId = static_cast<uint8_t>(w >> 8);
+        const uint8_t uses = static_cast<uint8_t>(w & 0xFFU);
+        if (uses == 0xFEU) {
+            if (wId == 0x07U) infMask |= (1U << 0); // Arco de Fuego Infinito
+            if (wId == 0x0BU) infMask |= (1U << 1); // Hiperbomba Infinita
+            if (wId == 0x0CU) infMask |= (1U << 2); // Arco Atómico Infinito
+            if (wId == 0x08U) infMask |= (1U << 3); // Arco de Metal Infinito
+            if (wId == 0x05U) infMask |= (1U << 4); // Espada Omega Infinita
+        }
+    }
 
     bool allMeat = true;
     for (int i = 0; i < 16; ++i) {
@@ -326,54 +435,78 @@ void AchievementEvaluator::evaluateThor(
         }
     }
 
-    // Primera captura de línea base tras iniciar/cargar partida
+    const uint8_t gBlue = ram[0x0DB6U];
+    const uint8_t gRed = ram[0x0DB7U];
+    const uint8_t gBlack = ram[0x0DB8U];
+    const uint8_t gGreen = ram[0x0DB9U];
+
+    // Esperar kBaselineSettleFrames fotogramas visibles estables tras cargar un Diario
     if (!thorInitialized_) {
+        if (++thorSettleFrames_ < kBaselineSettleFrames) {
+            return;
+        }
         thorInitialized_ = true;
         thorPrevRoom_ = static_cast<int>(room);
         thorPrevHp_ = curHp;
         thorPrevSp_ = curSp;
         thorPrevSpirits_ = spirits;
-        for (int i = 0; i < 4; ++i) {
-            thorPrevGems_[i] = ram[static_cast<uint16_t>(0x0DB6U + i)];
-        }
+        thorPrevInfMask_ = infMask;
+        thorPrevGems_[0] = gBlue;
+        thorPrevGems_[1] = gRed;
+        thorPrevGems_[2] = gBlack;
+        thorPrevGems_[3] = gGreen;
+        thorPrevAllMeat_ = allMeat;
+        return;
+    }
+
+    const uint8_t newSpirits = static_cast<uint8_t>(spirits & (~thorPrevSpirits_));
+    const uint8_t newInf = static_cast<uint8_t>(infMask & (~thorPrevInfMask_));
+    const int newSpiritsCount = popcount32(newSpirits);
+    const int newInfCount = popcount32(newInf);
+    const bool gemBulkJump =
+        (gBlue > thorPrevGems_[0] && (gBlue - thorPrevGems_[0]) > 2U) ||
+        (gRed > thorPrevGems_[1] && (gRed - thorPrevGems_[1]) > 2U) ||
+        (gBlack > thorPrevGems_[2] && (gBlack - thorPrevGems_[2]) > 2U) ||
+        (gGreen > thorPrevGems_[3] && (gGreen - thorPrevGems_[3]) > 2U);
+
+    // Guardia física anti-carga de SRAM en caliente
+    if (newSpiritsCount > 1 || newInfCount > 1 ||
+        (newSpiritsCount >= 1 && newInfCount >= 1) || gemBulkJump) {
+        thorPrevRoom_ = static_cast<int>(room);
+        thorPrevHp_ = curHp;
+        thorPrevSp_ = curSp;
+        thorPrevSpirits_ = spirits;
+        thorPrevInfMask_ = infMask;
+        thorPrevGems_[0] = gBlue;
+        thorPrevGems_[1] = gRed;
+        thorPrevGems_[2] = gBlack;
+        thorPrevGems_[3] = gGreen;
         thorPrevAllMeat_ = allMeat;
         return;
     }
 
     // 201..204: Los 4 Espíritus (transición real 0 -> 1 en $FF0D7A bits 0..3)
-    const uint8_t newSpirits = static_cast<uint8_t>(spirits & (~thorPrevSpirits_));
-    if ((newSpirits & 0x01U) != 0U) unlock(201); // Dytto
-    if ((newSpirits & 0x02U) != 0U) unlock(202); // Efreet
-    if ((newSpirits & 0x04U) != 0U) unlock(203); // Shade
-    if ((newSpirits & 0x08U) != 0U) unlock(204); // Bow
+    if ((newSpirits & 0x01U) != 0U) queueFrameUnlock(201); // Dytto
+    if ((newSpirits & 0x02U) != 0U) queueFrameUnlock(202); // Efreet
+    if ((newSpirits & 0x04U) != 0U) queueFrameUnlock(203); // Shade
+    if ((newSpirits & 0x08U) != 0U) queueFrameUnlock(204); // Bow
 
     // 221..224: Insignias de 15 gemas (transición real < 15 -> >= 15 en $FF0DB6..$FF0DB9)
-    const uint8_t gBlue = ram[0x0DB6U];
-    const uint8_t gRed = ram[0x0DB7U];
-    const uint8_t gBlack = ram[0x0DB8U];
-    const uint8_t gGreen = ram[0x0DB9U];
-    if (gBlue >= 15U && thorPrevGems_[0] < 15U) unlock(221);  // Zafiro
-    if (gRed >= 15U && thorPrevGems_[1] < 15U) unlock(222);   // Topacio
-    if (gBlack >= 15U && thorPrevGems_[2] < 15U) unlock(223); // Obsidiana
-    if (gGreen >= 15U && thorPrevGems_[3] < 15U) unlock(224); // Esmeralda
+    if (gBlue >= 15U && thorPrevGems_[0] < 15U) queueFrameUnlock(221);  // Zafiro
+    if (gRed >= 15U && thorPrevGems_[1] < 15U) queueFrameUnlock(222);   // Topacio
+    if (gBlack >= 15U && thorPrevGems_[2] < 15U) queueFrameUnlock(223); // Obsidiana
+    if (gGreen >= 15U && thorPrevGems_[3] < 15U) queueFrameUnlock(224); // Esmeralda
 
-    // 225..229: Las 5 Armas Secretas Infinitas (uso == 0xFE en ranuras $0D82..$0D8E)
-    for (int i = 0; i < 7; ++i) {
-        const uint16_t w = readWord(ram, static_cast<uint16_t>(0x0D82U + i * 2));
-        const uint8_t wId = static_cast<uint8_t>(w >> 8);
-        const uint8_t uses = static_cast<uint8_t>(w & 0xFFU);
-        if (uses == 0xFEU) {
-            if (wId == 0x07U) unlock(225); // Arco de Fuego Infinito
-            if (wId == 0x0BU) unlock(226); // Hiperbomba Infinita
-            if (wId == 0x0CU) unlock(227); // Arco Atómico Infinito
-            if (wId == 0x08U) unlock(228); // Arco de Metal Infinito
-            if (wId == 0x05U) unlock(229); // Espada Omega Infinita
-        }
-    }
+    // 225..229: Las 5 Armas Secretas Infinitas (transición real 0 -> 1 en máscara de ranuras)
+    if ((newInf & (1U << 0)) != 0U) queueFrameUnlock(225); // Arco de Fuego Infinito
+    if ((newInf & (1U << 1)) != 0U) queueFrameUnlock(226); // Hiperbomba Infinita
+    if ((newInf & (1U << 2)) != 0U) queueFrameUnlock(227); // Arco Atómico Infinito
+    if ((newInf & (1U << 3)) != 0U) queueFrameUnlock(228); // Arco de Metal Infinito
+    if ((newInf & (1U << 4)) != 0U) queueFrameUnlock(229); // Espada Omega Infinita
 
     // 231: Banquete real (16 carnes asadas 0x21 en $0D90..$0DAE)
     if (allMeat && !thorPrevAllMeat_) {
-        unlock(231);
+        queueFrameUnlock(231);
     }
 
     if (thorPrevHp_ > 0U && curHp == 0U) {
@@ -396,6 +529,7 @@ void AchievementEvaluator::evaluateThor(
     thorPrevHp_ = curHp;
     thorPrevSp_ = curSp;
     thorPrevSpirits_ = spirits;
+    thorPrevInfMask_ = infMask;
     thorPrevGems_[0] = gBlue;
     thorPrevGems_[1] = gRed;
     thorPrevGems_[2] = gBlack;
@@ -412,11 +546,18 @@ void AchievementEvaluator::evaluateLightCrusader(
     bool inMenu
 ) {
     const uint16_t mainMode = readWord(ram, 0xEA04U);
-    if (inMenu || (mainMode != 0x001CU && mainMode != 0x0020U)) {
+    if (mainMode != 0x001CU && mainMode != 0x0020U) {
         if (lcInitialized_ && (mainMode == 0x0024U || mainMode == 0x0028U || bgmId == 0x9E) &&
             lcPrevFloor_ == 6) {
-            unlock(325); // Ramiah (final visto)
+            queueFrameUnlock(325); // Ramiah (final visto)
         }
+        // Título, pantalla de Cargar/Continuar SRAM, intro o Game Over: invalidar línea base
+        // para que al cargar una partida guardada avanzada NUNCA salten logros acumulados.
+        lcInitialized_ = false;
+        lcSettleFrames_ = 0;
+        return;
+    }
+    if (inMenu) {
         return;
     }
 
@@ -434,8 +575,11 @@ void AchievementEvaluator::evaluateLightCrusader(
     const uint8_t gauntlets = ram[0xF136U];
     const uint8_t specials = ram[0xF137U];
 
-    // Primera captura de línea base tras entrar en partida visible: evita falsos positivos
+    // Esperar kBaselineSettleFrames fotogramas visibles estables tras iniciar o cargar partida SRAM
     if (!lcInitialized_) {
+        if (++lcSettleFrames_ < kBaselineSettleFrames) {
+            return;
+        }
         lcInitialized_ = true;
         lcPrevRoom_ = static_cast<int>(room);
         lcPrevFloor_ = floor;
@@ -447,47 +591,66 @@ void AchievementEvaluator::evaluateLightCrusader(
         return;
     }
 
-    // Pisos 1 al 6 (solo al descender/entrar realmente al piso)
-    if (floor != lcPrevFloor_) {
-        if (floor == 1) unlock(301);
-        if (floor == 2) unlock(304);
-        if (floor == 3) unlock(312);
-        if (floor == 4) unlock(314);
-        if (floor == 5) unlock(317);
-        if (floor == 6) unlock(322);
-    }
-
-    // 326: Vida Máxima
-    if (maxHpUnits >= 99U && curHp >= maxHp && lcPrevHp_ < maxHp) {
-        unlock(326);
-    }
-
-    // Espadas (transición real 0 -> 1 en $FFF134 bits 1..7)
     const uint8_t newSwords = static_cast<uint8_t>(swords & (~lcPrevSwords_));
-    if ((newSwords & (1U << 1)) != 0U) unlock(327); // Estoque
-    if ((newSwords & (1U << 2)) != 0U) unlock(328); // Trueno
-    if ((newSwords & (1U << 3)) != 0U) unlock(329); // Rayo
-    if ((newSwords & (1U << 4)) != 0U) unlock(330); // Relayer
-    if ((newSwords & (1U << 5)) != 0U) unlock(331); // Cristal
-    if ((newSwords & (1U << 6)) != 0U) unlock(332); // Espada Sagrada
-    if ((newSwords & (1U << 7)) != 0U) {
-        unlock(333); // Light Crusader
-        unlock(316); // Rey Garriott
+    const uint8_t newArmors = static_cast<uint8_t>(armors & (~lcPrevArmors_));
+    const uint8_t newGauntlets = static_cast<uint8_t>(gauntlets & (~lcPrevGauntlets_));
+    const int totalNewEquip =
+        popcount32(newSwords) + popcount32(newArmors) + popcount32(newGauntlets);
+
+    // Guardia física anti-carga de SRAM en caliente: es imposible obtener 2 o más
+    // piezas de equipo (espadas/armaduras/guanteletes) en el mismo fotograma (1/60 s).
+    // Si ocurre, es una carga de partida guardada: re-capturamos línea base en silencio.
+    if (totalNewEquip > 1) {
+        lcPrevRoom_ = static_cast<int>(room);
+        lcPrevFloor_ = floor;
+        lcPrevHp_ = curHp;
+        lcPrevSwords_ = swords;
+        lcPrevArmors_ = armors;
+        lcPrevGauntlets_ = gauntlets;
+        lcPrevSpecials_ = specials;
+        return;
     }
 
-    // Armaduras (transición real 0 -> 1 en $FFF135 bits 1..4)
-    const uint8_t newArmors = static_cast<uint8_t>(armors & (~lcPrevArmors_));
-    if ((newArmors & (1U << 1)) != 0U) unlock(334); // Cota de Malla
-    if ((newArmors & (1U << 2)) != 0U) unlock(335); // Bronce
-    if ((newArmors & (1U << 3)) != 0U) unlock(336); // Dragón
-    if ((newArmors & (1U << 4)) != 0U) unlock(337); // Pidge
+    // Pisos 1 al 6: solo al descender realmente del piso inmediatamente superior (N-1 -> N)
+    // sin salto de equipo, evitando disparos al cargar partida o teletransportarse desde el pueblo.
+    if (floor == lcPrevFloor_ + 1 && totalNewEquip == 0) {
+        if (floor == 1) queueFrameUnlock(301);
+        if (floor == 2) queueFrameUnlock(304);
+        if (floor == 3) queueFrameUnlock(312);
+        if (floor == 4) queueFrameUnlock(314);
+        if (floor == 5) queueFrameUnlock(317);
+        if (floor == 6) queueFrameUnlock(322);
+    }
 
-    // Guanteletes (transición real 0 -> 1 en $FFF136 bits 1..4)
-    const uint8_t newGauntlets = static_cast<uint8_t>(gauntlets & (~lcPrevGauntlets_));
-    if ((newGauntlets & (1U << 1)) != 0U) unlock(338); // Guanteletes
-    if ((newGauntlets & (1U << 2)) != 0U) unlock(339); // Poder
-    if ((newGauntlets & (1U << 3)) != 0U) unlock(340); // Kaiser
-    if ((newGauntlets & (1U << 4)) != 0U) unlock(341); // Guantes de Hierro
+    // 326: Vida Máxima (transición real sin salto de carga)
+    if (maxHpUnits >= 99U && curHp >= maxHp && lcPrevHp_ < maxHp &&
+        (maxHp - lcPrevHp_) <= 200U && totalNewEquip == 0) {
+        queueFrameUnlock(326);
+    }
+
+    // Espadas (transición real 0 -> 1 de una sola pieza en $FFF134 bits 1..7)
+    if ((newSwords & (1U << 1)) != 0U) queueFrameUnlock(327); // Estoque
+    if ((newSwords & (1U << 2)) != 0U) queueFrameUnlock(328); // Trueno
+    if ((newSwords & (1U << 3)) != 0U) queueFrameUnlock(329); // Rayo
+    if ((newSwords & (1U << 4)) != 0U) queueFrameUnlock(330); // Relayer
+    if ((newSwords & (1U << 5)) != 0U) queueFrameUnlock(331); // Cristal
+    if ((newSwords & (1U << 6)) != 0U) queueFrameUnlock(332); // Espada Sagrada
+    if ((newSwords & (1U << 7)) != 0U) {
+        queueFrameUnlock(333); // Light Crusader
+        queueFrameUnlock(316); // Rey Garriott
+    }
+
+    // Armaduras (transición real 0 -> 1 de una sola pieza en $FFF135 bits 1..4)
+    if ((newArmors & (1U << 1)) != 0U) queueFrameUnlock(334); // Cota de Malla
+    if ((newArmors & (1U << 2)) != 0U) queueFrameUnlock(335); // Bronce
+    if ((newArmors & (1U << 3)) != 0U) queueFrameUnlock(336); // Dragón
+    if ((newArmors & (1U << 4)) != 0U) queueFrameUnlock(337); // Pidge
+
+    // Guanteletes (transición real 0 -> 1 de una sola pieza en $FFF136 bits 1..4)
+    if ((newGauntlets & (1U << 1)) != 0U) queueFrameUnlock(338); // Guanteletes
+    if ((newGauntlets & (1U << 2)) != 0U) queueFrameUnlock(339); // Poder
+    if ((newGauntlets & (1U << 3)) != 0U) queueFrameUnlock(340); // Kaiser
+    if ((newGauntlets & (1U << 4)) != 0U) queueFrameUnlock(341); // Guantes de Hierro
 
     // Nota: $FFF137 NO almacena Sextante ni Cucharón (son flags de santuarios/teletransporte);
     // tampoco disparamos logros de jefe solo por cambiar de sala para evitar falsos positivos al salir sin derrotarlo.
