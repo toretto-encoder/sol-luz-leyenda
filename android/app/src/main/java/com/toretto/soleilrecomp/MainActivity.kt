@@ -668,6 +668,7 @@ class MainActivity : Activity() {
                 engine.setUnlockedAchievementIds(achievementManager.getUnlockedNumericIds())
                 engine.resetAchievementsSession(90)
             }
+            applySramTaintIfNeeded(activeSlot, showBanner = true)
             viewportView.resetTiming()
             updateUiState()
             updateButtonStyles()
@@ -698,10 +699,15 @@ class MainActivity : Activity() {
                     "Guardar / sobrescribir aquí",
                     "Borrar ranura"
                 )
+                val slotSubtitle = if (slotInfo.cheatsTainted) {
+                    "${slotInfo.formattedDate()} · ⚠ Con trucos (sin logros)"
+                } else {
+                    slotInfo.formattedDate()
+                }
                 GrimoireDialog.showList(
                     activity = this,
                     title = "Ranura ${slotInfo.slotIndex} · ${activeSlot.title}",
-                    subtitle = slotInfo.formattedDate(),
+                    subtitle = slotSubtitle,
                     items = actions,
                     initialSelection = 0
                 ) { actionIdx ->
@@ -736,6 +742,7 @@ class MainActivity : Activity() {
         val (stateBytes, bsoTrackId) = viewportView.withEngineLock {
             engine.saveState() to engine.getCurrentBgmId()
         }
+        val isTainted = achievementManager.isSessionCheatsTainted()
         val savedOk = if (stateBytes != null) {
             saveStateManager.saveSlot(
                 gameSlot = activeSlot,
@@ -743,7 +750,8 @@ class MainActivity : Activity() {
                 stateBytes = stateBytes,
                 thumbnail = thumb,
                 bsoTrackId = bsoTrackId,
-                bsoElapsedMs = bsoElapsedMs
+                bsoElapsedMs = bsoElapsedMs,
+                cheatsTainted = isTainted
             )
         } else {
             false
@@ -766,6 +774,7 @@ class MainActivity : Activity() {
             return
         }
         val (savedBsoTrackId, savedBsoElapsedMs) = saveStateManager.readSlotBsoPosition(activeSlot, slotIndex)
+        val slotCheatsTainted = saveStateManager.readSlotCheatsTainted(activeSlot, slotIndex)
         bsoPlayer.prepareRestoreTrackPosition(savedBsoTrackId, savedBsoElapsedMs)
         val loadedOk = viewportView.withEngineLock {
             engine.loadState(bytes)
@@ -774,13 +783,38 @@ class MainActivity : Activity() {
             lastReportedRoomId = -2
             lastReportedBgmId = -2
             hapticManager.resetContext(suppressMs = 600L)
+            val sramTainted = isSramFileTainted(activeSlot)
+            val liveCheats = hasLiveCheatsEnabled()
+            val shouldTaint = slotCheatsTainted || sramTainted || liveCheats
             viewportView.withEngineLock {
                 engine.setUnlockedAchievementIds(achievementManager.getUnlockedNumericIds())
                 engine.resetAchievementsSession(90)
+                if (shouldTaint) {
+                    engine.markAchievementsCheatsTainted()
+                }
+            }
+            if (shouldTaint) {
+                achievementManager.markCheatUsedInSession()
+            } else {
+                achievementManager.resetCheatTaint()
             }
             viewportView.resetTiming()
+            updateTitleWithRoom(lastReportedRoomId)
+            updateButtonStyles()
             setFullscreen(true)
-            Toast.makeText(this, "Ranura $slotIndex cargada.", Toast.LENGTH_SHORT).show()
+            if (slotCheatsTainted) {
+                showCheatsWarningBanner(
+                    detailLine = "Ranura $slotIndex guardada con trucos · Logros desactivados",
+                    headerLine = "⚠ PARTIDA CON TRUCOS · LOGROS DESACTIVADOS"
+                )
+            } else if (sramTainted) {
+                showCheatsWarningBanner(
+                    detailLine = "Partida guardada (SRAM) marcada con trucos · Logros desactivados",
+                    headerLine = "⚠ PARTIDA CON TRUCOS · LOGROS DESACTIVADOS"
+                )
+            } else {
+                Toast.makeText(this, "Ranura $slotIndex cargada.", Toast.LENGTH_SHORT).show()
+            }
         } else {
             Toast.makeText(
                 this,
@@ -1615,6 +1649,7 @@ class MainActivity : Activity() {
             engine.setUnlockedAchievementIds(achievementManager.getUnlockedNumericIds())
             engine.resetAchievementsSession(90)
         }
+        applySramTaintIfNeeded(slot, showBanner = true)
         viewportView.resetTiming()
         updateUiState()
         updateButtonStyles()
@@ -3830,6 +3865,9 @@ class MainActivity : Activity() {
             }
             engine.exportSram()
         } ?: return
+        if (achievementManager.isSessionCheatsTainted()) {
+            achievementManager.markSramTainted(slot)
+        }
         try {
             synchronized(sramFileLock) {
                 savedSramFile(slot).writeBytes(data)
@@ -3839,6 +3877,78 @@ class MainActivity : Activity() {
             }
         } catch (_: Exception) {
             // Reintentara en el siguiente ciclo o en onPause
+        }
+    }
+
+    private fun isSramFileTainted(slot: GameSlot): Boolean {
+        if (!achievementManager.isSramTainted(slot)) return false
+        val file = savedSramFile(slot)
+        return file.exists() && file.length() > 0L
+    }
+
+    private fun hasLiveCheatsEnabled(): Boolean {
+        if (viewportView.fastForwardMultiplier > 1) return true
+        return viewportView.withEngineLock {
+            engine.isDebugGodMode() ||
+                engine.isDebugOneShot() ||
+                engine.isDebugDoubleJump() ||
+                engine.isDebugNoWind() ||
+                engine.isDebugNoIce() ||
+                engine.isDebugOpenDoors()
+        }
+    }
+
+    private fun applySramTaintIfNeeded(slot: GameSlot, showBanner: Boolean) {
+        if (!isSramFileTainted(slot)) return
+        achievementManager.markCheatUsedInSession()
+        viewportView.withEngineLock {
+            engine.markAchievementsCheatsTainted()
+        }
+        if (showBanner) {
+            viewportView.postDelayed({
+                if (!isLauncherVisible && activeSlot == slot && achievementManager.isSessionCheatsTainted()) {
+                    showCheatsWarningBanner(
+                        detailLine = "Partida guardada (SRAM) marcada con trucos · Borra la SRAM en Trucos para empezar limpio",
+                        headerLine = "⚠ PARTIDA CON TRUCOS · LOGROS DESACTIVADOS"
+                    )
+                }
+            }, 350L)
+        }
+    }
+
+    private fun confirmEraseTaintedSram(slot: GameSlot) {
+        GrimoireDialog.showConfirm(
+            activity = this,
+            title = "Borrar partida guardada · ${slot.title}",
+            message = "Se borrará tu guardado nativo (SRAM) de ${slot.title}, se desactivarán todos los trucos y se reiniciará la consola para empezar una partida limpia con logros activos. ¿Continuar?",
+            confirmLabel = "Borrar y reiniciar"
+        ) {
+            viewportView.fastForwardMultiplier = 1
+            bsoPlayer.stopPlayback()
+            lastEngineBgmMuted = false
+            hapticManager.resetContext()
+            synchronized(sramFileLock) {
+                val f = savedSramFile(slot)
+                if (f.exists()) f.delete()
+            }
+            achievementManager.clearSramTainted(slot)
+            achievementManager.resetCheatTaint()
+            viewportView.withEngineLock {
+                engine.importSram(ByteArray(8192))
+                engine.clearSramDirty()
+                engine.resetGame()
+                engine.setUnlockedAchievementIds(achievementManager.getUnlockedNumericIds())
+                engine.resetAchievementsSession(90)
+            }
+            viewportView.resetTiming()
+            updateUiState()
+            updateButtonStyles()
+            setFullscreen(true)
+            Toast.makeText(
+                this,
+                "Partida SRAM borrada. Logros activos de nuevo en ${slot.title}.",
+                Toast.LENGTH_LONG
+            ).show()
         }
     }
 
@@ -4271,10 +4381,13 @@ class MainActivity : Activity() {
         val ff = viewportView.fastForwardMultiplier
         val anyToggleActive = godMode || oneShot || doubleJump || noWind || noIce || openDoors || ff > 1
 
-        val subtitle = if (achievementManager.isSessionCheatsTainted()) {
-            "⚠ Trucos usados en esta sesión · Logros desactivados (reinicia el juego para reactivarlos)"
-        } else {
-            "Activar cualquier truco desactiva los logros durante esta sesión (reinicia el juego para reactivarlos)"
+        val sramTainted = isSramFileTainted(activeSlot)
+        val subtitle = when {
+            sramTainted -> "⚠ La partida guardada (SRAM) está marcada con trucos · Logros desactivados en este juego"
+            achievementManager.isSessionCheatsTainted() ->
+                "⚠ Trucos usados en esta sesión · Logros desactivados (si guardas, la partida quedará marcada)"
+            else ->
+                "Activar trucos desactiva los logros y marca la partida si guardas (SRAM o guardado rápido)"
         }
 
         val items = mutableListOf<String>()
@@ -4282,6 +4395,9 @@ class MainActivity : Activity() {
 
         fun onCheatEnabled(detailText: String) {
             achievementManager.markCheatUsedInSession()
+            viewportView.withEngineLock {
+                engine.markAchievementsCheatsTainted()
+            }
             updateTitleWithRoom(lastReportedRoomId)
             updateButtonStyles()
             setFullscreen(true)
@@ -4464,6 +4580,13 @@ class MainActivity : Activity() {
             }
         }
 
+        if (sramTainted) {
+            items.add("🗑 Borrar partida guardada (SRAM) para jugar limpio")
+            actions.add {
+                confirmEraseTaintedSram(activeSlot)
+            }
+        }
+
         GrimoireDialog.showList(
             activity = this,
             title = "✨ Trucos · ${activeSlot.title}",
@@ -4475,11 +4598,14 @@ class MainActivity : Activity() {
         }
     }
 
-    private fun showCheatsWarningBanner(detailLine: String) {
+    private fun showCheatsWarningBanner(
+        detailLine: String,
+        headerLine: String = "⚠ TRUCOS ACTIVOS · LOGROS DESACTIVADOS"
+    ) {
         hideBannerRunnable?.let { achievementBannerView.removeCallbacks(it) }
         achievementBannerView.animate().cancel()
 
-        val line1 = "⚠ TRUCOS ACTIVOS · LOGROS DESACTIVADOS"
+        val line1 = headerLine
         val ssb = android.text.SpannableStringBuilder()
         ssb.append(line1)
         ssb.setSpan(
@@ -4538,7 +4664,21 @@ class MainActivity : Activity() {
             activity = this,
             manager = achievementManager,
             lockedGame = lockedGame,
-            onPickAvatarFromGallery = { openAvatarPicker() }
+            onPickAvatarFromGallery = { openAvatarPicker() },
+            onResetAchievements = {
+                achievementManager.resetAllProgress()
+                viewportView.withEngineLock {
+                    engine.setUnlockedAchievementIds(IntArray(0))
+                    if (!achievementManager.isSessionCheatsTainted()) {
+                        engine.resetAchievementsSession(30)
+                    }
+                }
+                updateButtonStyles()
+                if (isLauncherVisible) {
+                    refreshLauncherCards()
+                }
+                Toast.makeText(this, "Logros y capturas reiniciados.", Toast.LENGTH_SHORT).show()
+            }
         ) {
             updateButtonStyles()
             if (isLauncherVisible) {

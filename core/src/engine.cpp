@@ -356,6 +356,10 @@ void Engine::resetAchievementsSession(int graceFrames) {
     achievements_.resetSession(graceFrames);
 }
 
+void Engine::markAchievementsCheatsTainted() {
+    achievements_.setCheatsActive(true);
+}
+
 void Engine::setUnlockedAchievementIds(const std::vector<int>& ids) {
     achievements_.setAlreadyUnlockedIds(ids);
 }

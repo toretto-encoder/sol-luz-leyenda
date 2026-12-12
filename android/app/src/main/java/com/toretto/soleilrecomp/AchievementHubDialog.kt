@@ -52,6 +52,7 @@ object AchievementHubDialog {
         manager: AchievementManager,
         lockedGame: AchievementGame? = null,
         onPickAvatarFromGallery: (() -> Unit)? = null,
+        onResetAchievements: (() -> Unit)? = null,
         onDismiss: () -> Unit = {}
     ): Dialog {
         val dialog = createBaseDialog(activity)
@@ -346,8 +347,14 @@ object AchievementHubDialog {
         }
 
         profileBtn.setOnClickListener {
-            showProfileEditor(activity, manager, onPickAvatarFromGallery) {
+            showProfileEditor(
+                activity = activity,
+                manager = manager,
+                onPickAvatarFromGallery = onPickAvatarFromGallery,
+                onResetAchievements = onResetAchievements
+            ) {
                 refreshHeaderText()
+                rebuildList()
             }
         }
         cardBtn.setOnClickListener {
@@ -602,6 +609,7 @@ object AchievementHubDialog {
         activity: Activity,
         manager: AchievementManager,
         onPickAvatarFromGallery: (() -> Unit)? = null,
+        onResetAchievements: (() -> Unit)? = null,
         onSaved: () -> Unit
     ): Dialog {
         val dialog = createBaseDialog(activity)
@@ -699,7 +707,30 @@ object AchievementHubDialog {
         btnRow.addView(cancelBtn, LinearLayout.LayoutParams(0, dp(activity, 36), 1f).apply { leftMargin = dp(activity, 5) })
         card.addView(btnRow)
 
-        // Navegación completa con controles físicos: 0=EditText, 1=Sync, 2=Galería, 3=Cancelar
+        val resetAchBtn: Button? = if (onResetAchievements != null) {
+            makeCompactButton(activity, "🗑 Reiniciar todos los logros").apply {
+                setOnClickListener {
+                    GrimoireDialog.showConfirm(
+                        activity = activity,
+                        title = "Reiniciar todos los logros",
+                        message = "¿Seguro que quieres borrar todos los logros desbloqueados y sus capturas automáticas? Tus partidas guardadas no se borran.",
+                        confirmLabel = "Borrar logros"
+                    ) {
+                        onResetAchievements.invoke()
+                        onSaved()
+                        dialog.dismiss()
+                    }
+                }
+            }.also { btn ->
+                card.addView(btn, LinearLayout.LayoutParams(
+                    LinearLayout.LayoutParams.MATCH_PARENT, dp(activity, 34)
+                ).apply { topMargin = dp(activity, 8) })
+            }
+        } else {
+            null
+        }
+
+        // Navegación completa con controles físicos: 0=EditText, 1=Sync, 2=Galería, 3=Cancelar, 4=Reiniciar logros
         var focusIdx = 1
         val imm = activity.getSystemService(android.content.Context.INPUT_METHOD_SERVICE) as? android.view.inputmethod.InputMethodManager
 
@@ -736,6 +767,15 @@ object AchievementHubDialog {
                 TrinidadTheme.stoneButtonDrawable(activity, "#5A1A20", "#380E12", "#B85A5A", 10f)
             }
             cancelBtn.setTextColor(Color.parseColor(if (focusIdx == 3) "#FFFFFF" else "#FDE2E2"))
+
+            resetAchBtn?.let { btn ->
+                btn.background = if (focusIdx == 4) {
+                    TrinidadTheme.stoneButtonDrawable(activity, "#991B1B", "#6B1418", TrinidadTheme.GOLD_BRIGHT, 10f)
+                } else {
+                    TrinidadTheme.stoneButtonDrawable(activity, "#3A151A", "#220A0E", "#7F2D36", 10f)
+                }
+                btn.setTextColor(Color.parseColor(if (focusIdx == 4) "#FFFFFF" else "#FCA5A5"))
+            }
         }
 
         edit.setOnFocusChangeListener { _, hasFocus ->
@@ -768,13 +808,18 @@ object AchievementHubDialog {
                     val y = if (kotlin.math.abs(hatY) > kotlin.math.abs(axY)) hatY else axY
                     when {
                         y < -0.55f -> {
-                            focusIdx = when (focusIdx) { 1 -> 0; 2, 3 -> 1; else -> 0 }
+                            focusIdx = when (focusIdx) { 1 -> 0; 2, 3 -> 1; 4 -> 2; else -> 0 }
                             refreshProfileFocus()
                             lastStickNavMs = now
                             return@setOnGenericMotionListener true
                         }
                         y > 0.55f -> {
-                            focusIdx = when (focusIdx) { 0 -> 1; 1 -> 2; else -> focusIdx }
+                            focusIdx = when (focusIdx) {
+                                0 -> 1
+                                1 -> 2
+                                2, 3 -> if (resetAchBtn != null) 4 else focusIdx
+                                else -> focusIdx
+                            }
                             refreshProfileFocus()
                             lastStickNavMs = now
                             return@setOnGenericMotionListener true
@@ -797,12 +842,17 @@ object AchievementHubDialog {
             if (event.action != KeyEvent.ACTION_DOWN) return@setOnKeyListener false
             when (keyCode) {
                 KeyEvent.KEYCODE_DPAD_UP -> {
-                    focusIdx = when (focusIdx) { 1 -> 0; 2, 3 -> 1; else -> 0 }
+                    focusIdx = when (focusIdx) { 1 -> 0; 2, 3 -> 1; 4 -> 2; else -> 0 }
                     refreshProfileFocus()
                     true
                 }
                 KeyEvent.KEYCODE_DPAD_DOWN -> {
-                    focusIdx = when (focusIdx) { 0 -> 1; 1 -> 2; else -> focusIdx }
+                    focusIdx = when (focusIdx) {
+                        0 -> 1
+                        1 -> 2
+                        2, 3 -> if (resetAchBtn != null) 4 else focusIdx
+                        else -> focusIdx
+                    }
                     refreshProfileFocus()
                     true
                 }
@@ -822,6 +872,7 @@ object AchievementHubDialog {
                         1 -> syncBtn.performClick()
                         2 -> galleryBtn.performClick()
                         3 -> cancelBtn.performClick()
+                        4 -> resetAchBtn?.performClick()
                     }
                     true
                 }

@@ -801,7 +801,8 @@ object GrimoireDialog {
                 rowBadges[idx].setTextColor(
                     Color.parseColor(
                         if (info.exists) {
-                            if (isSel) "#FDE68A" else "#4ADE80"
+                            if (info.cheatsTainted) "#FBBF24"
+                            else if (isSel) "#FDE68A" else "#4ADE80"
                         } else {
                             if (isSel) "#E2E8F0" else "#7E8799"
                         }
@@ -915,7 +916,11 @@ object GrimoireDialog {
             textCol.addView(dateTxt)
 
             val badgeTxt = TextView(activity).apply {
-                text = if (info.exists) "GUARDADA" else "LIBRE"
+                text = when {
+                    !info.exists -> "LIBRE"
+                    info.cheatsTainted -> "⚠ TRUCOS"
+                    else -> "GUARDADA"
+                }
                 setTextSize(TypedValue.COMPLEX_UNIT_SP, 9.5f)
                 setTypeface(typeface, Typeface.BOLD)
                 gravity = Gravity.END or Gravity.CENTER_VERTICAL

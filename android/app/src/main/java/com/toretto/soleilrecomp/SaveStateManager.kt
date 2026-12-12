@@ -14,7 +14,8 @@ data class SaveSlotInfo(
     val exists: Boolean,
     val timestampMs: Long,
     val stateFile: File,
-    val thumbFile: File
+    val thumbFile: File,
+    val cheatsTainted: Boolean = false
 ) {
     fun formattedDate(): String {
         if (!exists || timestampMs <= 0L) return "Ranura libre"
@@ -57,7 +58,8 @@ class SaveStateManager(private val context: Context) {
                 exists = exists,
                 timestampMs = if (exists) sf.lastModified() else 0L,
                 stateFile = sf,
-                thumbFile = tf
+                thumbFile = tf,
+                cheatsTainted = if (exists) readSlotCheatsTainted(gameSlot, idx) else false
             )
         }
     }
@@ -68,7 +70,8 @@ class SaveStateManager(private val context: Context) {
         stateBytes: ByteArray,
         thumbnail: Bitmap?,
         bsoTrackId: Int = 0,
-        bsoElapsedMs: Long = 0L
+        bsoElapsedMs: Long = 0L,
+        cheatsTainted: Boolean = false
     ): Boolean {
         if (slotIndex !in 1..SLOT_COUNT || stateBytes.isEmpty()) return false
         return try {
@@ -95,7 +98,8 @@ class SaveStateManager(private val context: Context) {
             }
 
             val mf = metaFile(gameSlot, slotIndex)
-            val metaText = "$bsoTrackId\n${bsoElapsedMs.coerceAtLeast(0L)}\n"
+            val taintFlag = if (cheatsTainted) 1 else 0
+            val metaText = "$bsoTrackId\n${bsoElapsedMs.coerceAtLeast(0L)}\n$taintFlag\n"
             mf.writeText(metaText)
             true
         } catch (_: Throwable) {
@@ -114,6 +118,18 @@ class SaveStateManager(private val context: Context) {
             trackId to elapsedMs.coerceAtLeast(0L)
         } catch (_: Throwable) {
             0 to 0L
+        }
+    }
+
+    fun readSlotCheatsTainted(gameSlot: GameSlot, slotIndex: Int): Boolean {
+        if (slotIndex !in 1..SLOT_COUNT) return false
+        val mf = metaFile(gameSlot, slotIndex)
+        if (!mf.exists()) return false
+        return try {
+            val lines = mf.readLines()
+            lines.getOrNull(2)?.trim() == "1"
+        } catch (_: Throwable) {
+            false
         }
     }
 

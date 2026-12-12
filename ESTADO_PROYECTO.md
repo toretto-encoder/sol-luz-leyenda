@@ -1,6 +1,6 @@
 # Estado del Proyecto — Sol, Luz y Leyenda (Trilogía RPG Mega Drive para Android)
 
-> Última actualización: **Fase 9Q (Edición Definitiva «La Trinidad Dorada»: sección oficial de Trucos en el Menú Grimorio para los 3 juegos + píldora emergente `⚠ TRUCOS ACTIVOS · LOGROS DESACTIVADOS` + retirada final de `DEBUG_TOOLS_ENABLED`) lista para prueba final en Android**. Motor gráfico/audio de los 3 juegos 100 % intacto.
+> Última actualización: **Fase 9Q2 (Edición Definitiva «La Trinidad Dorada»: sección oficial de Trucos + píldora `⚠ TRUCOS ACTIVOS · LOGROS DESACTIVADOS` + marcado persistente de partidas SRAM y Save States con trucos + botón `🗑 Reiniciar todos los logros` en Perfil + retirada final de `DEBUG_TOOLS_ENABLED`) lista para prueba final en Android**. Motor gráfico/audio de los 3 juegos 100 % intacto.
 
 ## 1. ROMs locales analizadas (NUNCA suben a GitHub — bloqueadas en `.gitignore`)
 - **`rom_local/Soleil (Spain).md`**: `2 MB` (`GM MK-01182-00`, oct 1994), binario directo, Región `'E'` (PAL → motor a 60 Hz), 3 botones (`'J'`), SRAM `8 KB` (`0x200001–0x203FFF`), checksum `0x9878`.
@@ -1091,7 +1091,16 @@
      - Mismo estilo multilínea no recortado que el banner de logros, con estética ámbar de aviso al activar cualquier truco para informar claramente de que los logros quedan pausados hasta reiniciar el juego.
   3. **Retirada final de `DEBUG_TOOLS_ENABLED` y pulido definitivo (`MainActivity.kt`, `NativeEngine.kt`, `build.gradle.kts`, `android-apk.yml`):**
      - `DEBUG_TOOLS_ENABLED = false`: oculta el botón `Debug`, atajos `L2`/`R2` de salto de sala y líneas técnicas; cabecera del Grimorio limpia con el título oficial (`Soleil`, `The Story of Thor`, `Light Crusader`) y confirmación de salida migrada a `GrimoireDialog.showConfirm`.
-     - Artefacto `sol-luz-leyenda-fase9q-debug.apk` (`versionCode = 141`, `versionName = "1.0.37-fase9q"`).
+     - Artefacto `sol-luz-leyenda-fase9q-debug.apk` (`versionCode = 141`, `versionName = "1.0.37-fase9q"`, commit `2666142`).
+- **Fase 9Q2 (en curso — Marcado persistente anti-trampas en SRAM y Save States + opción oficial de reiniciar logros):**
+  1. **Marcado persistente en Save States (`SaveStateManager.kt`, `GrimoireDialog.kt`, `MainActivity.kt`):**
+     - Cada `slot_X.meta` guarda la marca `cheatsTainted` (`1`/`0`). Las ranuras guardadas con trucos muestran el distintivo **`⚠ TRUCOS`** en ámbar y, al cargarlas, reactivan inmediatamente el bloqueo de logros en Kotlin y C++ (`Engine::markAchievementsCheatsTainted()`) con la píldora **`⚠ PARTIDA CON TRUCOS · LOGROS DESACTIVADOS`**.
+  2. **Marcado persistente en guardados nativos SRAM (`AchievementManager.kt`, `MainActivity.kt`, `core/include/soleil/engine.h`, `core/src/engine.cpp`, `jni_bridge.cpp`, `NativeEngine.kt`):**
+     - Si el juego escribe en SRAM mientras la sesión tiene trucos activos, ese juego queda marcado permanentemente en `progress.json` (`taintedSramGames`, incluido también en backups `.sllbackup`), bloqueando logros al reiniciar la consola o volver a cargar el juego.
+     - En **`✨ Trucos`**, cuando la SRAM está marcada aparece **`🗑 Borrar partida guardada (SRAM) para jugar limpio`** (con confirmación Grimorio) para empezar una partida limpia desde cero y reactivar logros.
+  3. **Botón oficial `🗑 Reiniciar todos los logros` (`AchievementHubDialog.kt`, `MainActivity.kt`):**
+     - Accesible en **`🏆 Logros` → `Perfil @`** (100 % navegable con mando y táctil, con confirmación Grimorio). Borra logros y capturas automáticas sin tocar partidas guardadas ni limpiar marcas de SRAM tramposa.
+     - Artefacto `sol-luz-leyenda-fase9q2-debug.apk` (`versionCode = 142`, `versionName = "1.0.38-fase9q2"`).
 
 ## 3. Resumen del estado actual y hoja de ruta
 - **Launcher y juegos:** Pantalla **«Sol, Luz y Leyenda»** con *Soleil*, *The Story of Thor* y *Light Crusader* funcionando a 60 Hz, ROM y guardado SRAM independientes por juego (`soleil_save.srm`, `thor_save.srm`, `lightcrusader_save.srm`).

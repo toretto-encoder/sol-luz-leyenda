@@ -79,6 +79,7 @@ public:
     uint64_t getHapticTelemetry() const;
     bool getAchievementTelemetry(int32_t out[16]) const;
     void resetAchievementsSession(int graceFrames = 90);
+    void markAchievementsCheatsTainted();
     void setUnlockedAchievementIds(const std::vector<int>& ids);
     std::vector<int> drainUnlockedAchievements();
     void debugTriggerBgm(int trackId);

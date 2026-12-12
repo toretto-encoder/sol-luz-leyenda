@@ -110,6 +110,7 @@ class AchievementManager(private val context: Context) {
     private val ioExecutor = Executors.newSingleThreadExecutor()
     private val lock = Any()
     private val unlockedMap = LinkedHashMap<String, Long>()
+    private val taintedSramGames = LinkedHashSet<String>()
 
     @Volatile
     private var cheatsTaintedSession = false
@@ -150,6 +151,28 @@ class AchievementManager(private val context: Context) {
     }
 
     fun isSessionCheatsTainted(): Boolean = cheatsTaintedSession
+
+    fun markSramTainted(slot: GameSlot) {
+        val changed = synchronized(lock) {
+            taintedSramGames.add(slot.name)
+        }
+        if (changed) {
+            saveProgressAsync()
+        }
+    }
+
+    fun clearSramTainted(slot: GameSlot) {
+        val changed = synchronized(lock) {
+            taintedSramGames.remove(slot.name)
+        }
+        if (changed) {
+            saveProgressAsync()
+        }
+    }
+
+    fun isSramTainted(slot: GameSlot): Boolean = synchronized(lock) {
+        taintedSramGames.contains(slot.name)
+    }
 
     fun getUnlockedNumericIds(): IntArray = synchronized(lock) {
         val list = ArrayList<Int>(unlockedMap.size)
@@ -445,13 +468,18 @@ class AchievementManager(private val context: Context) {
     }
 
     fun resetAllProgress() {
-        synchronized(lock) {
+        val taintedSnapshot = synchronized(lock) {
             unlockedMap.clear()
+            LinkedHashSet(taintedSramGames)
         }
         ioExecutor.execute {
             try {
-                if (progressFile.exists()) progressFile.delete()
                 shotsDir.listFiles()?.forEach { it.delete() }
+                if (taintedSnapshot.isEmpty()) {
+                    if (progressFile.exists()) progressFile.delete()
+                } else {
+                    writeProgressSync(emptyMap(), taintedSnapshot)
+                }
             } catch (_: Throwable) {
             }
         }
@@ -511,6 +539,7 @@ class AchievementManager(private val context: Context) {
     fun reloadFromDisk() {
         synchronized(lock) {
             unlockedMap.clear()
+            taintedSramGames.clear()
         }
         loadProgressFromDisk()
     }
@@ -523,41 +552,57 @@ class AchievementManager(private val context: Context) {
     fun mergeProgressJson(incomingJsonText: String): Int {
         return try {
             val root = JSONObject(incomingJsonText)
-            val unlocksJson = root.optJSONObject("unlocks") ?: return 0
+            val unlocksJson = root.optJSONObject("unlocks")
+            val taintedArr = root.optJSONArray("taintedSramGames")
             var added = 0
-            val snapshot = synchronized(lock) {
-                val keys = unlocksJson.keys()
-                while (keys.hasNext()) {
-                    val key = keys.next()
-                    if (!CATALOG_BY_ID.containsKey(key)) continue
-                    val inTs = unlocksJson.optLong(key, 0L)
-                    if (inTs <= 0L) continue
-                    val existing = unlockedMap[key]
-                    if (existing == null) {
-                        unlockedMap[key] = inTs
-                        added++
-                    } else if (inTs < existing) {
-                        unlockedMap[key] = inTs
+            val (snapshot, taintedSnap) = synchronized(lock) {
+                if (unlocksJson != null) {
+                    val keys = unlocksJson.keys()
+                    while (keys.hasNext()) {
+                        val key = keys.next()
+                        if (!CATALOG_BY_ID.containsKey(key)) continue
+                        val inTs = unlocksJson.optLong(key, 0L)
+                        if (inTs <= 0L) continue
+                        val existing = unlockedMap[key]
+                        if (existing == null) {
+                            unlockedMap[key] = inTs
+                            added++
+                        } else if (inTs < existing) {
+                            unlockedMap[key] = inTs
+                        }
                     }
                 }
-                LinkedHashMap(unlockedMap)
+                if (taintedArr != null) {
+                    for (i in 0 until taintedArr.length()) {
+                        val name = taintedArr.optString(i, "").trim()
+                        if (name.isNotEmpty()) {
+                            taintedSramGames.add(name)
+                        }
+                    }
+                }
+                LinkedHashMap(unlockedMap) to LinkedHashSet(taintedSramGames)
             }
-            writeProgressSync(snapshot)
+            writeProgressSync(snapshot, taintedSnap)
             added
         } catch (_: Throwable) {
             0
         }
     }
 
-    private fun writeProgressSync(snapshot: Map<String, Long>) {
+    private fun writeProgressSync(snapshot: Map<String, Long>, taintedSnap: Set<String>) {
         try {
             val root = JSONObject()
-            root.put("version", 2)
+            root.put("version", 3)
             val unlocksJson = JSONObject()
             for ((k, v) in snapshot) {
                 unlocksJson.put(k, v)
             }
             root.put("unlocks", unlocksJson)
+            val taintedJson = org.json.JSONArray()
+            for (name in taintedSnap) {
+                taintedJson.put(name)
+            }
+            root.put("taintedSramGames", taintedJson)
             val tmp = File(rootDir, "progress.json.tmp")
             tmp.writeText(root.toString(2))
             if (progressFile.exists()) progressFile.delete()
@@ -570,9 +615,11 @@ class AchievementManager(private val context: Context) {
     }
 
     private fun saveProgressAsync() {
-        val snapshot = synchronized(lock) { LinkedHashMap(unlockedMap) }
+        val (snapshot, taintedSnap) = synchronized(lock) {
+            LinkedHashMap(unlockedMap) to LinkedHashSet(taintedSramGames)
+        }
         ioExecutor.execute {
-            writeProgressSync(snapshot)
+            writeProgressSync(snapshot, taintedSnap)
         }
     }
 
@@ -581,16 +628,28 @@ class AchievementManager(private val context: Context) {
         try {
             val raw = progressFile.readText()
             val root = JSONObject(raw)
-            val unlocksJson = root.optJSONObject("unlocks") ?: return
+            val unlocksJson = root.optJSONObject("unlocks")
+            val taintedArr = root.optJSONArray("taintedSramGames")
             synchronized(lock) {
                 unlockedMap.clear()
-                val keys = unlocksJson.keys()
-                while (keys.hasNext()) {
-                    val key = keys.next()
-                    if (CATALOG_BY_ID.containsKey(key)) {
-                        val ts = unlocksJson.optLong(key, 0L)
-                        if (ts > 0L) {
-                            unlockedMap[key] = ts
+                taintedSramGames.clear()
+                if (unlocksJson != null) {
+                    val keys = unlocksJson.keys()
+                    while (keys.hasNext()) {
+                        val key = keys.next()
+                        if (CATALOG_BY_ID.containsKey(key)) {
+                            val ts = unlocksJson.optLong(key, 0L)
+                            if (ts > 0L) {
+                                unlockedMap[key] = ts
+                            }
+                        }
+                    }
+                }
+                if (taintedArr != null) {
+                    for (i in 0 until taintedArr.length()) {
+                        val name = taintedArr.optString(i, "").trim()
+                        if (name.isNotEmpty()) {
+                            taintedSramGames.add(name)
                         }
                     }
                 }

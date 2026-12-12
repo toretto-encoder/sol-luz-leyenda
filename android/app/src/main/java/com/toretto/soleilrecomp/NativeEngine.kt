@@ -243,6 +243,12 @@ class NativeEngine {
         }
     }
 
+    fun markAchievementsCheatsTainted() {
+        if (nativeHandle != 0L) {
+            nativeMarkAchievementsCheatsTainted(nativeHandle)
+        }
+    }
+
     fun setUnlockedAchievementIds(ids: IntArray) {
         if (nativeHandle != 0L) {
             nativeSetUnlockedAchievementIds(nativeHandle, ids)
@@ -339,6 +345,7 @@ class NativeEngine {
     private external fun nativeGetHapticTelemetry(handle: Long): Long
     private external fun nativeGetAchievementTelemetry(handle: Long, out: IntArray): Boolean
     private external fun nativeResetAchievementsSession(handle: Long, graceFrames: Int)
+    private external fun nativeMarkAchievementsCheatsTainted(handle: Long)
     private external fun nativeSetUnlockedAchievementIds(handle: Long, ids: IntArray)
     private external fun nativeDrainUnlockedAchievements(handle: Long): IntArray
     private external fun nativeDebugTriggerBgm(handle: Long, trackId: Int)

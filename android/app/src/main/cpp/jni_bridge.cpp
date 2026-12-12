@@ -312,6 +312,18 @@ Java_com_toretto_soleilrecomp_NativeEngine_nativeResetAchievementsSession(
 }
 
 JNIEXPORT void JNICALL
+Java_com_toretto_soleilrecomp_NativeEngine_nativeMarkAchievementsCheatsTainted(
+    JNIEnv*,
+    jobject,
+    jlong handle
+) {
+    auto* engine = fromHandle(handle);
+    if (engine != nullptr) {
+        engine->markAchievementsCheatsTainted();
+    }
+}
+
+JNIEXPORT void JNICALL
 Java_com_toretto_soleilrecomp_NativeEngine_nativeSetUnlockedAchievementIds(
     JNIEnv* env,
     jobject,
