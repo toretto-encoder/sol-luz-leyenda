@@ -998,9 +998,9 @@ class MainActivity : Activity() {
             text = "Controles"
             isAllCaps = false
             setTextColor(Color.parseColor(TrinidadTheme.GOLD_BRIGHT))
-            setTextSize(TypedValue.COMPLEX_UNIT_SP, if (wide) 12f else 11f)
+            setTextSize(TypedValue.COMPLEX_UNIT_SP, 12f)
             setTypeface(typeface, Typeface.BOLD)
-            setPadding(dp(if (wide) 14 else 9), 0, dp(if (wide) 14 else 9), 0)
+            setPadding(dp(if (wide) 14 else 10), 0, dp(if (wide) 14 else 10), 0)
             disableSystemHighlight(this)
             setOnClickListener { openButtonRemapMenu() }
         }
@@ -1008,9 +1008,9 @@ class MainActivity : Activity() {
         launcherAchievementsButton = Button(this).apply {
             text = "🏆 Logros"
             isAllCaps = false
-            setTextSize(TypedValue.COMPLEX_UNIT_SP, if (wide) 12f else 11f)
+            setTextSize(TypedValue.COMPLEX_UNIT_SP, 12f)
             setTypeface(typeface, Typeface.BOLD)
-            setPadding(dp(if (wide) 12 else 8), 0, dp(if (wide) 12 else 8), 0)
+            setPadding(dp(if (wide) 12 else 10), 0, dp(if (wide) 12 else 10), 0)
             disableSystemHighlight(this)
             setOnClickListener { openAchievementsHub(null) }
         }
@@ -1018,9 +1018,9 @@ class MainActivity : Activity() {
         launcherProfileButton = Button(this).apply {
             text = "👤 Perfil"
             isAllCaps = false
-            setTextSize(TypedValue.COMPLEX_UNIT_SP, if (wide) 12f else 11f)
+            setTextSize(TypedValue.COMPLEX_UNIT_SP, 12f)
             setTypeface(typeface, Typeface.BOLD)
-            setPadding(dp(if (wide) 12 else 8), 0, dp(if (wide) 12 else 8), 0)
+            setPadding(dp(if (wide) 12 else 10), 0, dp(if (wide) 12 else 10), 0)
             disableSystemHighlight(this)
             setOnClickListener { openProfileDialog() }
         }
@@ -1028,9 +1028,9 @@ class MainActivity : Activity() {
         launcherBackupButton = Button(this).apply {
             text = "💾 Backup"
             isAllCaps = false
-            setTextSize(TypedValue.COMPLEX_UNIT_SP, if (wide) 12f else 11f)
+            setTextSize(TypedValue.COMPLEX_UNIT_SP, 12f)
             setTypeface(typeface, Typeface.BOLD)
-            setPadding(dp(if (wide) 12 else 8), 0, dp(if (wide) 12 else 8), 0)
+            setPadding(dp(if (wide) 12 else 10), 0, dp(if (wide) 12 else 10), 0)
             disableSystemHighlight(this)
             setOnClickListener { openBackupHub() }
         }
@@ -1038,9 +1038,9 @@ class MainActivity : Activity() {
         launcherMusicButton = Button(this).apply {
             text = if (launcherMusicPlayer.isEnabled) "♪ Música" else "♪ Silencio"
             isAllCaps = false
-            setTextSize(TypedValue.COMPLEX_UNIT_SP, if (wide) 12f else 11f)
+            setTextSize(TypedValue.COMPLEX_UNIT_SP, 12f)
             setTypeface(typeface, Typeface.BOLD)
-            setPadding(dp(if (wide) 12 else 8), 0, dp(if (wide) 12 else 8), 0)
+            setPadding(dp(if (wide) 12 else 10), 0, dp(if (wide) 12 else 10), 0)
             disableSystemHighlight(this)
             setOnClickListener {
                 launcherMusicPlayer.toggleEnabled()
@@ -1049,17 +1049,17 @@ class MainActivity : Activity() {
         }
 
         launcherExitButton = Button(this).apply {
-            text = if (wide) "Salir" else "Salir"
+            text = "Salir"
             isAllCaps = false
             setTextColor(Color.parseColor("#FDE2E2"))
-            setTextSize(TypedValue.COMPLEX_UNIT_SP, if (wide) 12f else 11f)
+            setTextSize(TypedValue.COMPLEX_UNIT_SP, 12f)
             setTypeface(typeface, Typeface.BOLD)
-            setPadding(dp(if (wide) 12 else 9), 0, dp(if (wide) 12 else 9), 0)
+            setPadding(dp(if (wide) 12 else 10), 0, dp(if (wide) 12 else 10), 0)
             disableSystemHighlight(this)
             setOnClickListener { exitApp() }
         }
 
-        val footerGap = dp(if (wide) 6 else 4)
+        val footerGap = dp(if (wide) 6 else 8)
         if (wide) {
             footerRow.addView(
                 globalControlsButton,
@@ -1102,37 +1102,49 @@ class MainActivity : Activity() {
             }
             rowTop.addView(
                 globalControlsButton,
-                LinearLayout.LayoutParams(LinearLayout.LayoutParams.WRAP_CONTENT, dp(32)).apply { marginEnd = footerGap }
+                LinearLayout.LayoutParams(0, dp(36), 1f).apply { marginEnd = footerGap }
             )
             rowTop.addView(
                 launcherAchievementsButton,
-                LinearLayout.LayoutParams(LinearLayout.LayoutParams.WRAP_CONTENT, dp(32)).apply { marginEnd = footerGap }
+                LinearLayout.LayoutParams(0, dp(36), 1f).apply { marginEnd = footerGap }
             )
             rowTop.addView(
                 launcherProfileButton,
-                LinearLayout.LayoutParams(LinearLayout.LayoutParams.WRAP_CONTENT, dp(32))
+                LinearLayout.LayoutParams(0, dp(36), 1f)
             )
             rowBot.addView(
                 launcherBackupButton,
-                LinearLayout.LayoutParams(LinearLayout.LayoutParams.WRAP_CONTENT, dp(32)).apply { marginEnd = footerGap }
+                LinearLayout.LayoutParams(0, dp(36), 1f).apply { marginEnd = footerGap }
             )
             rowBot.addView(
                 launcherMusicButton,
-                LinearLayout.LayoutParams(LinearLayout.LayoutParams.WRAP_CONTENT, dp(32)).apply { marginEnd = footerGap }
+                LinearLayout.LayoutParams(0, dp(36), 1f).apply { marginEnd = footerGap }
             )
             rowBot.addView(
                 launcherExitButton,
-                LinearLayout.LayoutParams(LinearLayout.LayoutParams.WRAP_CONTENT, dp(32))
+                LinearLayout.LayoutParams(0, dp(36), 1f)
             )
-            footerCol.addView(rowTop)
+            footerCol.addView(
+                rowTop,
+                LinearLayout.LayoutParams(
+                    LinearLayout.LayoutParams.MATCH_PARENT,
+                    LinearLayout.LayoutParams.WRAP_CONTENT
+                )
+            )
             footerCol.addView(
                 rowBot,
                 LinearLayout.LayoutParams(
-                    LinearLayout.LayoutParams.WRAP_CONTENT,
+                    LinearLayout.LayoutParams.MATCH_PARENT,
                     LinearLayout.LayoutParams.WRAP_CONTENT
-                ).apply { topMargin = dp(4) }
+                ).apply { topMargin = dp(6) }
             )
-            outerContainer.addView(footerCol)
+            outerContainer.addView(
+                footerCol,
+                LinearLayout.LayoutParams(
+                    LinearLayout.LayoutParams.MATCH_PARENT,
+                    LinearLayout.LayoutParams.WRAP_CONTENT
+                )
+            )
         }
 
         val hintText = TextView(this).apply {
@@ -1834,8 +1846,12 @@ class MainActivity : Activity() {
         if (dy < 0) {
             when (launcherFocusZone) {
                 LAUNCHER_ZONE_FOOTER -> {
-                    launcherFocusZone = LAUNCHER_ZONE_CARDS
-                    if (!wide) selectedLauncherIndex = slots.size - 1
+                    if (!wide && launcherFooterIndex >= 3) {
+                        launcherFooterIndex -= 3
+                    } else {
+                        launcherFocusZone = LAUNCHER_ZONE_CARDS
+                        if (!wide) selectedLauncherIndex = slots.size - 1
+                    }
                 }
                 LAUNCHER_ZONE_CARDS -> {
                     if (!wide && selectedLauncherIndex > 0) {
@@ -1844,10 +1860,12 @@ class MainActivity : Activity() {
                         launcherFocusZone = LAUNCHER_ZONE_CONTINUE
                     } else {
                         launcherFocusZone = LAUNCHER_ZONE_FOOTER
+                        if (!wide && launcherFooterIndex < 3) launcherFooterIndex += 3
                     }
                 }
                 LAUNCHER_ZONE_CONTINUE -> {
                     launcherFocusZone = LAUNCHER_ZONE_FOOTER
+                    if (!wide && launcherFooterIndex < 3) launcherFooterIndex += 3
                 }
             }
         } else if (dy > 0) {
@@ -1861,11 +1879,16 @@ class MainActivity : Activity() {
                         selectedLauncherIndex++
                     } else {
                         launcherFocusZone = LAUNCHER_ZONE_FOOTER
+                        if (!wide && launcherFooterIndex >= 3) launcherFooterIndex -= 3
                     }
                 }
                 LAUNCHER_ZONE_FOOTER -> {
-                    launcherFocusZone = if (hasContinue) LAUNCHER_ZONE_CONTINUE else LAUNCHER_ZONE_CARDS
-                    if (!wide && launcherFocusZone == LAUNCHER_ZONE_CARDS) selectedLauncherIndex = 0
+                    if (!wide && launcherFooterIndex < 3) {
+                        launcherFooterIndex += 3
+                    } else {
+                        launcherFocusZone = if (hasContinue) LAUNCHER_ZONE_CONTINUE else LAUNCHER_ZONE_CARDS
+                        if (!wide && launcherFocusZone == LAUNCHER_ZONE_CARDS) selectedLauncherIndex = 0
+                    }
                 }
             }
         } else if (dx != 0) {
@@ -1874,7 +1897,13 @@ class MainActivity : Activity() {
                     selectedLauncherIndex = (selectedLauncherIndex + dx + slots.size) % slots.size
                 }
                 LAUNCHER_ZONE_FOOTER -> {
-                    launcherFooterIndex = (launcherFooterIndex + dx + 6) % 6
+                    if (wide) {
+                        launcherFooterIndex = (launcherFooterIndex + dx + 6) % 6
+                    } else {
+                        val rowStart = if (launcherFooterIndex < 3) 0 else 3
+                        val col = launcherFooterIndex - rowStart
+                        launcherFooterIndex = rowStart + (col + dx + 3) % 3
+                    }
                 }
             }
         }

@@ -1,6 +1,6 @@
 # Estado del Proyecto — Sol, Luz y Leyenda (Trilogía RPG Mega Drive para Android)
 
-> Última actualización: **Fase 9Q4 (Edición Definitiva «La Trinidad Dorada»: corrección de SRAM nativa en *Light Crusader* `$FFEA04` + botón `👤 Perfil` exclusivo en el Launcher + `🗑 Reiniciar` logros contextual por juego/global + repaso integral en castellano de los 156 logros) lista para prueba final en Android**. Motor gráfico/audio de los 3 juegos 100 % intacto.
+> Última actualización: **Fase 9Q5 (Edición Definitiva «La Trinidad Dorada»: cierre inmediato del teclado al pulsar `Hecho`/`✓` en Perfil + botones del pie del Launcher en 2 filas a ancho completo con navegación orgánica 2D) lista para prueba final y auditoría de optimización**. Motor gráfico/audio de los 3 juegos 100 % intacto.
 
 ## 1. ROMs locales analizadas (NUNCA suben a GitHub — bloqueadas en `.gitignore`)
 - **`rom_local/Soleil (Spain).md`**: `2 MB` (`GM MK-01182-00`, oct 1994), binario directo, Región `'E'` (PAL → motor a 60 Hz), 3 botones (`'J'`), SRAM `8 KB` (`0x200001–0x203FFF`), checksum `0x9878`.

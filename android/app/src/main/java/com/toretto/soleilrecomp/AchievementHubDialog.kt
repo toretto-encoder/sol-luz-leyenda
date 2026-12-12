@@ -692,6 +692,8 @@ object AchievementHubDialog {
             setTextColor(Color.parseColor(TrinidadTheme.TEXT_IVORY))
             setTextSize(TypedValue.COMPLEX_UNIT_SP, 14f)
             inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS
+            imeOptions = android.view.inputmethod.EditorInfo.IME_ACTION_DONE or
+                android.view.inputmethod.EditorInfo.IME_FLAG_NO_EXTRACT_UI
             setSingleLine(true)
             setPadding(dp(activity, 12), dp(activity, 10), dp(activity, 12), dp(activity, 10))
             background = GradientDrawable().apply {
@@ -755,7 +757,10 @@ object AchievementHubDialog {
             }
             if (focusIdx != 0) {
                 edit.clearFocus()
-                imm?.hideSoftInputFromWindow(edit.windowToken, 0)
+                val token = edit.windowToken ?: dialog.window?.decorView?.windowToken
+                if (token != null) {
+                    imm?.hideSoftInputFromWindow(token, 0)
+                }
             }
             syncBtn.background = if (focusIdx == 1) {
                 TrinidadTheme.goldSelectedButtonDrawable(activity, 10f)
@@ -790,6 +795,21 @@ object AchievementHubDialog {
             refreshProfileFocus()
             edit.requestFocus()
             imm?.showSoftInput(edit, android.view.inputmethod.InputMethodManager.SHOW_IMPLICIT)
+        }
+        edit.setOnEditorActionListener { _, actionId, event ->
+            val isDone = actionId == android.view.inputmethod.EditorInfo.IME_ACTION_DONE ||
+                actionId == android.view.inputmethod.EditorInfo.IME_ACTION_GO ||
+                actionId == android.view.inputmethod.EditorInfo.IME_ACTION_NEXT ||
+                actionId == android.view.inputmethod.EditorInfo.IME_ACTION_SEND ||
+                actionId == android.view.inputmethod.EditorInfo.IME_NULL ||
+                (event != null && event.keyCode == KeyEvent.KEYCODE_ENTER && event.action == KeyEvent.ACTION_DOWN)
+            if (isDone) {
+                focusIdx = 1
+                refreshProfileFocus()
+                true
+            } else {
+                false
+            }
         }
         refreshProfileFocus()
 
@@ -865,6 +885,15 @@ object AchievementHubDialog {
                         3 -> cancelBtn.performClick()
                     }
                     true
+                }
+                KeyEvent.KEYCODE_ENTER, KeyEvent.KEYCODE_NUMPAD_ENTER -> {
+                    if (focusIdx == 0) {
+                        focusIdx = 1
+                        refreshProfileFocus()
+                        true
+                    } else {
+                        false
+                    }
                 }
                 KeyEvent.KEYCODE_BUTTON_B, KeyEvent.KEYCODE_BACK, KeyEvent.KEYCODE_ESCAPE -> {
                     dialog.dismiss()
