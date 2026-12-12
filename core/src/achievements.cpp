@@ -101,6 +101,10 @@ void AchievementEvaluator::setCheatsActive(bool active) {
     }
 }
 
+void AchievementEvaluator::setTaintedSramSlotMask(uint32_t mask) {
+    taintedSramSlotMask_ = mask;
+}
+
 void AchievementEvaluator::setAlreadyUnlockedIds(const std::vector<int>& ids) {
     unlockedBits_.fill(0ULL);
     for (int id : ids) {
@@ -140,6 +144,11 @@ void AchievementEvaluator::tickFrame(
     const AudioSubsystem& audio
 ) {
     if (cheatsTainted_) {
+        return;
+    }
+    const int activeNativeSlot = bus.getActiveNativeSaveSlot();
+    if (activeNativeSlot >= 0 &&
+        (taintedSramSlotMask_ & (1U << static_cast<uint32_t>(activeNativeSlot))) != 0U) {
         return;
     }
     if (graceFrames_ > 0) {

@@ -299,8 +299,20 @@ bool Engine::isSramDirty() const {
     return bus_.isSramDirty();
 }
 
+int Engine::getSramDirtySlotMask() const {
+    return static_cast<int>(bus_.getSramDirtySlotMask());
+}
+
 void Engine::clearSramDirty() {
     bus_.clearSramDirty();
+}
+
+int Engine::getActiveNativeSaveSlot() const {
+    return bus_.getActiveNativeSaveSlot();
+}
+
+bool Engine::eraseNativeSaveSlot(int slotIndex) {
+    return bus_.eraseNativeSaveSlot(slotIndex);
 }
 
 size_t Engine::drainAudioPcm(int16_t* outSamples, size_t maxSamples) {
@@ -358,6 +370,10 @@ void Engine::resetAchievementsSession(int graceFrames) {
 
 void Engine::markAchievementsCheatsTainted() {
     achievements_.setCheatsActive(true);
+}
+
+void Engine::setTaintedSramSlotMask(int mask) {
+    achievements_.setTaintedSramSlotMask(static_cast<uint32_t>(mask));
 }
 
 void Engine::setUnlockedAchievementIds(const std::vector<int>& ids) {

@@ -197,6 +197,15 @@ class NativeEngine {
         }
     }
 
+    fun getSramDirtySlotMask(): Int =
+        if (nativeHandle != 0L) nativeGetSramDirtySlotMask(nativeHandle) else 0
+
+    fun getActiveNativeSaveSlot(): Int =
+        if (nativeHandle != 0L) nativeGetActiveNativeSaveSlot(nativeHandle) else -1
+
+    fun eraseNativeSaveSlot(slotIndex: Int): Boolean =
+        if (nativeHandle != 0L) nativeEraseNativeSaveSlot(nativeHandle, slotIndex) else false
+
     fun saveState(): ByteArray? =
         if (nativeHandle != 0L) nativeSaveState(nativeHandle) else null
 
@@ -246,6 +255,12 @@ class NativeEngine {
     fun markAchievementsCheatsTainted() {
         if (nativeHandle != 0L) {
             nativeMarkAchievementsCheatsTainted(nativeHandle)
+        }
+    }
+
+    fun setTaintedSramSlotMask(mask: Int) {
+        if (nativeHandle != 0L) {
+            nativeSetTaintedSramSlotMask(nativeHandle, mask)
         }
     }
 
@@ -333,6 +348,9 @@ class NativeEngine {
     private external fun nativeExportSram(handle: Long): ByteArray?
     private external fun nativeIsSramDirty(handle: Long): Boolean
     private external fun nativeClearSramDirty(handle: Long)
+    private external fun nativeGetSramDirtySlotMask(handle: Long): Int
+    private external fun nativeGetActiveNativeSaveSlot(handle: Long): Int
+    private external fun nativeEraseNativeSaveSlot(handle: Long, slotIndex: Int): Boolean
     private external fun nativeSaveState(handle: Long): ByteArray?
     private external fun nativeLoadState(handle: Long, stateBytes: ByteArray): Boolean
     private external fun nativeDrainAudioPcm(handle: Long, outBuffer: ShortArray): Int
@@ -346,6 +364,7 @@ class NativeEngine {
     private external fun nativeGetAchievementTelemetry(handle: Long, out: IntArray): Boolean
     private external fun nativeResetAchievementsSession(handle: Long, graceFrames: Int)
     private external fun nativeMarkAchievementsCheatsTainted(handle: Long)
+    private external fun nativeSetTaintedSramSlotMask(handle: Long, mask: Int)
     private external fun nativeSetUnlockedAchievementIds(handle: Long, ids: IntArray)
     private external fun nativeDrainUnlockedAchievements(handle: Long): IntArray
     private external fun nativeDebugTriggerBgm(handle: Long, trackId: Int)

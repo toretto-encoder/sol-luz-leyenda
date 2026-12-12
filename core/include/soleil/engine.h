@@ -59,7 +59,10 @@ public:
     void importSram(const uint8_t* data, size_t size);
     const std::array<uint8_t, 8192>& exportSram() const;
     bool isSramDirty() const;
+    int getSramDirtySlotMask() const;
     void clearSramDirty();
+    int getActiveNativeSaveSlot() const;
+    bool eraseNativeSaveSlot(int slotIndex);
 
     // Save States (guardado rapido del estado completo de la consola)
     std::vector<uint8_t> saveState() const;
@@ -80,6 +83,7 @@ public:
     bool getAchievementTelemetry(int32_t out[16]) const;
     void resetAchievementsSession(int graceFrames = 90);
     void markAchievementsCheatsTainted();
+    void setTaintedSramSlotMask(int mask);
     void setUnlockedAchievementIds(const std::vector<int>& ids);
     std::vector<int> drainUnlockedAchievements();
     void debugTriggerBgm(int trackId);

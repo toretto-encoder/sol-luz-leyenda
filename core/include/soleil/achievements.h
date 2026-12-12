@@ -26,6 +26,7 @@ class AchievementEvaluator {
 public:
     void resetSession(int graceFrames = 90);
     void setCheatsActive(bool active);
+    void setTaintedSramSlotMask(uint32_t mask);
     void setAlreadyUnlockedIds(const std::vector<int>& ids);
 
     void tickFrame(
@@ -65,6 +66,7 @@ private:
 
     int graceFrames_{90};
     bool cheatsTainted_{false};
+    uint32_t taintedSramSlotMask_{0};
 
     // Bitset para IDs 0..511
     std::array<uint64_t, 8> unlockedBits_{};

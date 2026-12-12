@@ -1,6 +1,6 @@
 # Estado del Proyecto — Sol, Luz y Leyenda (Trilogía RPG Mega Drive para Android)
 
-> Última actualización: **Fase 9Q2 (Edición Definitiva «La Trinidad Dorada»: sección oficial de Trucos + píldora `⚠ TRUCOS ACTIVOS · LOGROS DESACTIVADOS` + marcado persistente de partidas SRAM y Save States con trucos + botón `🗑 Reiniciar todos los logros` en Perfil + retirada final de `DEBUG_TOOLS_ENABLED`) lista para prueba final en Android**. Motor gráfico/audio de los 3 juegos 100 % intacto.
+> Última actualización: **Fase 9Q3 (Edición Definitiva «La Trinidad Dorada»: marcado persistente anti-trampas independiente POR RANURA NATIVA `1..4` en los 3 juegos + Save States + botón `🗑 Reiniciar todos los logros` + sección oficial de Trucos + retirada final de `DEBUG_TOOLS_ENABLED`) lista para prueba final en Android**. Motor gráfico/audio de los 3 juegos 100 % intacto.
 
 ## 1. ROMs locales analizadas (NUNCA suben a GitHub — bloqueadas en `.gitignore`)
 - **`rom_local/Soleil (Spain).md`**: `2 MB` (`GM MK-01182-00`, oct 1994), binario directo, Región `'E'` (PAL → motor a 60 Hz), 3 botones (`'J'`), SRAM `8 KB` (`0x200001–0x203FFF`), checksum `0x9878`.
@@ -1100,7 +1100,15 @@
      - En **`✨ Trucos`**, cuando la SRAM está marcada aparece **`🗑 Borrar partida guardada (SRAM) para jugar limpio`** (con confirmación Grimorio) para empezar una partida limpia desde cero y reactivar logros.
   3. **Botón oficial `🗑 Reiniciar todos los logros` (`AchievementHubDialog.kt`, `MainActivity.kt`):**
      - Accesible en **`🏆 Logros` → `Perfil @`** (100 % navegable con mando y táctil, con confirmación Grimorio). Borra logros y capturas automáticas sin tocar partidas guardadas ni limpiar marcas de SRAM tramposa.
-     - Artefacto `sol-luz-leyenda-fase9q2-debug.apk` (`versionCode = 142`, `versionName = "1.0.38-fase9q2"`).
+     - Artefacto `sol-luz-leyenda-fase9q2-debug.apk` (`versionCode = 142`, `versionName = "1.0.38-fase9q2"`, commit `2e7a172`).
+- **Fase 9Q3 (en curso — Marcado anti-trampas independiente por ranura nativa `1..4` en los 3 juegos):**
+  1. **Detección exacta por ranura nativa en C++ (`core/include/soleil/memory_bus.h`, `core/src/memory_bus.cpp`, `core/include/soleil/achievements.h`, `core/src/achievements.cpp`, `core/include/soleil/engine.h`, `core/src/engine.cpp`, `jni_bridge.cpp`, `NativeEngine.kt`):**
+     - Direcciones WRAM y rangos SRAM verificados en las 3 ROMs: ***Soleil*** (`$FFB652`, 4 ranuras × `0x800 B`), ***The Story of Thor*** (`$FF10A8`, 4 ranuras × `0x25C B` + copias de respaldo) y ***Light Crusader*** (`$FFF000`, 4 ranuras × `0x3F0 B`).
+     - `MemoryBus::write8` registra en `sramDirtySlotMask_` exactamente qué ranura(s) nativa(s) (`0..3`) recibieron escrituras; `AchievementEvaluator` bloquea logros a 60 Hz desde el fotograma 0 solo cuando `getActiveNativeSaveSlot()` pertenece a `taintedSramSlotMask_`.
+  2. **Persistencia por ranura (`SOLEIL:0..3`, etc.) y borrado selectivo (`AchievementManager.kt`, `MainActivity.kt`):**
+     - Guardado en `progress.json` (`taintedSramSlots`, compatible con `.sllbackup`). Hacer trampas y guardar en la Ranura 2 marca únicamente la Ranura 2; las Ranuras 1, 3 y 4 permanecen 100 % limpias para sacar logros.
+     - En **`✨ Trucos`**, permite borrar individualmente cada ranura marcada (`🗑 Borrar Ranura nativa X para jugar limpio`) sin tocar las demás ranuras del mismo juego.
+     - Artefacto `sol-luz-leyenda-fase9q3-debug.apk` (`versionCode = 143`, `versionName = "1.0.39-fase9q3"`).
 
 ## 3. Resumen del estado actual y hoja de ruta
 - **Launcher y juegos:** Pantalla **«Sol, Luz y Leyenda»** con *Soleil*, *The Story of Thor* y *Light Crusader* funcionando a 60 Hz, ROM y guardado SRAM independientes por juego (`soleil_save.srm`, `thor_save.srm`, `lightcrusader_save.srm`).

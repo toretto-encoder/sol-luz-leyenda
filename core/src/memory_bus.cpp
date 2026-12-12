@@ -61,6 +61,7 @@ void MemoryBus::reset(bool clearSram) {
     if (clearSram) {
         sram_.fill(0xFF);
         sramDirty_ = false;
+        sramDirtySlotMask_ = 0;
     }
     // Cartuchos <= 2 MB (Soleil, Light Crusader): SRAM en 0x200000 no solapa con ROM.
     // Cartuchos > 2 MB (The Story of Thor, 3 MB): el tercer megabyte de ROM ocupa 0x200000..0x2FFFFF,
@@ -928,14 +929,99 @@ void MemoryBus::loadSram(const uint8_t* data, size_t size) {
         std::copy_n(data, copyLen, sram_.begin());
     }
     sramDirty_ = false;
+    sramDirtySlotMask_ = 0;
 }
 
 bool MemoryBus::isSramDirty() const {
     return sramDirty_;
 }
 
+uint32_t MemoryBus::getSramDirtySlotMask() const {
+    return sramDirtySlotMask_;
+}
+
 void MemoryBus::clearSramDirty() {
     sramDirty_ = false;
+    sramDirtySlotMask_ = 0;
+}
+
+int MemoryBus::getActiveNativeSaveSlot() const {
+    auto rd16 = [this](uint16_t off) -> uint16_t {
+        const uint16_t a = static_cast<uint16_t>(off & 0xFFFEU);
+        return static_cast<uint16_t>((static_cast<uint16_t>(workRam_[a]) << 8) |
+                                     workRam_[static_cast<uint16_t>(a + 1U)]);
+    };
+    switch (gameId_) {
+        case GameId::Soleil: {
+            const uint16_t maxHp = rd16(0xFE60U);
+            const uint16_t curHp = rd16(0xFE62U);
+            const uint16_t room = rd16(0xFE76U);
+            if (maxHp < 8U || maxHp > 0x0040U || curHp == 0U || curHp > maxHp || room > 0x008CU) {
+                return -1;
+            }
+            const uint16_t slot = rd16(0xB652U);
+            return (slot < 4U) ? static_cast<int>(slot) : -1;
+        }
+        case GameId::StoryOfThor: {
+            const uint16_t mode = rd16(0x10AEU);
+            const uint16_t hp = rd16(0x1A70U);
+            if ((mode != 0x0008U && mode != 0x000CU) || hp == 0U || hp > 1000U) {
+                return -1;
+            }
+            const uint16_t slot = rd16(0x10A8U);
+            return (slot < 4U) ? static_cast<int>(slot) : -1;
+        }
+        case GameId::LightCrusader: {
+            const uint16_t mainMode = rd16(0xE800U);
+            if (mainMode != 0x001CU && mainMode != 0x0020U) {
+                return -1;
+            }
+            const uint8_t slot = workRam_[0xF000U];
+            return (slot < 4U) ? static_cast<int>(slot) : -1;
+        }
+        default:
+            return -1;
+    }
+}
+
+bool MemoryBus::eraseNativeSaveSlot(int slotIndex) {
+    if (slotIndex < 0 || slotIndex >= 4) {
+        return false;
+    }
+    const uint32_t s = static_cast<uint32_t>(slotIndex);
+    switch (gameId_) {
+        case GameId::Soleil: {
+            const size_t start = static_cast<size_t>(s * 0x0800U);
+            if (start + 0x0800U <= sram_.size()) {
+                std::fill_n(sram_.begin() + start, 0x0800U, static_cast<uint8_t>(0xFF));
+                sramDirty_ = true;
+                return true;
+            }
+            return false;
+        }
+        case GameId::StoryOfThor: {
+            const size_t mainStart = static_cast<size_t>(0x0004U + s * 0x025CU);
+            const size_t bakStart = static_cast<size_t>(0x0974U + s * 0x025CU);
+            if (mainStart + 0x025CU <= sram_.size() && bakStart + 0x025CU <= sram_.size()) {
+                std::fill_n(sram_.begin() + mainStart, 0x025CU, static_cast<uint8_t>(0xFF));
+                std::fill_n(sram_.begin() + bakStart, 0x025CU, static_cast<uint8_t>(0xFF));
+                sramDirty_ = true;
+                return true;
+            }
+            return false;
+        }
+        case GameId::LightCrusader: {
+            const size_t start = static_cast<size_t>(0x0001U + s * 0x03F0U);
+            if (start + 0x03F0U <= sram_.size()) {
+                std::fill_n(sram_.begin() + start, 0x03F0U, static_cast<uint8_t>(0xFF));
+                sramDirty_ = true;
+                return true;
+            }
+            return false;
+        }
+        default:
+            return false;
+    }
 }
 
 uint8_t MemoryBus::readControllerPort1() const {
@@ -1235,6 +1321,31 @@ void MemoryBus::write8(uint32_t address, uint8_t value) {
                 if (sram_[offset] != value) {
                     sram_[offset] = value;
                     sramDirty_ = true;
+                    int touchedSlot = -1;
+                    switch (gameId_) {
+                        case GameId::Soleil:
+                            if (offset < 4U * 0x0800U) {
+                                touchedSlot = static_cast<int>(offset / 0x0800U);
+                            }
+                            break;
+                        case GameId::StoryOfThor:
+                            if (offset >= 0x0004U && offset < 0x0004U + 4U * 0x025CU) {
+                                touchedSlot = static_cast<int>((offset - 0x0004U) / 0x025CU);
+                            } else if (offset >= 0x0974U && offset < 0x0974U + 4U * 0x025CU) {
+                                touchedSlot = static_cast<int>((offset - 0x0974U) / 0x025CU);
+                            }
+                            break;
+                        case GameId::LightCrusader:
+                            if (offset >= 0x0001U && offset < 0x0001U + 4U * 0x03F0U) {
+                                touchedSlot = static_cast<int>((offset - 0x0001U) / 0x03F0U);
+                            }
+                            break;
+                        default:
+                            break;
+                    }
+                    if (touchedSlot >= 0 && touchedSlot < 4) {
+                        sramDirtySlotMask_ |= (1U << static_cast<uint32_t>(touchedSlot));
+                    }
                 }
             }
         }

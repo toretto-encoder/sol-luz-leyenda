@@ -110,10 +110,13 @@ class AchievementManager(private val context: Context) {
     private val ioExecutor = Executors.newSingleThreadExecutor()
     private val lock = Any()
     private val unlockedMap = LinkedHashMap<String, Long>()
-    private val taintedSramGames = LinkedHashSet<String>()
+    private val taintedSramSlots = LinkedHashSet<String>()
 
     @Volatile
     private var cheatsTaintedSession = false
+
+    @Volatile
+    private var activeNativeSlotTainted = false
 
     @Volatile
     private var onAchievementUnlockedListener: ((AchievementDef, AchievementUnlock) -> Unit)? = null
@@ -144,34 +147,60 @@ class AchievementManager(private val context: Context) {
 
     fun resetCheatTaint() {
         cheatsTaintedSession = false
+        activeNativeSlotTainted = false
     }
 
     fun markCheatUsedInSession() {
         cheatsTaintedSession = true
     }
 
-    fun isSessionCheatsTainted(): Boolean = cheatsTaintedSession
+    fun setActiveNativeSlotTainted(tainted: Boolean) {
+        activeNativeSlotTainted = tainted
+    }
 
-    fun markSramTainted(slot: GameSlot) {
+    fun isSessionCheatsTainted(): Boolean = cheatsTaintedSession || activeNativeSlotTainted
+
+    private fun slotKey(slot: GameSlot, nativeSlot: Int): String = "${slot.name}:$nativeSlot"
+
+    fun markSramSlotTainted(slot: GameSlot, nativeSlot: Int) {
+        if (nativeSlot !in 0..3) return
         val changed = synchronized(lock) {
-            taintedSramGames.add(slot.name)
+            taintedSramSlots.add(slotKey(slot, nativeSlot))
         }
         if (changed) {
             saveProgressAsync()
         }
     }
 
-    fun clearSramTainted(slot: GameSlot) {
+    fun clearSramSlotTainted(slot: GameSlot, nativeSlot: Int) {
+        if (nativeSlot !in 0..3) return
         val changed = synchronized(lock) {
-            taintedSramGames.remove(slot.name)
+            taintedSramSlots.remove(slotKey(slot, nativeSlot))
         }
         if (changed) {
             saveProgressAsync()
         }
     }
 
-    fun isSramTainted(slot: GameSlot): Boolean = synchronized(lock) {
-        taintedSramGames.contains(slot.name)
+    fun isSramSlotTainted(slot: GameSlot, nativeSlot: Int): Boolean {
+        if (nativeSlot !in 0..3) return false
+        return synchronized(lock) {
+            taintedSramSlots.contains(slotKey(slot, nativeSlot))
+        }
+    }
+
+    fun getTaintedSramSlotMask(slot: GameSlot): Int = synchronized(lock) {
+        var mask = 0
+        for (i in 0..3) {
+            if (taintedSramSlots.contains(slotKey(slot, i))) {
+                mask = mask or (1 shl i)
+            }
+        }
+        mask
+    }
+
+    fun getTaintedSramSlotList(slot: GameSlot): List<Int> = synchronized(lock) {
+        (0..3).filter { taintedSramSlots.contains(slotKey(slot, it)) }
     }
 
     fun getUnlockedNumericIds(): IntArray = synchronized(lock) {
@@ -408,7 +437,7 @@ class AchievementManager(private val context: Context) {
      * realmente desbloqueados para que la Activity pueda refinar la captura unos instantes después.
      */
     fun onNativeUnlockedIds(ids: IntArray, captureScreenshot: () -> Bitmap?): List<String> {
-        if (ids.isEmpty() || cheatsTaintedSession) return emptyList()
+        if (ids.isEmpty() || isSessionCheatsTainted()) return emptyList()
         var sharedShot: Bitmap? = null
         var shotChecked = false
         val unlockedIds = mutableListOf<String>()
@@ -470,7 +499,7 @@ class AchievementManager(private val context: Context) {
     fun resetAllProgress() {
         val taintedSnapshot = synchronized(lock) {
             unlockedMap.clear()
-            LinkedHashSet(taintedSramGames)
+            LinkedHashSet(taintedSramSlots)
         }
         ioExecutor.execute {
             try {
@@ -539,7 +568,7 @@ class AchievementManager(private val context: Context) {
     fun reloadFromDisk() {
         synchronized(lock) {
             unlockedMap.clear()
-            taintedSramGames.clear()
+            taintedSramSlots.clear()
         }
         loadProgressFromDisk()
     }
@@ -553,7 +582,8 @@ class AchievementManager(private val context: Context) {
         return try {
             val root = JSONObject(incomingJsonText)
             val unlocksJson = root.optJSONObject("unlocks")
-            val taintedArr = root.optJSONArray("taintedSramGames")
+            val taintedSlotsArr = root.optJSONArray("taintedSramSlots")
+            val legacyTaintedGamesArr = root.optJSONArray("taintedSramGames")
             var added = 0
             val (snapshot, taintedSnap) = synchronized(lock) {
                 if (unlocksJson != null) {
@@ -572,15 +602,23 @@ class AchievementManager(private val context: Context) {
                         }
                     }
                 }
-                if (taintedArr != null) {
-                    for (i in 0 until taintedArr.length()) {
-                        val name = taintedArr.optString(i, "").trim()
-                        if (name.isNotEmpty()) {
-                            taintedSramGames.add(name)
+                if (taintedSlotsArr != null) {
+                    for (i in 0 until taintedSlotsArr.length()) {
+                        val key = taintedSlotsArr.optString(i, "").trim()
+                        if (key.contains(":")) {
+                            taintedSramSlots.add(key)
                         }
                     }
                 }
-                LinkedHashMap(unlockedMap) to LinkedHashSet(taintedSramGames)
+                if (legacyTaintedGamesArr != null) {
+                    for (i in 0 until legacyTaintedGamesArr.length()) {
+                        val gameName = legacyTaintedGamesArr.optString(i, "").trim()
+                        if (gameName.isNotEmpty()) {
+                            for (s in 0..3) taintedSramSlots.add("$gameName:$s")
+                        }
+                    }
+                }
+                LinkedHashMap(unlockedMap) to LinkedHashSet(taintedSramSlots)
             }
             writeProgressSync(snapshot, taintedSnap)
             added
@@ -592,17 +630,17 @@ class AchievementManager(private val context: Context) {
     private fun writeProgressSync(snapshot: Map<String, Long>, taintedSnap: Set<String>) {
         try {
             val root = JSONObject()
-            root.put("version", 3)
+            root.put("version", 4)
             val unlocksJson = JSONObject()
             for ((k, v) in snapshot) {
                 unlocksJson.put(k, v)
             }
             root.put("unlocks", unlocksJson)
             val taintedJson = org.json.JSONArray()
-            for (name in taintedSnap) {
-                taintedJson.put(name)
+            for (slotKey in taintedSnap) {
+                taintedJson.put(slotKey)
             }
-            root.put("taintedSramGames", taintedJson)
+            root.put("taintedSramSlots", taintedJson)
             val tmp = File(rootDir, "progress.json.tmp")
             tmp.writeText(root.toString(2))
             if (progressFile.exists()) progressFile.delete()
@@ -616,7 +654,7 @@ class AchievementManager(private val context: Context) {
 
     private fun saveProgressAsync() {
         val (snapshot, taintedSnap) = synchronized(lock) {
-            LinkedHashMap(unlockedMap) to LinkedHashSet(taintedSramGames)
+            LinkedHashMap(unlockedMap) to LinkedHashSet(taintedSramSlots)
         }
         ioExecutor.execute {
             writeProgressSync(snapshot, taintedSnap)
@@ -629,10 +667,11 @@ class AchievementManager(private val context: Context) {
             val raw = progressFile.readText()
             val root = JSONObject(raw)
             val unlocksJson = root.optJSONObject("unlocks")
-            val taintedArr = root.optJSONArray("taintedSramGames")
+            val taintedSlotsArr = root.optJSONArray("taintedSramSlots")
+            val legacyTaintedGamesArr = root.optJSONArray("taintedSramGames")
             synchronized(lock) {
                 unlockedMap.clear()
-                taintedSramGames.clear()
+                taintedSramSlots.clear()
                 if (unlocksJson != null) {
                     val keys = unlocksJson.keys()
                     while (keys.hasNext()) {
@@ -645,11 +684,19 @@ class AchievementManager(private val context: Context) {
                         }
                     }
                 }
-                if (taintedArr != null) {
-                    for (i in 0 until taintedArr.length()) {
-                        val name = taintedArr.optString(i, "").trim()
-                        if (name.isNotEmpty()) {
-                            taintedSramGames.add(name)
+                if (taintedSlotsArr != null) {
+                    for (i in 0 until taintedSlotsArr.length()) {
+                        val key = taintedSlotsArr.optString(i, "").trim()
+                        if (key.contains(":")) {
+                            taintedSramSlots.add(key)
+                        }
+                    }
+                }
+                if (legacyTaintedGamesArr != null) {
+                    for (i in 0 until legacyTaintedGamesArr.length()) {
+                        val gameName = legacyTaintedGamesArr.optString(i, "").trim()
+                        if (gameName.isNotEmpty()) {
+                            for (s in 0..3) taintedSramSlots.add("$gameName:$s")
                         }
                     }
                 }

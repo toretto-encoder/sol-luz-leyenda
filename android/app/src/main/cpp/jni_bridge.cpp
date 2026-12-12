@@ -324,6 +324,19 @@ Java_com_toretto_soleilrecomp_NativeEngine_nativeMarkAchievementsCheatsTainted(
 }
 
 JNIEXPORT void JNICALL
+Java_com_toretto_soleilrecomp_NativeEngine_nativeSetTaintedSramSlotMask(
+    JNIEnv*,
+    jobject,
+    jlong handle,
+    jint mask
+) {
+    auto* engine = fromHandle(handle);
+    if (engine != nullptr) {
+        engine->setTaintedSramSlotMask(static_cast<int>(mask));
+    }
+}
+
+JNIEXPORT void JNICALL
 Java_com_toretto_soleilrecomp_NativeEngine_nativeSetUnlockedAchievementIds(
     JNIEnv* env,
     jobject,
@@ -474,6 +487,32 @@ Java_com_toretto_soleilrecomp_NativeEngine_nativeClearSramDirty(JNIEnv*, jobject
     if (engine != nullptr) {
         engine->clearSramDirty();
     }
+}
+
+JNIEXPORT jint JNICALL
+Java_com_toretto_soleilrecomp_NativeEngine_nativeGetSramDirtySlotMask(JNIEnv*, jobject, jlong handle) {
+    auto* engine = fromHandle(handle);
+    return (engine != nullptr) ? static_cast<jint>(engine->getSramDirtySlotMask()) : 0;
+}
+
+JNIEXPORT jint JNICALL
+Java_com_toretto_soleilrecomp_NativeEngine_nativeGetActiveNativeSaveSlot(JNIEnv*, jobject, jlong handle) {
+    auto* engine = fromHandle(handle);
+    return (engine != nullptr) ? static_cast<jint>(engine->getActiveNativeSaveSlot()) : -1;
+}
+
+JNIEXPORT jboolean JNICALL
+Java_com_toretto_soleilrecomp_NativeEngine_nativeEraseNativeSaveSlot(
+    JNIEnv*,
+    jobject,
+    jlong handle,
+    jint slotIndex
+) {
+    auto* engine = fromHandle(handle);
+    if (engine == nullptr) {
+        return JNI_FALSE;
+    }
+    return engine->eraseNativeSaveSlot(static_cast<int>(slotIndex)) ? JNI_TRUE : JNI_FALSE;
 }
 
 JNIEXPORT jbyteArray JNICALL

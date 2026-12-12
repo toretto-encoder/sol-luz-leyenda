@@ -89,7 +89,10 @@ public:
     const std::array<uint8_t, 8192>& sram() const;
     void loadSram(const uint8_t* data, size_t size);
     bool isSramDirty() const;
+    uint32_t getSramDirtySlotMask() const;
     void clearSramDirty();
+    int getActiveNativeSaveSlot() const;
+    bool eraseNativeSaveSlot(int slotIndex);
 
     void saveState(StateWriter& w) const;
     bool loadState(StateReader& r);
@@ -143,6 +146,7 @@ private:
     std::array<uint8_t, 65536> workRam_{};
     std::array<uint8_t, 8192> sram_{};
     bool sramDirty_{false};
+    uint32_t sramDirtySlotMask_{0};
 
     bool sramEnabled_{true};
     bool sramWritable_{true};
