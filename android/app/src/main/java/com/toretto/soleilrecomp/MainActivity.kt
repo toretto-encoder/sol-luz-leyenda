@@ -4470,8 +4470,7 @@ class MainActivity : Activity() {
                 openDoors = engine.isDebugOpenDoors()
             }
         }
-        val ff = viewportView.fastForwardMultiplier
-        val anyToggleActive = godMode || oneShot || doubleJump || noWind || noIce || openDoors || ff > 1
+        val anyToggleActive = godMode || oneShot || doubleJump || noWind || noIce || openDoors
 
         val currentNativeSlot = viewportView.withEngineLock { engine.getActiveNativeSaveSlot() }
         pruneErasedNativeSlots(activeSlot)
@@ -4644,21 +4643,6 @@ class MainActivity : Activity() {
                     viewportView.withEngineLock { engine.debugUnlockAll() }
                     onCheatEnabled("Todo desbloqueado · Reinicia el juego para reactivar logros")
                 }
-            }
-        }
-
-        items.add("Velocidad rápida: ${ff}x" + if (ff > 1) "  ✓" else "")
-        actions.add {
-            val nextFf = when (ff) {
-                1 -> 2
-                2 -> 3
-                else -> 1
-            }
-            viewportView.fastForwardMultiplier = nextFf
-            if (nextFf > 1) {
-                onCheatEnabled("Velocidad ${nextFf}x activada · Reinicia el juego para reactivar logros")
-            } else {
-                onCheatDisabled("Velocidad normal (1x) restaurada.")
             }
         }
 

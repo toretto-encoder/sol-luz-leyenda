@@ -658,16 +658,18 @@ object AchievementHubDialog {
             typeface = Typeface.create(Typeface.SERIF, Typeface.BOLD)
             gravity = Gravity.CENTER
         })
-        card.addView(TextView(activity).apply {
+        val subtitleView = TextView(activity).apply {
             text = "Introduce tu @usuario de Telegram para importar tu avatar público, o elige una foto local de la Galería."
             setTextColor(Color.parseColor(TrinidadTheme.TEXT_MUTED))
             setTextSize(TypedValue.COMPLEX_UNIT_SP, 11.2f)
             gravity = Gravity.CENTER
-        }, LinearLayout.LayoutParams(
+        }
+        card.addView(subtitleView, LinearLayout.LayoutParams(
             LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT
         ).apply { topMargin = dp(activity, 4); bottomMargin = dp(activity, 8) })
 
         val existingAvatar = manager.loadAvatarBitmap()
+        var avatarView: ImageView? = null
         if (existingAvatar != null) {
             val avImg = ImageView(activity).apply {
                 setImageBitmap(existingAvatar)
@@ -678,6 +680,7 @@ object AchievementHubDialog {
                 }
                 clipToOutline = true
             }
+            avatarView = avImg
             card.addView(avImg, LinearLayout.LayoutParams(dp(activity, 56), dp(activity, 56)).apply {
                 gravity = Gravity.CENTER_HORIZONTAL
                 bottomMargin = dp(activity, 8)
@@ -784,10 +787,53 @@ object AchievementHubDialog {
             cancelBtn.setTextColor(Color.parseColor(if (focusIdx == 3) "#FFFFFF" else "#FDE2E2"))
         }
 
+        val scrollHolder = FrameLayout(activity).apply {
+            addView(card)
+        }
+        val scrollView = ScrollView(activity).apply {
+            isFillViewport = true
+            isVerticalScrollBarEnabled = false
+            addView(scrollHolder, FrameLayout.LayoutParams(
+                FrameLayout.LayoutParams.MATCH_PARENT,
+                FrameLayout.LayoutParams.WRAP_CONTENT
+            ))
+        }
+        val rootWrap = wrapInOverlay(activity, scrollView)
+        val fullScreenHeight = activity.resources.displayMetrics.heightPixels
+        var isCompactForIme = false
+        fun setCompactForIme(compact: Boolean) {
+            if (isCompactForIme == compact) return
+            isCompactForIme = compact
+            val vis = if (compact) View.GONE else View.VISIBLE
+            subtitleView.visibility = vis
+            avatarView?.visibility = vis
+            if (compact) {
+                scrollView.post {
+                    scrollView.smoothScrollTo(0, (edit.top - dp(activity, 8)).coerceAtLeast(0))
+                }
+            }
+        }
+        rootWrap.addOnLayoutChangeListener { _, _, top, _, bottom, _, _, _, _ ->
+            val currentH = bottom - top
+            if (currentH > 0) {
+                val imeVisible = currentH < (fullScreenHeight * 0.75f).toInt()
+                setCompactForIme(imeVisible)
+                if (imeVisible && edit.hasFocus()) {
+                    scrollView.post {
+                        scrollView.smoothScrollTo(0, (edit.top - dp(activity, 8)).coerceAtLeast(0))
+                    }
+                }
+            }
+        }
         edit.setOnFocusChangeListener { _, hasFocus ->
-            if (hasFocus && focusIdx != 0) {
-                focusIdx = 0
-                refreshProfileFocus()
+            if (hasFocus) {
+                if (focusIdx != 0) {
+                    focusIdx = 0
+                    refreshProfileFocus()
+                }
+                scrollView.postDelayed({
+                    scrollView.smoothScrollTo(0, (edit.top - dp(activity, 8)).coerceAtLeast(0))
+                }, 120L)
             }
         }
         edit.setOnClickListener {
@@ -813,7 +859,6 @@ object AchievementHubDialog {
         }
         refreshProfileFocus()
 
-        val rootWrap = wrapInOverlay(activity, card)
         var lastStickNavMs = 0L
         rootWrap.setOnGenericMotionListener { _, event ->
             if (event.action == MotionEvent.ACTION_MOVE &&
