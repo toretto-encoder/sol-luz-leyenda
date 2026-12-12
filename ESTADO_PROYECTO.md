@@ -1,6 +1,6 @@
 # Estado del Proyecto — Sol, Luz y Leyenda (Trilogía RPG Mega Drive para Android)
 
-> Última actualización: **Fase 9P (Exportar / Importar progreso `.sllbackup` entre consolas Android — SRAM de los 3 juegos + Save States + Perfil/Avatar + Logros/Capturas, con compartir directo por Telegram/Quick Share, guardar en almacenamiento y fusión inteligente o restauración completa; Fase 9O cerrada y verificada)**. Motor gráfico/audio de los 3 juegos 100 % intacto. Siguiente fase: **Fase 9Q** (Sección oficial de Cheats con píldora emergente `LOGROS DESACTIVADOS` al activar cualquier truco + retirada final de `DEBUG_TOOLS_ENABLED`).
+> Última actualización: **Fase 9O (Logros offline — 156 logros oficiales RetroAchievements en castellano + capturas automáticas + Perfil/Avatar Telegram + Tarjeta PNG compartible) y Fase 9P / 9P2 (Backup `.sllbackup` entre consolas Android + blindaje anti-ráfaga de logros en carga de SRAM/estados) CERRADAS Y VERIFICADAS AL 100 % en Android (`a576056`)**. Motor gráfico/audio de los 3 juegos 100 % intacto. Siguiente y última fase: **Fase 9Q** (Sección oficial de Trucos/Cheats en el Menú Grimorio + píldora emergente `⚠ TRUCOS ACTIVOS · LOGROS DESACTIVADOS` + retirada final de `DEBUG_TOOLS_ENABLED`).
 
 ## 1. ROMs locales analizadas (NUNCA suben a GitHub — bloqueadas en `.gitignore`)
 - **`rom_local/Soleil (Spain).md`**: `2 MB` (`GM MK-01182-00`, oct 1994), binario directo, Región `'E'` (PAL → motor a 60 Hz), 3 botones (`'J'`), SRAM `8 KB` (`0x200001–0x203FFF`), checksum `0x9878`.
@@ -1069,6 +1069,19 @@
      - Al guardar `@usuario` descarga automáticamente el avatar público desde `https://t.me/<usuario>` (con respaldo de botón **`🖼 Elegir de Galería`** para fotos privadas o modo 100 % offline) y lo muestra en circular tanto en el Perfil como en la Tarjeta PNG compartible.
   6. **APK Fase 9O3 (`NativeEngine.kt`, `build.gradle.kts`, `android-apk.yml`):**
      - Títulos `Soleil 9O3`, `Thor 9O3`, `Light 9O3` y artefacto `sol-luz-leyenda-fase9o3-debug.apk` (`versionCode = 135`, `versionName = "1.0.31-fase9o3"`).
+- **Fases 9O4–9O6 (commits `b8a0134`, `1c9c3ed`, `de4c392` — FASE 9O CERRADA Y VERIFICADA AL 100 % en Android):**
+  1. **Ficha de Perfil/Avatar Telegram 100 % navegable con mando físico** (`AchievementHubDialog.kt`).
+  2. **Pastilla flotante de *The Story of Thor* definitiva en 68000 (`core/src/vdp.cpp`):** visible solo en Selector de Diario (VDP reg 12 Shadow/Highlight bit 3) y menús reales (`$FF19E8 == 0`), oculta en título `PRESS START`, intro y diálogos.
+  3. **Banner de logro sin recortes + timbre cristalino estilo PlayStation (`AchievementSoundPlayer.kt`, `MainActivity.kt`) + capturas refinadas en el instante exacto** (+650 ms / reintento 1.300 ms, descartando fotogramas negros).
+  4. **Auditoría 68000 de logros PAL (`core/src/achievements.cpp`):** tabla exacta de 15 animales y habilidades de Academia (`101`/`102`/`166`) en *Soleil*, retirada de `$FFF137` en *Light Crusader*, nombres completos (`The Story of Thor`, `Light Crusader`) en vitrina, tarjeta PNG y botón **`Compartir Logros`**, avatar/`@usuario` ampliados y sección **`ÚLTIMOS TROFEOS`**.
+- **Fases 9P–9P2 (commits `6755c3d`, `613e9c5`, `a576056` — FASE 9P CERRADA Y VERIFICADA AL 100 % en Android):**
+  1. **Backup portable `.sllbackup` entre consolas Android (`ProgressBackupManager.kt`, `BackupDialog.kt`, `ShareCardProvider.kt`, `AchievementManager.kt`, `MainActivity.kt`):**
+     - Empaqueta SRAM de los 3 juegos + Save States (`.sllstate`/`.png`/`.meta`) + perfil/avatar Telegram + logros y capturas (nunca ROMs ni BSO) con validación ZIP anti zip-slip y escrituras atómicas `.tmp`.
+     - Botón **`💾 Backup`** en el pie del Launcher (100 % navegable con mando y táctil): **Compartir directo** (Telegram / Quick Share), **Guardar en almacenamiento** (`ACTION_CREATE_DOCUMENT`) e **Importar** (`ACTION_OPEN_DOCUMENT`) con resumen previo y elección **Fusión inteligente (Recomendado)** vs **Sobrescribir todo**.
+  2. **Blindaje de 4 capas anti-ráfaga de logros al cargar partidas SRAM o Save States (`core/include/soleil/achievements.h`, `core/src/achievements.cpp`, `MainActivity.kt`):**
+     - Reinicio automático de línea base al pasar por título/carga/Game Over + ventana de asentamiento de 20 fotogramas visibles al entrar en partida.
+     - Todos los logros estrictamente por transición `0 → 1` (incluidas las 5 armas infinitas de *The Story of Thor*), guardias físicas anti-salto de SRAM por juego (pisos de *Light Crusader* solo `N-1 → N`, nunca >1 pieza de equipo/animal/espíritu por fotograma) y red global anti-ráfaga (`>= 3` logros en 1 fotograma → descarte y recalibración silenciosa).
+     - Nombre completo del juego en la notificación emergente de logro y `versionCode = 140` (`1.0.36-fase9p2`, `sol-luz-leyenda-fase9p2-debug.apk`).
 
 ## 3. Resumen del estado actual y hoja de ruta
 - **Launcher y juegos:** Pantalla **«Sol, Luz y Leyenda»** con *Soleil*, *The Story of Thor* y *Light Crusader* funcionando a 60 Hz, ROM y guardado SRAM independientes por juego (`soleil_save.srm`, `thor_save.srm`, `lightcrusader_save.srm`).
@@ -1083,10 +1096,11 @@
   - **Regla estricta:** NO tocar ni regresar nada de *Light Crusader* en fases siguientes.
 - **Controles y rendimiento:** Hilo dedicado acoplado a VSync de 60 Hz, audio FM + PSG a 44.100 Hz estéreo, soporte físico y táctil de 3 y 6 botones (verificado en Retroid Pocket Classic `8:7`, Anbernic RG Rotate `1:1` y Retroid Pocket DUO `16:9`), remapeador `A/B/C` + `X/Y/Z/Mode`.
 - **Próximos pasos acordados (recta final de Fase 9 — Edición Definitiva «La Trinidad Dorada»):**
-  - ✅ **Completados y verificados:** Diseño visual *La Trinidad Dorada* (Launcher adaptativo + Menú Grimorio + Controles globales y por juego + Mando Táctil Mega Drive + Pastilla flotante contextual + BSO navegable con mando, Fases 9A–9L), **Save States** con 5 ranuras/miniaturas/continuidad BSO (Fases 9M–9M2), **Música propia SUNO en el Launcher** + pastilla exacta en diálogos interactivos de *Light Crusader* (Fases 9M3–9M4), y **Filtros visuales OpenGL ES 2.0 (7 modos por juego) + Vibración háptica contextual calibrada en los 3 juegos + fluidez 60 fps en Classic** (Fases 9N–9N13).
-  1. **Fase 9O — Sistema propio de logros offline (Opción C Híbrida + capturas automáticas) + Perfil `@usuario` de Telegram + tarjeta PNG compartible.**
-  2. **Fase 9P — Exportar / Importar progreso entre consolas (`.sllbackup`):** SRAM + Save States (`.sllstate` + `.png` + `.meta`) + perfil + logros con fusión inteligente + miniaturas.
-  3. **Fase 9Q — Sección oficial de Cheats** (con aviso de que pausan logros) y **retirada final de `DEBUG_TOOLS_ENABLED`** (ocultar botón `Debug`, atajos `L2`/`R2` y sondas).
+  - ✅ **Completados y verificados:** Diseño visual *La Trinidad Dorada* (Launcher adaptativo + Menú Grimorio + Controles globales y por juego + Mando Táctil Mega Drive + Pastilla flotante contextual + BSO navegable con mando, Fases 9A–9L), **Save States** con 5 ranuras/miniaturas/continuidad BSO (Fases 9M–9M2), **Música propia SUNO en el Launcher** + pastilla exacta en diálogos interactivos de *Light Crusader* (Fases 9M3–9M4), **Filtros visuales OpenGL ES 2.0 (7 modos por juego) + Vibración háptica contextual calibrada en los 3 juegos + fluidez 60 fps en Classic** (Fases 9N–9N13), **Sistema propio de logros offline** (156 logros oficiales RetroAchievements en castellano + capturas automáticas + timbre PlayStation + Perfil/Avatar Telegram + Tarjeta PNG compartible, Fases 9O–9O6) y **Backup `.sllbackup` entre consolas Android + blindaje anti-ráfaga de logros** (Fases 9P–9P2).
+  1. **Fase 9Q (ÚLTIMA FASE — Cierre Edición Definitiva «La Trinidad Dorada»):**
+     - **Sección oficial de Trucos / Cheats** en el Menú Grimorio en partida para los 3 juegos (100 % navegable con mando y táctil, migrando los trucos útiles desde el antiguo menú Debug).
+     - **Píldora emergente al activar cualquier truco** (mismo estilo no recortado que la de logros): p. ej. `⚠ TRUCOS ACTIVOS · LOGROS DESACTIVADOS` para que el jugador sepa con claridad que los logros quedan pausados en la sesión actual.
+     - **Retirada final de `DEBUG_TOOLS_ENABLED`:** poner a `false` para ocultar el botón `Debug`, atajos `L2`/`R2` de salto de sala y sondas internas en la versión final.
 
 ## 4. Notas técnicas
 - En este PC Windows no hay Java/C++/CMake locales; toda la compilación de APK ocurre en **GitHub Actions** (`ubuntu-latest`).
