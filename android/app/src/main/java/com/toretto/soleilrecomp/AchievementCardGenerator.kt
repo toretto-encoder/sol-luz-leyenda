@@ -292,7 +292,7 @@ object AchievementCardGenerator {
                 paint.typeface = Typeface.create(Typeface.SANS_SERIF, Typeface.NORMAL)
                 paint.textSize = 12f
                 paint.color = Color.parseColor("#B8B0A0")
-                c.drawText("${def.game.shortLabel} · +${def.points} pts", left + 4f, shotRect.bottom + 40f, paint)
+                c.drawText("${def.game.label} · +${def.points} pts", left + 4f, shotRect.bottom + 40f, paint)
             } else {
                 paint.style = Paint.Style.STROKE
                 paint.strokeWidth = 1.2f

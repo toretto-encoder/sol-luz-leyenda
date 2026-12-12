@@ -1,6 +1,6 @@
 # Estado del Proyecto — Sol, Luz y Leyenda (Trilogía RPG Mega Drive para Android)
 
-> Última actualización: **Fase 9O5 (en curso — Pastilla de Thor 100 % exacta por hardware VDP reg12/entidad Ali: oculta en PRESS START, intro y diálogos, visible en Diary 1..4 y menús reales + habilidades de Soleil verificadas en 68k PAL `$FFC502/#3` Lanzar espada, `$FFC504/#3` Saltar y `$FFC505/#1` Levantar + tarjeta PNG con avatar y `@usuario` más grandes y título «ÚLTIMOS TROFEOS»)**. Motor gráfico/audio de los 3 juegos 100 % intacto. Siguientes fases: Exportar/Importar `.sllbackup` (9P), Sección Cheats y retirada final de `DEBUG_TOOLS_ENABLED` (9Q).
+> Última actualización: **Fase 9O6 (cierre de Fase 9O — Nombres completos de los 3 juegos en pestañas, filas de vitrina y tarjeta PNG compartible + botón «Compartir Logros»)**. Motor gráfico/audio de los 3 juegos 100 % intacto. Siguientes fases: Exportar/Importar `.sllbackup` (9P), Sección Cheats y retirada final de `DEBUG_TOOLS_ENABLED` (9Q).
 
 ## 1. ROMs locales analizadas (NUNCA suben a GitHub — bloqueadas en `.gitignore`)
 - **`rom_local/Soleil (Spain).md`**: `2 MB` (`GM MK-01182-00`, oct 1994), binario directo, Región `'E'` (PAL → motor a 60 Hz), 3 botones (`'J'`), SRAM `8 KB` (`0x200001–0x203FFF`), checksum `0x9878`.

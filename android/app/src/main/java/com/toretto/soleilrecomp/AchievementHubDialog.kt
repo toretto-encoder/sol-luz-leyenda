@@ -41,9 +41,11 @@ object AchievementHubDialog {
     private val FILTER_TABS: List<Pair<String, AchievementGame?>> = listOf(
         "Todos (156)" to null,
         "Soleil (79)" to AchievementGame.SOLEIL,
-        "Thor (33)" to AchievementGame.STORY_OF_THOR,
-        "Light (44)" to AchievementGame.LIGHT_CRUSADER
+        "The Story of Thor (33)" to AchievementGame.STORY_OF_THOR,
+        "Light Crusader (44)" to AchievementGame.LIGHT_CRUSADER
     )
+
+    private val FILTER_TAB_WEIGHTS: FloatArray = floatArrayOf(0.85f, 0.80f, 1.45f, 1.25f)
 
     fun showHub(
         activity: Activity,
@@ -100,13 +102,13 @@ object AchievementHubDialog {
             LinearLayout.LayoutParams.MATCH_PARENT, dp(activity, 2)
         ).apply { topMargin = dp(activity, 7); bottomMargin = dp(activity, 7) })
 
-        // Fila de botones superiores: Perfil @ | Tarjeta PNG | Cerrar
+        // Fila de botones superiores: Perfil @ | Compartir Logros | Cerrar
         val topRow = LinearLayout(activity).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER
         }
         val profileBtn = makeCompactButton(activity, "Perfil @")
-        val cardBtn = makeCompactButton(activity, "Tarjeta PNG")
+        val cardBtn = makeCompactButton(activity, "Compartir Logros")
         val closeBtn = makeCompactButton(activity, "Cerrar")
         val topButtons = listOf(profileBtn, cardBtn, closeBtn)
 
@@ -128,17 +130,19 @@ object AchievementHubDialog {
             Button(activity).apply {
                 text = label
                 isAllCaps = false
-                setTextSize(TypedValue.COMPLEX_UNIT_SP, 10.5f)
+                setTextSize(TypedValue.COMPLEX_UNIT_SP, 9.8f)
                 setTypeface(typeface, Typeface.BOLD)
-                setPadding(dp(activity, 4), dp(activity, 3), dp(activity, 4), dp(activity, 3))
+                gravity = Gravity.CENTER
+                setPadding(dp(activity, 4), dp(activity, 2), dp(activity, 4), dp(activity, 2))
                 minHeight = 0
                 minimumHeight = 0
                 minWidth = 0
                 minimumWidth = 0
-                setSingleLine(true)
+                maxLines = 2
+                ellipsize = TextUtils.TruncateAt.END
                 disableSystemHighlight(this)
             }.also { btn ->
-                tabRow.addView(btn, LinearLayout.LayoutParams(0, dp(activity, 30), 1f).apply {
+                tabRow.addView(btn, LinearLayout.LayoutParams(0, dp(activity, 34), FILTER_TAB_WEIGHTS[idx]).apply {
                     if (idx > 0) leftMargin = dp(activity, 4)
                 })
             }
@@ -315,9 +319,9 @@ object AchievementHubDialog {
                 }
                 val metaLine = TextView(activity).apply {
                     text = if (unlocked && unlock != null) {
-                        "${def.game.shortLabel} · ${def.tier.label} · +${def.points} pts · ${unlock.formattedDate()}"
+                        "${def.game.label} · ${def.tier.label} · +${def.points} pts · ${unlock.formattedDate()}"
                     } else {
-                        "${def.game.shortLabel} · ${def.tier.label} · ${def.points} pts · Bloqueado"
+                        "${def.game.label} · ${def.tier.label} · ${def.points} pts · Bloqueado"
                     }
                     setTextColor(Color.parseColor(if (unlocked) TrinidadTheme.STATUS_READY else "#8B8478"))
                     setTextSize(TypedValue.COMPLEX_UNIT_SP, 9.5f)
@@ -847,7 +851,7 @@ object AchievementHubDialog {
         val card = buildCardContainer(activity, maxWidthDp = 620)
 
         card.addView(TextView(activity).apply {
-            text = "TARJETA PNG COMPARTIBLE"
+            text = "COMPARTIR LOGROS"
             setTextColor(Color.parseColor(TrinidadTheme.GOLD_BRIGHT))
             setTextSize(TypedValue.COMPLEX_UNIT_SP, 15.5f)
             typeface = Typeface.create(Typeface.SERIF, Typeface.BOLD)
