@@ -616,17 +616,19 @@ class MainActivity : Activity() {
         }
         achievementBannerSub = TextView(this).apply {
             setTextColor(Color.parseColor(TrinidadTheme.TEXT_IVORY))
-            setTextSize(TypedValue.COMPLEX_UNIT_SP, 10.5f)
+            setTextSize(TypedValue.COMPLEX_UNIT_SP, 11f)
             gravity = Gravity.CENTER
-            maxLines = 1
+            maxLines = 2
+            ellipsize = TextUtils.TruncateAt.END
         }
         achievementBannerView = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
-            gravity = Gravity.CENTER
-            setPadding(dp(14), dp(7), dp(14), dp(7))
+            gravity = Gravity.CENTER_HORIZONTAL
+            setPadding(dp(18), dp(10), dp(18), dp(10))
+            minimumWidth = dp(240)
             background = GradientDrawable(
                 GradientDrawable.Orientation.TOP_BOTTOM,
-                intArrayOf(Color.parseColor("#EE161E31"), Color.parseColor("#F20A0F1C"))
+                intArrayOf(Color.parseColor("#F2161E31"), Color.parseColor("#F70A0F1C"))
             ).apply {
                 cornerRadius = dp(12).toFloat()
                 setStroke(dp(2), Color.parseColor(TrinidadTheme.GOLD_BRIGHT))
@@ -635,8 +637,20 @@ class MainActivity : Activity() {
             isClickable = false
             isFocusable = false
             elevation = dp(12).toFloat()
-            addView(achievementBannerTitle)
-            addView(achievementBannerSub)
+            addView(
+                achievementBannerTitle,
+                LinearLayout.LayoutParams(
+                    LinearLayout.LayoutParams.WRAP_CONTENT,
+                    LinearLayout.LayoutParams.WRAP_CONTENT
+                )
+            )
+            addView(
+                achievementBannerSub,
+                LinearLayout.LayoutParams(
+                    LinearLayout.LayoutParams.WRAP_CONTENT,
+                    LinearLayout.LayoutParams.WRAP_CONTENT
+                ).apply { topMargin = dp(2) }
+            )
         }
         layout.addView(
             achievementBannerView,
@@ -646,6 +660,8 @@ class MainActivity : Activity() {
                 Gravity.TOP or Gravity.CENTER_HORIZONTAL
             ).apply {
                 topMargin = dp(12)
+                leftMargin = dp(16)
+                rightMargin = dp(16)
             }
         )
         return layout
@@ -3411,6 +3427,16 @@ class MainActivity : Activity() {
                 Toast.makeText(this, msg, Toast.LENGTH_LONG).show()
                 openBsoDialogForSlot(targetSlot)
             }
+        } else if (requestCode == REQUEST_PICK_AVATAR && resultCode == RESULT_OK) {
+            val uri = data?.data
+            if (uri != null) {
+                val ok = achievementManager.saveAvatarFromUri(uri)
+                Toast.makeText(
+                    this,
+                    if (ok) "Avatar actualizado desde la Galería." else "No se pudo cargar esa imagen.",
+                    Toast.LENGTH_SHORT
+                ).show()
+            }
         }
     }
 
@@ -4165,15 +4191,16 @@ class MainActivity : Activity() {
         }
         filterMenuButton.text = "Filtro: ${activeVisualFilter.shortLabel}"
         hapticMenuButton.text = "Vibración: ${activeHapticIntensity.shortLabel}"
-        val achSum = achievementManager.getSummary(null)
+        val achSum = achievementManager.getSummary(AchievementGame.fromSlot(activeSlot))
         achievementsMenuButton.text = "🏆 Logros (${achSum.unlockedCount}/${achSum.totalCount})"
     }
 
-    private fun openAchievementsHub(initialGame: AchievementGame? = null) {
+    private fun openAchievementsHub(lockedGame: AchievementGame? = null) {
         AchievementHubDialog.showHub(
             activity = this,
             manager = achievementManager,
-            initialFilter = initialGame
+            lockedGame = lockedGame,
+            onPickAvatarFromGallery = { openAvatarPicker() }
         ) {
             updateButtonStyles()
             if (isLauncherVisible) {
@@ -4184,36 +4211,53 @@ class MainActivity : Activity() {
         }
     }
 
+    private fun openAvatarPicker() {
+        val intent = Intent(Intent.ACTION_OPEN_DOCUMENT).apply {
+            addCategory(Intent.CATEGORY_OPENABLE)
+            type = "image/*"
+        }
+        try {
+            @Suppress("DEPRECATION")
+            startActivityForResult(intent, REQUEST_PICK_AVATAR)
+        } catch (_: Throwable) {
+            Toast.makeText(this, "No se pudo abrir la Galería.", Toast.LENGTH_SHORT).show()
+        }
+    }
+
     private fun showAchievementBanner(def: AchievementDef) {
         hideBannerRunnable?.let { achievementBannerView.removeCallbacks(it) }
+        achievementBannerView.animate().cancel()
         achievementBannerTitle.text = "${def.tier.icon} ¡LOGRO DESBLOQUEADO!  +${def.points} pts"
         achievementBannerSub.text = "${def.title} · ${def.game.shortLabel}"
         achievementBannerView.background = GradientDrawable(
             GradientDrawable.Orientation.TOP_BOTTOM,
-            intArrayOf(Color.parseColor("#F0182238"), Color.parseColor("#F50B101D"))
+            intArrayOf(Color.parseColor("#F4182238"), Color.parseColor("#FA0B101D"))
         ).apply {
             cornerRadius = dp(12).toFloat()
             setStroke(dp(2), Color.parseColor(def.tier.borderHex))
         }
         achievementBannerView.visibility = View.VISIBLE
         achievementBannerView.alpha = 0f
-        achievementBannerView.translationY = -dp(60).toFloat()
-        achievementBannerView.animate()
-            .alpha(1f)
-            .translationY(0f)
-            .setDuration(260L)
-            .start()
+        achievementBannerView.requestLayout()
+        achievementBannerView.post {
+            achievementBannerView.translationY = -dp(72).toFloat()
+            achievementBannerView.animate()
+                .alpha(1f)
+                .translationY(0f)
+                .setDuration(260L)
+                .start()
+        }
 
         val hideTask = Runnable {
             achievementBannerView.animate()
                 .alpha(0f)
-                .translationY(-dp(60).toFloat())
+                .translationY(-dp(72).toFloat())
                 .setDuration(260L)
                 .withEndAction { achievementBannerView.visibility = View.GONE }
                 .start()
         }
         hideBannerRunnable = hideTask
-        achievementBannerView.postDelayed(hideTask, 3800L)
+        achievementBannerView.postDelayed(hideTask, 4500L)
     }
 
     private fun debugTestUnlockAchievement() {
@@ -4294,6 +4338,7 @@ class MainActivity : Activity() {
 
         private const val REQUEST_PICK_ROM = 1001
         private const val REQUEST_PICK_BSO_FOLDER = 1002
+        private const val REQUEST_PICK_AVATAR = 1003
         private const val PREFS_NAME = "soleil_prefs"
         private const val KEY_ASPECT_MODE_V2 = "aspect_mode_v2"
         private const val KEY_ASPECT_AUTO = "aspect_auto_v1"

@@ -3,9 +3,12 @@ package com.toretto.soleilrecomp
 import android.content.Context
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
+import android.net.Uri
 import org.json.JSONObject
 import java.io.File
 import java.io.FileOutputStream
+import java.net.HttpURLConnection
+import java.net.URL
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
@@ -126,6 +129,10 @@ class AchievementManager(private val context: Context) {
         File(rootDir, "progress.json")
     }
 
+    private val avatarFile: File by lazy {
+        File(rootDir, "avatar.jpg")
+    }
+
     init {
         loadProgressFromDisk()
     }
@@ -175,6 +182,103 @@ class AchievementManager(private val context: Context) {
             .putString(KEY_TELEGRAM_HANDLE, normalized)
             .putString(KEY_FAVORITE_SLOT, favoriteSlotName)
             .apply()
+    }
+
+    fun loadAvatarBitmap(): Bitmap? {
+        if (!avatarFile.exists() || avatarFile.length() < 64L) return null
+        return try {
+            BitmapFactory.decodeFile(avatarFile.absolutePath)
+        } catch (_: Throwable) {
+            null
+        }
+    }
+
+    fun saveAvatarFromUri(uri: Uri): Boolean {
+        return try {
+            val raw = context.contentResolver.openInputStream(uri)?.use { stream ->
+                BitmapFactory.decodeStream(stream)
+            } ?: return false
+            val ok = writeScaledAvatar(raw)
+            raw.recycle()
+            ok
+        } catch (_: Throwable) {
+            false
+        }
+    }
+
+    fun syncTelegramAvatarAsync(
+        rawHandle: String,
+        onDone: (ok: Boolean, message: String) -> Unit
+    ) {
+        val username = rawHandle.trim().removePrefix("@").replace(" ", "")
+        if (username.length < 3) {
+            onDone(false, "Escribe un @usuario válido (mínimo 3 caracteres).")
+            return
+        }
+        ioExecutor.execute {
+            try {
+                val url = URL("https://t.me/$username")
+                val conn = (url.openConnection() as HttpURLConnection).apply {
+                    connectTimeout = 7000
+                    readTimeout = 7000
+                    setRequestProperty("User-Agent", "Mozilla/5.0 (Android) SolLuzYLeyenda")
+                }
+                val htmlText = conn.inputStream.bufferedReader(Charsets.UTF_8).use { it.readText() }
+                conn.disconnect()
+
+                val match = Regex("""<meta\s+property="og:image"\s+content="([^"]+)"""").find(htmlText)
+                val imgUrlStr = match?.groupValues?.getOrNull(1)?.replace("&amp;", "&")
+                if (imgUrlStr.isNullOrBlank() || imgUrlStr.contains("t_logo", ignoreCase = true)) {
+                    onDone(false, "Tu foto de Telegram es privada o no existe. Puedes elegir una foto de la Galería.")
+                    return@execute
+                }
+
+                val imgConn = (URL(imgUrlStr).openConnection() as HttpURLConnection).apply {
+                    connectTimeout = 7000
+                    readTimeout = 7000
+                    setRequestProperty("User-Agent", "Mozilla/5.0 (Android) SolLuzYLeyenda")
+                }
+                val bmp = imgConn.inputStream.use { BitmapFactory.decodeStream(it) }
+                imgConn.disconnect()
+                if (bmp == null) {
+                    onDone(false, "No se pudo descargar el avatar de Telegram.")
+                    return@execute
+                }
+                val saved = writeScaledAvatar(bmp)
+                bmp.recycle()
+                if (saved) {
+                    onDone(true, "Avatar de @$username sincronizado correctamente.")
+                } else {
+                    onDone(false, "No se pudo guardar el avatar en disco.")
+                }
+            } catch (_: Throwable) {
+                onDone(false, "Sin conexión a Telegram. Perfil guardado en modo offline.")
+            }
+        }
+    }
+
+    private fun writeScaledAvatar(src: Bitmap): Boolean {
+        return try {
+            val side = minOf(src.width, src.height).coerceAtLeast(1)
+            val x = (src.width - side) / 2
+            val y = (src.height - side) / 2
+            val square = Bitmap.createBitmap(src, x, y, side, side)
+            val scaled = Bitmap.createScaledBitmap(square, 256, 256, true)
+            if (square !== src) square.recycle()
+            val tmp = File(rootDir, "avatar.jpg.tmp")
+            FileOutputStream(tmp).use { fos ->
+                scaled.compress(Bitmap.CompressFormat.JPEG, 90, fos)
+            }
+            if (scaled !== square && scaled !== src) scaled.recycle()
+            if (avatarFile.exists()) avatarFile.delete()
+            if (!tmp.renameTo(avatarFile)) {
+                tmp.copyTo(avatarFile, overwrite = true)
+                tmp.delete()
+            }
+            true
+        } catch (_: Throwable) {
+            false
+        }
     }
 
     // --- Consultas de progreso ---

@@ -51,7 +51,8 @@ private:
     void evaluateThor(
         const std::array<uint8_t, 65536>& ram,
         int bgmId,
-        bool inMenu
+        bool inMenu,
+        bool thorMapActive
     );
     void evaluateLightCrusader(
         const std::array<uint8_t, 65536>& ram,
@@ -67,45 +68,46 @@ private:
     std::vector<int> pendingQueue_;
 
     // Estado de seguimiento por fotograma — Soleil
+    bool solInitialized_{false};
     int solPrevRoom_{-1};
     uint16_t solPrevMaxHp_{0};
     uint16_t solPrevCurHp_{0};
     uint16_t solPrevGold_{0};
     uint32_t solPrevAnimals_{0};
-    uint32_t solAppleRoomMask_{0};
+    bool solPrevPatoso_{false};
+    bool solPrevMarioneta_{false};
     uint32_t solMoneyBagCount_{0};
     bool solRoomDamaged_{false};
     bool solRoomJumped_{false};
     bool solRoomThrewSword_{false};
     bool solRoomUsedAnimal_{false};
     bool solRoomUsedSlotB_{false};
-    bool solCourseActive_{false};
-    int solCourseFrames_{0};
-    bool solCourseClean_{true};
-    bool solBabelActive_{false};
-    bool solBabelClean_{true};
     bool solBellyActive_{false};
     bool solBellyClean_{true};
 
     // Estado de seguimiento por fotograma — The Story of Thor
+    bool thorInitialized_{false};
     int thorPrevRoom_{-1};
     uint16_t thorPrevHp_{0};
     uint16_t thorPrevSp_{0};
+    uint8_t thorPrevSpirits_{0};
+    uint8_t thorPrevGems_[4]{0, 0, 0, 0};
+    bool thorPrevAllMeat_{false};
     bool thorRoomDamaged_{false};
     bool thorRoomSummoned_{false};
     bool thorRoomNonKnife_{false};
     int thorDeathsInRun_{0};
-    int thorKillsInRun_{0};
     uint32_t thorWeaponAttackMask_{0};
 
     // Estado de seguimiento por fotograma — Light Crusader
+    bool lcInitialized_{false};
     int lcPrevRoom_{-1};
+    int lcPrevFloor_{-1};
     uint16_t lcPrevHp_{0};
     uint8_t lcPrevSwords_{0};
     uint8_t lcPrevArmors_{0};
     uint8_t lcPrevGauntlets_{0};
     uint8_t lcPrevSpecials_{0};
-    uint32_t lcVisitedBossRooms_{0};
 };
 
 } // namespace soleil

@@ -81,30 +81,54 @@ object AchievementCardGenerator {
         paint.color = Color.parseColor("#C8A96A")
         c.drawText("LA TRINIDAD DORADA  ·  TARJETA DE LOGROS", 54f, 108f, paint)
 
-        // Pastilla de perfil @usuario a la derecha
+        // Pastilla de perfil @usuario a la derecha (con avatar circular si existe)
         val handleText = profile.displayHandle()
+        val avatarBmp = manager.loadAvatarBitmap()
         paint.typeface = Typeface.create(Typeface.SANS_SERIF, Typeface.BOLD)
-        paint.textSize = 24f
+        paint.textSize = 23f
         val handleW = paint.measureText(handleText)
-        val pillW = (handleW + 56f).coerceAtLeast(210f).coerceAtMost(420f)
-        val pillRect = RectF(CARD_W - 52f - pillW, 48f, CARD_W - 52f, 94f)
+        val avatarReserve = if (avatarBmp != null) 46f else 0f
+        val pillW = (handleW + 56f + avatarReserve).coerceAtLeast(220f).coerceAtMost(450f)
+        val pillRect = RectF(CARD_W - 52f - pillW, 46f, CARD_W - 52f, 96f)
 
         paint.shader = LinearGradient(
             pillRect.left, pillRect.top, pillRect.right, pillRect.bottom,
             Color.parseColor("#1D2D48"), Color.parseColor("#131C30"),
             Shader.TileMode.CLAMP
         )
-        c.drawRoundRect(pillRect, 23f, 23f, paint)
+        c.drawRoundRect(pillRect, 25f, 25f, paint)
         paint.shader = null
         paint.style = Paint.Style.STROKE
         paint.strokeWidth = 2f
         paint.color = Color.parseColor("#38BDF8")
-        c.drawRoundRect(pillRect, 23f, 23f, paint)
+        c.drawRoundRect(pillRect, 25f, 25f, paint)
         paint.style = Paint.Style.FILL
 
-        paint.color = Color.parseColor("#E0F2FE")
-        paint.textAlign = Paint.Align.CENTER
-        c.drawText(handleText, pillRect.centerX(), pillRect.centerY() + 8f, paint)
+        if (avatarBmp != null) {
+            val avRect = RectF(pillRect.left + 6f, pillRect.top + 5f, pillRect.left + 46f, pillRect.bottom - 5f)
+            c.save()
+            val avPath = android.graphics.Path().apply {
+                addOval(avRect, android.graphics.Path.Direction.CW)
+            }
+            c.clipPath(avPath)
+            drawBitmapCenterCrop(c, avatarBmp, avRect, paint)
+            c.restore()
+            avatarBmp.recycle()
+
+            paint.style = Paint.Style.STROKE
+            paint.strokeWidth = 2f
+            paint.color = Color.parseColor("#F5D06B")
+            c.drawOval(avRect, paint)
+            paint.style = Paint.Style.FILL
+
+            paint.color = Color.parseColor("#E0F2FE")
+            paint.textAlign = Paint.Align.CENTER
+            c.drawText(handleText, (avRect.right + pillRect.right) * 0.5f, pillRect.centerY() + 8f, paint)
+        } else {
+            paint.color = Color.parseColor("#E0F2FE")
+            paint.textAlign = Paint.Align.CENTER
+            c.drawText(handleText, pillRect.centerX(), pillRect.centerY() + 8f, paint)
+        }
 
         // Rango debajo de la pastilla
         paint.textSize = 15f

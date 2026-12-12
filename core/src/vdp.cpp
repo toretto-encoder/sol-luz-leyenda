@@ -102,6 +102,18 @@ bool Vdp::isLightCrusaderMapActive() const {
     return lcCtx_.active;
 }
 
+bool Vdp::isScreenVisible() const {
+    if ((regs_[1] & 0x40U) == 0U) {
+        return false;
+    }
+    for (int i = 0; i < 64; ++i) {
+        if ((cram_[i] & 0x0EEEU) != 0U) {
+            return true;
+        }
+    }
+    return false;
+}
+
 int Vdp::getInGameMenuHintMode() const {
     // 0 = oculta
     // 1 = [Aceptar] (Soleil)
@@ -121,12 +133,17 @@ int Vdp::getInGameMenuHintMode() const {
     }
     if (gid == GameId::StoryOfThor) {
         const uint16_t mainState = readWramWord(0x10AEU);
-        // Selector de Diario (0x0008 con !thorCtx_.active) o menú de pausa/armas/objetos/mapa ($FF185D != 0)
-        if (mainState == 0x0008U || mainState == 0x000CU) {
-            const bool inMenu = !thorCtx_.active ||
-                                workRam_[0x185DU] != 0U ||
-                                workRam_[0x185EU] != 0U;
-            return inMenu ? 2 : 0;
+        const bool inCutsceneOrDialog = (workRam_[0x1996U] != 0U);
+        if (inCutsceneOrDialog) {
+            return 0;
+        }
+        // Selector de Diario inicial (sin partida cargada y sin cinemática)
+        if (mainState == 0x0008U && !thorCtx_.active && readWramWord(0x1A70U) == 0U) {
+            return 2;
+        }
+        // Menú de pausa / armas / objetos / mapa / diario durante partida real ($FF185D != 0)
+        if ((mainState == 0x0008U || mainState == 0x000CU) && thorCtx_.active && workRam_[0x185DU] != 0U) {
+            return 2;
         }
         return 0;
     }

@@ -48,21 +48,26 @@ object AchievementHubDialog {
     fun showHub(
         activity: Activity,
         manager: AchievementManager,
-        initialFilter: AchievementGame? = null,
+        lockedGame: AchievementGame? = null,
+        onPickAvatarFromGallery: (() -> Unit)? = null,
         onDismiss: () -> Unit = {}
     ): Dialog {
         val dialog = createBaseDialog(activity)
         val dm = activity.resources.displayMetrics
         val card = buildCardContainer(activity, maxWidthDp = 620)
 
-        var currentTabIdx = FILTER_TABS.indexOfFirst { it.second == initialFilter }.coerceAtLeast(0)
-        // Zona de foco: 0 = botones superiores (0=Perfil, 1=Tarjeta, 2=Cerrar), 1 = pestañas (0..4), 2 = lista de logros
+        var currentTabIdx = FILTER_TABS.indexOfFirst { it.second == lockedGame }.coerceAtLeast(0)
+        // Zona de foco: 0 = botones superiores (0=Perfil, 1=Tarjeta, 2=Cerrar), 1 = pestañas (0..3), 2 = lista de logros
         var focusZone = 2
         var topBtnIdx = 0
         var listRowIdx = 0
 
         val titleTv = TextView(activity).apply {
-            text = "🏆 LOGROS · LA TRINIDAD DORADA"
+            text = if (lockedGame != null) {
+                "🏆 LOGROS · ${lockedGame.label.uppercase(java.util.Locale.getDefault())}"
+            } else {
+                "🏆 LOGROS · LA TRINIDAD DORADA"
+            }
             setTextColor(Color.parseColor(TrinidadTheme.GOLD_BRIGHT))
             setTextSize(TypedValue.COMPLEX_UNIT_SP, 15.5f)
             typeface = Typeface.create(Typeface.SERIF, Typeface.BOLD)
@@ -76,7 +81,7 @@ object AchievementHubDialog {
 
         fun refreshHeaderText() {
             val profile = manager.getProfile()
-            val summary = manager.getSummary(null)
+            val summary = manager.getSummary(lockedGame)
             val cheatTag = if (manager.isSessionCheatsTainted()) " · (Trucos activos: pausados)" else ""
             subtitleTv.text = "${profile.displayHandle()} · ${summary.unlockedCount}/${summary.totalCount} logros · " +
                 "${summary.earnedPoints}/${summary.totalPoints} pts · ${summary.rankTitle}$cheatTag"
@@ -137,6 +142,9 @@ object AchievementHubDialog {
                     if (idx > 0) leftMargin = dp(activity, 4)
                 })
             }
+        }
+        if (lockedGame != null) {
+            tabRow.visibility = View.GONE
         }
         card.addView(tabRow, LinearLayout.LayoutParams(
             LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT
@@ -230,7 +238,7 @@ object AchievementHubDialog {
             listContainer.removeAllViews()
             rowViews.clear()
 
-            val filterGame = FILTER_TABS[currentTabIdx].second
+            val filterGame = lockedGame ?: FILTER_TABS[currentTabIdx].second
             val rawList = if (filterGame == null) manager.getAllDefs() else manager.getDefsForGame(filterGame)
             // Mostrar primero los desbloqueados en el filtro global o mantener orden natural dentro de cada juego
             displayedDefs = if (filterGame == null) {
@@ -334,7 +342,7 @@ object AchievementHubDialog {
         }
 
         profileBtn.setOnClickListener {
-            showProfileEditor(activity, manager) {
+            showProfileEditor(activity, manager, onPickAvatarFromGallery) {
                 refreshHeaderText()
             }
         }
@@ -364,14 +372,14 @@ object AchievementHubDialog {
         var lastStickNavMs = 0L
         fun moveVertical(dy: Int) {
             when (focusZone) {
-                0 -> if (dy > 0) focusZone = 1
+                0 -> if (dy > 0) focusZone = if (lockedGame == null) 1 else if (rowViews.isNotEmpty()) 2 else 0
                 1 -> {
                     if (dy < 0) focusZone = 0
                     else if (dy > 0 && rowViews.isNotEmpty()) focusZone = 2
                 }
                 2 -> {
                     if (dy < 0) {
-                        if (listRowIdx > 0) listRowIdx-- else focusZone = 1
+                        if (listRowIdx > 0) listRowIdx-- else focusZone = if (lockedGame == null) 1 else 0
                     } else if (dy > 0) {
                         if (listRowIdx < rowViews.lastIndex) listRowIdx++
                     }
@@ -386,13 +394,12 @@ object AchievementHubDialog {
                     topBtnIdx = (topBtnIdx + dx + topButtons.size) % topButtons.size
                     refreshFocusVisuals()
                 }
-                1 -> {
+                1 -> if (lockedGame == null) {
                     currentTabIdx = (currentTabIdx + dx + FILTER_TABS.size) % FILTER_TABS.size
                     listRowIdx = 0
                     rebuildList(resetScroll = true)
                 }
-                2 -> {
-                    // Izquierda/Derecha en lista también permite cambiar rápidamente de pestaña
+                2 -> if (lockedGame == null) {
                     currentTabIdx = (currentTabIdx + dx + FILTER_TABS.size) % FILTER_TABS.size
                     listRowIdx = 0
                     rebuildList(resetScroll = true)
@@ -422,15 +429,19 @@ object AchievementHubDialog {
                 KeyEvent.KEYCODE_DPAD_LEFT -> { moveHorizontal(-1); true }
                 KeyEvent.KEYCODE_DPAD_RIGHT -> { moveHorizontal(1); true }
                 KeyEvent.KEYCODE_BUTTON_L1 -> {
-                    currentTabIdx = (currentTabIdx - 1 + FILTER_TABS.size) % FILTER_TABS.size
-                    listRowIdx = 0
-                    rebuildList(resetScroll = true)
+                    if (lockedGame == null) {
+                        currentTabIdx = (currentTabIdx - 1 + FILTER_TABS.size) % FILTER_TABS.size
+                        listRowIdx = 0
+                        rebuildList(resetScroll = true)
+                    }
                     true
                 }
                 KeyEvent.KEYCODE_BUTTON_R1 -> {
-                    currentTabIdx = (currentTabIdx + 1) % FILTER_TABS.size
-                    listRowIdx = 0
-                    rebuildList(resetScroll = true)
+                    if (lockedGame == null) {
+                        currentTabIdx = (currentTabIdx + 1) % FILTER_TABS.size
+                        listRowIdx = 0
+                        rebuildList(resetScroll = true)
+                    }
                     true
                 }
                 KeyEvent.KEYCODE_BUTTON_A, KeyEvent.KEYCODE_DPAD_CENTER, KeyEvent.KEYCODE_ENTER -> {
@@ -586,6 +597,7 @@ object AchievementHubDialog {
     fun showProfileEditor(
         activity: Activity,
         manager: AchievementManager,
+        onPickAvatarFromGallery: (() -> Unit)? = null,
         onSaved: () -> Unit
     ): Dialog {
         val dialog = createBaseDialog(activity)
@@ -593,22 +605,39 @@ object AchievementHubDialog {
         dialog.window?.clearFlags(WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE)
         dialog.window?.setSoftInputMode(WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE)
 
-        val card = buildCardContainer(activity, maxWidthDp = 420)
+        val card = buildCardContainer(activity, maxWidthDp = 440)
         card.addView(TextView(activity).apply {
-            text = "PERFIL DE TELEGRAM"
+            text = "PERFIL Y AVATAR"
             setTextColor(Color.parseColor(TrinidadTheme.GOLD_BRIGHT))
             setTextSize(TypedValue.COMPLEX_UNIT_SP, 15.5f)
             typeface = Typeface.create(Typeface.SERIF, Typeface.BOLD)
             gravity = Gravity.CENTER
         })
         card.addView(TextView(activity).apply {
-            text = "Escribe tu @usuario de Telegram para mostrarlo en tu Tarjeta PNG compartible."
+            text = "Introduce tu @usuario de Telegram para importar tu avatar público, o elige una foto local de la Galería."
             setTextColor(Color.parseColor(TrinidadTheme.TEXT_MUTED))
-            setTextSize(TypedValue.COMPLEX_UNIT_SP, 11.5f)
+            setTextSize(TypedValue.COMPLEX_UNIT_SP, 11.2f)
             gravity = Gravity.CENTER
         }, LinearLayout.LayoutParams(
             LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT
-        ).apply { topMargin = dp(activity, 4); bottomMargin = dp(activity, 10) })
+        ).apply { topMargin = dp(activity, 4); bottomMargin = dp(activity, 8) })
+
+        val existingAvatar = manager.loadAvatarBitmap()
+        if (existingAvatar != null) {
+            val avImg = ImageView(activity).apply {
+                setImageBitmap(existingAvatar)
+                scaleType = ImageView.ScaleType.CENTER_CROP
+                background = GradientDrawable().apply {
+                    shape = GradientDrawable.OVAL
+                    setStroke(dp(activity, 2), Color.parseColor(TrinidadTheme.GOLD_BRIGHT))
+                }
+                clipToOutline = true
+            }
+            card.addView(avImg, LinearLayout.LayoutParams(dp(activity, 56), dp(activity, 56)).apply {
+                gravity = Gravity.CENTER_HORIZONTAL
+                bottomMargin = dp(activity, 8)
+            })
+        }
 
         val current = manager.getProfile().telegramHandle
         val edit = EditText(activity).apply {
@@ -629,17 +658,38 @@ object AchievementHubDialog {
         }
         card.addView(edit, LinearLayout.LayoutParams(
             LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT
-        ).apply { bottomMargin = dp(activity, 12) })
+        ).apply { bottomMargin = dp(activity, 10) })
 
-        val btnRow = LinearLayout(activity).apply { orientation = LinearLayout.HORIZONTAL }
-        val saveBtn = makeCompactButton(activity, "Guardar").apply {
+        val syncBtn = makeCompactButton(activity, "Guardar y sincronizar avatar Telegram").apply {
             background = TrinidadTheme.goldSelectedButtonDrawable(activity, 10f)
             setTextColor(Color.parseColor("#1A1205"))
             setOnClickListener {
+                val handle = edit.text?.toString().orEmpty()
+                manager.saveProfile(handle)
+                onSaved()
+                Toast.makeText(activity, "Sincronizando avatar de ${manager.getProfile().displayHandle()}...", Toast.LENGTH_SHORT).show()
+                manager.syncTelegramAvatarAsync(handle) { _, msg ->
+                    activity.runOnUiThread {
+                        Toast.makeText(activity, msg, Toast.LENGTH_LONG).show()
+                        onSaved()
+                    }
+                }
+                dialog.dismiss()
+            }
+        }
+        card.addView(syncBtn, LinearLayout.LayoutParams(
+            LinearLayout.LayoutParams.MATCH_PARENT, dp(activity, 38)
+        ).apply { bottomMargin = dp(activity, 6) })
+
+        val btnRow = LinearLayout(activity).apply { orientation = LinearLayout.HORIZONTAL }
+        val galleryBtn = makeCompactButton(activity, "🖼 Elegir de Galería").apply {
+            background = TrinidadTheme.stoneButtonDrawable(activity, "#232C42", "#141A29", TrinidadTheme.GOLD_MID, 10f)
+            setTextColor(Color.parseColor(TrinidadTheme.TEXT_IVORY))
+            setOnClickListener {
                 manager.saveProfile(edit.text?.toString().orEmpty())
-                Toast.makeText(activity, "Perfil guardado: ${manager.getProfile().displayHandle()}", Toast.LENGTH_SHORT).show()
                 onSaved()
                 dialog.dismiss()
+                onPickAvatarFromGallery?.invoke()
             }
         }
         val cancelBtn = makeCompactButton(activity, "Cancelar").apply {
@@ -647,10 +697,13 @@ object AchievementHubDialog {
             setTextColor(Color.parseColor("#FDE2E2"))
             setOnClickListener { dialog.dismiss() }
         }
-        btnRow.addView(saveBtn, LinearLayout.LayoutParams(0, dp(activity, 38), 1f).apply { rightMargin = dp(activity, 6) })
-        btnRow.addView(cancelBtn, LinearLayout.LayoutParams(0, dp(activity, 38), 1f).apply { leftMargin = dp(activity, 6) })
+        btnRow.addView(galleryBtn, LinearLayout.LayoutParams(0, dp(activity, 36), 1f).apply { rightMargin = dp(activity, 5) })
+        btnRow.addView(cancelBtn, LinearLayout.LayoutParams(0, dp(activity, 36), 1f).apply { leftMargin = dp(activity, 5) })
         card.addView(btnRow)
 
+        dialog.setOnDismissListener {
+            if (existingAvatar != null && !existingAvatar.isRecycled) existingAvatar.recycle()
+        }
         dialog.setContentView(wrapInOverlay(activity, card))
         dialog.show()
         return dialog

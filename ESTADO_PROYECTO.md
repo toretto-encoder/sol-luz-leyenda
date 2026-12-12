@@ -1,6 +1,6 @@
 # Estado del Proyecto — Sol, Luz y Leyenda (Trilogía RPG Mega Drive para Android)
 
-> Última actualización: **Fase 9O2 (en curso — Los 156 logros oficiales de RetroAchievements traducidos al castellano + evaluador nativo C++ a 60 Hz + capturas automáticas + Perfil `@usuario` de Telegram + Tarjeta PNG compartible)**. Motor gráfico/audio de los 3 juegos 100 % intacto. Siguientes fases: Exportar/Importar `.sllbackup` (9P), Sección Cheats y retirada final de `DEBUG_TOOLS_ENABLED` (9Q).
+> Última actualización: **Fase 9O3 (en curso — Pulido completo de Fase 9O: cero falsos positivos/capturas en negro, banner completo sin cortes, pastilla de Thor corregida en intro y diálogos, logros filtrados por juego dentro de partida y sincronización real de avatar Telegram + Galería)**. Motor gráfico/audio de los 3 juegos 100 % intacto. Siguientes fases: Exportar/Importar `.sllbackup` (9P), Sección Cheats y retirada final de `DEBUG_TOOLS_ENABLED` (9Q).
 
 ## 1. ROMs locales analizadas (NUNCA suben a GitHub — bloqueadas en `.gitignore`)
 - **`rom_local/Soleil (Spain).md`**: `2 MB` (`GM MK-01182-00`, oct 1994), binario directo, Región `'E'` (PAL → motor a 60 Hz), 3 botones (`'J'`), SRAM `8 KB` (`0x200001–0x203FFF`), checksum `0x9878`.
@@ -1054,7 +1054,21 @@
   2. **Evaluador nativo C++ estrictamente de solo lectura a 60 Hz (`core/include/soleil/achievements.h`, `core/src/achievements.cpp`, `core/CMakeLists.txt`, `engine.h/cpp`, `jni_bridge.cpp`, `NativeEngine.kt`, `MainActivity.kt`):**
      - Evalúa directamente en C++ los cambios de WRAM fotograma a fotograma (sin daño, sin espíritus, solo daga, sin saltar, sin lanzar espada, temporizadores, armas infinitas `0xFE`, bolsas/manzanas, pisos, equipo y jefes), drenando únicamente los IDs recién desbloqueados por JNI para disparar la captura automática y el banner Grimorio sin afectar los 60 fps.
   3. **APK Fase 9O2 (`NativeEngine.kt`, `build.gradle.kts`, `android-apk.yml`):**
-     - Títulos `Soleil 9O2`, `Thor 9O2`, `Light 9O2` y artefacto `sol-luz-leyenda-fase9o2-debug.apk` (`versionCode = 134`, `versionName = "1.0.30-fase9o2"`).
+     - Títulos `Soleil 9O2`, `Thor 9O2`, `Light 9O2` y artefacto `sol-luz-leyenda-fase9o2-debug.apk` (`versionCode = 134`, `versionName = "1.0.30-fase9o2"`, commit `1a1b118`).
+- **Fase 9O3 (en curso — Corrección integral de los 6 detalles detectados en pruebas Android):**
+  1. **Pastilla flotante de *The Story of Thor* corregida (`core/src/vdp.cpp`):**
+     - Oculta al 100 % durante la intro (cueva/barco) y durante narraciones/diálogos (`$FF1996 != 0` o `$FF185E`), apareciendo únicamente en el Selector de Diario y en los menús reales de pausa/armas/objetos/mapa (`$FF185D != 0`).
+  2. **Cero falsos positivos y cero capturas en negro (`core/include/soleil/vdp.h`, `core/src/vdp.cpp`, `core/include/soleil/achievements.h`, `core/src/achievements.cpp`):**
+     - Añadido `Vdp::isScreenVisible()` (display ON + paleta CRAM no negra) y captura de línea base inicial (`*Initialized_`) tras entrar en partida real.
+     - Retirados todos los flags no verificados que saltaban en casa/castillo/arranque (`$FFC500` de intro en *Soleil*, `$FF0D7E`/`00-01` en *Thor* y lectura sin transición en *Light Crusader*), exigiendo transiciones reales `0 → 1` en direcciones WRAM 100 % verificadas.
+  3. **Banner emergente de logro completo y sin recortes (`MainActivity.kt`):**
+     - `LayoutParams(WRAP_CONTENT, WRAP_CONTENT)` explícitos en título y subtítulo (2 líneas), relleno amplio, `requestLayout()` antes de animar y duración de `4,5 s`.
+  4. **Logros filtrados por juego dentro de partida (`AchievementHubDialog.kt`, `MainActivity.kt`):**
+     - Desde el Menú Grimorio dentro de un juego solo se muestran el título, contador y logros de ese juego (sin pestañas de los otros dos); desde el Launcher siguen viéndose todos los juegos (`Todos / Soleil / Thor / Light`).
+  5. **Avatar real de Telegram + selector local de Galería (`AndroidManifest.xml`, `AchievementManager.kt`, `AchievementHubDialog.kt`, `AchievementCardGenerator.kt`, `MainActivity.kt`):**
+     - Al guardar `@usuario` descarga automáticamente el avatar público desde `https://t.me/<usuario>` (con respaldo de botón **`🖼 Elegir de Galería`** para fotos privadas o modo 100 % offline) y lo muestra en circular tanto en el Perfil como en la Tarjeta PNG compartible.
+  6. **APK Fase 9O3 (`NativeEngine.kt`, `build.gradle.kts`, `android-apk.yml`):**
+     - Títulos `Soleil 9O3`, `Thor 9O3`, `Light 9O3` y artefacto `sol-luz-leyenda-fase9o3-debug.apk` (`versionCode = 135`, `versionName = "1.0.31-fase9o3"`).
 
 ## 3. Resumen del estado actual y hoja de ruta
 - **Launcher y juegos:** Pantalla **«Sol, Luz y Leyenda»** con *Soleil*, *The Story of Thor* y *Light Crusader* funcionando a 60 Hz, ROM y guardado SRAM independientes por juego (`soleil_save.srm`, `thor_save.srm`, `lightcrusader_save.srm`).
