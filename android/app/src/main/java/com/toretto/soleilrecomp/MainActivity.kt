@@ -58,6 +58,7 @@ class MainActivity : Activity() {
     private lateinit var saveStatesButton: Button
     private lateinit var gameControlsButton: Button
     private lateinit var debugButton: Button
+    private lateinit var cheatsButton: Button
     private lateinit var resetButton: Button
     private lateinit var bsoButton: Button
     private lateinit var returnLauncherButton: Button
@@ -525,9 +526,12 @@ class MainActivity : Activity() {
         row2b.addView(filterMenuButton, grimoireHalfBtnParams(isLeft = true))
         row2b.addView(hapticMenuButton, grimoireHalfBtnParams(isLeft = false))
 
-        // Fila 3: Reiniciar juego | Debug (solo temporal)
+        // Fila 3: Reiniciar juego | Trucos (y Debug solo si DEBUG_TOOLS_ENABLED)
         resetButton = createGrimoireButton("Reiniciar juego", "#FBBF24") {
             confirmResetGame()
+        }
+        cheatsButton = createGrimoireButton("✨ Trucos", "#E9D5FF") {
+            openCheatsMenu()
         }
         debugButton = createGrimoireButton("Debug", "#C4B5FD", borderHex = "#8B5CF6") {
             openDebugMenu()
@@ -535,15 +539,8 @@ class MainActivity : Activity() {
         val row3 = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
         }
-        if (DEBUG_TOOLS_ENABLED) {
-            row3.addView(resetButton, grimoireHalfBtnParams(isLeft = true))
-            row3.addView(debugButton, grimoireHalfBtnParams(isLeft = false))
-        } else {
-            row3.addView(
-                resetButton,
-                LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, dp(38))
-            )
-        }
+        row3.addView(resetButton, grimoireHalfBtnParams(isLeft = true))
+        row3.addView(cheatsButton, grimoireHalfBtnParams(isLeft = false))
 
         val dividerBottom = View(this).apply {
             background = TrinidadTheme.ornamentDivider(this@MainActivity)
@@ -609,6 +606,14 @@ class MainActivity : Activity() {
             row3,
             LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT)
         )
+        if (DEBUG_TOOLS_ENABLED) {
+            grimoireCard.addView(
+                debugButton,
+                LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, dp(36)).apply {
+                    topMargin = dp(6)
+                }
+            )
+        }
         grimoireCard.addView(
             dividerBottom,
             LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, dp(2)).apply {
@@ -653,6 +658,7 @@ class MainActivity : Activity() {
             confirmLabel = "Reiniciar"
         ) {
             saveSramIfDirty()
+            viewportView.fastForwardMultiplier = 1
             bsoPlayer.stopPlayback()
             lastEngineBgmMuted = false
             hapticManager.resetContext()
@@ -663,6 +669,8 @@ class MainActivity : Activity() {
                 engine.resetAchievementsSession(90)
             }
             viewportView.resetTiming()
+            updateUiState()
+            updateButtonStyles()
             setFullscreen(true)
             Toast.makeText(this, "Consola reiniciada.", Toast.LENGTH_SHORT).show()
         }
@@ -1489,13 +1497,12 @@ class MainActivity : Activity() {
         syncBsoMuteImmediate()
         applyAutoAspectIfEnabled()
         showLauncher(false)
-        achievementManager.resetCheatTaint()
         viewportView.withEngineLock {
             engine.setUnlockedAchievementIds(achievementManager.getUnlockedNumericIds())
-            engine.resetAchievementsSession(90)
         }
         viewportView.resetTiming()
         updateUiState()
+        updateButtonStyles()
         updateControlsVisibility()
         setFullscreen(true)
     }
@@ -1503,12 +1510,14 @@ class MainActivity : Activity() {
     private fun confirmExitApp() {
         keyPadMask = 0
         syncPadState()
-        AlertDialog.Builder(this)
-            .setTitle("Salir de Sol, Luz y Leyenda")
-            .setMessage("Se guardará tu partida antes de cerrar la aplicación.")
-            .setPositiveButton("Salir") { _, _ -> exitApp() }
-            .setNegativeButton("Cancelar", null)
-            .show()
+        GrimoireDialog.showConfirm(
+            activity = this,
+            title = "Salir de Sol, Luz y Leyenda",
+            message = "Se guardará tu partida antes de cerrar la aplicación.",
+            confirmLabel = "Salir"
+        ) {
+            exitApp()
+        }
     }
 
     private fun exitApp() {
@@ -1780,12 +1789,11 @@ class MainActivity : Activity() {
         if (row1.isNotEmpty()) rows.add(row1)
         rows.add(listOf(aspectMenuButton, achievementsMenuButton))
         rows.add(listOf(filterMenuButton, hapticMenuButton))
-        val row3 = if (DEBUG_TOOLS_ENABLED) {
-            listOf(resetButton, debugButton).filter { it.visibility == View.VISIBLE }
-        } else {
-            listOf(resetButton).filter { it.visibility == View.VISIBLE }
-        }
+        val row3 = listOf(resetButton, cheatsButton).filter { it.visibility == View.VISIBLE }
         if (row3.isNotEmpty()) rows.add(row3)
+        if (DEBUG_TOOLS_ENABLED && debugButton.visibility == View.VISIBLE) {
+            rows.add(listOf(debugButton))
+        }
         rows.add(listOf(returnLauncherButton))
         return rows
     }
@@ -1813,6 +1821,11 @@ class MainActivity : Activity() {
         filterMenuButton.background = TrinidadTheme.grimoireActionRowDrawable(this, selected = false)
         hapticMenuButton.background = TrinidadTheme.grimoireActionRowDrawable(this, selected = false)
         resetButton.background = TrinidadTheme.grimoireActionRowDrawable(this, selected = false)
+        cheatsButton.background = TrinidadTheme.grimoireActionRowDrawable(
+            this,
+            selected = false,
+            accentHex = if (achievementManager.isSessionCheatsTainted()) "#F59E0B" else TrinidadTheme.GOLD_BORDER_IDLE
+        )
         if (DEBUG_TOOLS_ENABLED) {
             debugButton.background = TrinidadTheme.grimoireActionRowDrawable(this, selected = false, accentHex = "#8B5CF6")
         }
@@ -4071,7 +4084,11 @@ class MainActivity : Activity() {
                 }
             }
         } else {
-            activeSlot.shortTitle
+            if (achievementManager.isSessionCheatsTainted()) {
+                "${activeSlot.title} · Trucos"
+            } else {
+                activeSlot.title
+            }
         }
     }
 
@@ -4091,6 +4108,7 @@ class MainActivity : Activity() {
         updateTitleWithRoom(curRoom)
         statusText.text = summary
         resetButton.visibility = if (isLoaded) View.VISIBLE else View.GONE
+        cheatsButton.visibility = if (isLoaded) View.VISIBLE else View.GONE
         gameControlsButton.visibility = if (isLoaded) View.VISIBLE else View.GONE
         if (DEBUG_TOOLS_ENABLED) {
             debugButton.visibility = if (isLoaded) View.VISIBLE else View.GONE
@@ -4218,6 +4236,301 @@ class MainActivity : Activity() {
         hapticMenuButton.text = "Vibración: ${activeHapticIntensity.shortLabel}"
         val achSum = achievementManager.getSummary(AchievementGame.fromSlot(activeSlot))
         achievementsMenuButton.text = "🏆 Logros (${achSum.unlockedCount}/${achSum.totalCount})"
+        if (achievementManager.isSessionCheatsTainted()) {
+            cheatsButton.text = "⚠ Trucos (ON)"
+            cheatsButton.setTextColor(Color.parseColor("#FBBF24"))
+        } else {
+            cheatsButton.text = "✨ Trucos"
+            cheatsButton.setTextColor(Color.parseColor("#E9D5FF"))
+        }
+    }
+
+    private fun openCheatsMenu(initialSelection: Int = 0) {
+        val loaded = viewportView.withEngineLock { engine.isRomLoaded() }
+        if (!loaded) {
+            Toast.makeText(this, "Carga una ROM primero.", Toast.LENGTH_SHORT).show()
+            return
+        }
+
+        var godMode = false
+        var oneShot = false
+        var doubleJump = false
+        var noWind = false
+        var noIce = false
+        var openDoors = false
+        viewportView.withEngineLock {
+            godMode = engine.isDebugGodMode()
+            oneShot = engine.isDebugOneShot()
+            if (activeSlot == GameSlot.LIGHT_CRUSADER) {
+                doubleJump = engine.isDebugDoubleJump()
+                noWind = engine.isDebugNoWind()
+                noIce = engine.isDebugNoIce()
+                openDoors = engine.isDebugOpenDoors()
+            }
+        }
+        val ff = viewportView.fastForwardMultiplier
+        val anyToggleActive = godMode || oneShot || doubleJump || noWind || noIce || openDoors || ff > 1
+
+        val subtitle = if (achievementManager.isSessionCheatsTainted()) {
+            "⚠ Trucos usados en esta sesión · Logros desactivados (reinicia el juego para reactivarlos)"
+        } else {
+            "Activar cualquier truco desactiva los logros durante esta sesión (reinicia el juego para reactivarlos)"
+        }
+
+        val items = mutableListOf<String>()
+        val actions = mutableListOf<() -> Unit>()
+
+        fun onCheatEnabled(detailText: String) {
+            achievementManager.markCheatUsedInSession()
+            updateTitleWithRoom(lastReportedRoomId)
+            updateButtonStyles()
+            setFullscreen(true)
+            showCheatsWarningBanner(detailText)
+        }
+
+        fun onCheatDisabled(toastText: String) {
+            updateTitleWithRoom(lastReportedRoomId)
+            updateButtonStyles()
+            setFullscreen(true)
+            Toast.makeText(this, toastText, Toast.LENGTH_SHORT).show()
+        }
+
+        when (activeSlot) {
+            GameSlot.SOLEIL -> {
+                items.add("Modo Dios (Vida infinita): ${if (godMode) "ON  ✓" else "OFF"}")
+                actions.add {
+                    val next = !godMode
+                    viewportView.withEngineLock { engine.setDebugGodMode(next) }
+                    if (next) {
+                        onCheatEnabled("Modo Dios activado · Reinicia el juego para reactivar logros")
+                    } else {
+                        onCheatDisabled("Modo Dios desactivado.")
+                    }
+                }
+
+                items.add("One Shot (Enemigos y jefes de 1 golpe): ${if (oneShot) "ON  ✓" else "OFF"}")
+                actions.add {
+                    val next = !oneShot
+                    viewportView.withEngineLock { engine.setDebugOneShot(next) }
+                    if (next) {
+                        onCheatEnabled("One Shot activado · Reinicia el juego para reactivar logros")
+                    } else {
+                        onCheatDisabled("One Shot desactivado.")
+                    }
+                }
+
+                items.add("Desbloquear todo (8 Manzanas, 9999 Oro y Animales)")
+                actions.add {
+                    viewportView.withEngineLock { engine.debugUnlockAll() }
+                    onCheatEnabled("Todo desbloqueado · Reinicia el juego para reactivar logros")
+                }
+            }
+
+            GameSlot.STORY_OF_THOR -> {
+                items.add("Modo Dios (Vida y Espíritu infinitos): ${if (godMode) "ON  ✓" else "OFF"}")
+                actions.add {
+                    val next = !godMode
+                    viewportView.withEngineLock { engine.setDebugGodMode(next) }
+                    if (next) {
+                        onCheatEnabled("Modo Dios activado · Reinicia el juego para reactivar logros")
+                    } else {
+                        onCheatDisabled("Modo Dios desactivado.")
+                    }
+                }
+
+                items.add("One Shot (Enemigos y jefes de 1 golpe): ${if (oneShot) "ON  ✓" else "OFF"}")
+                actions.add {
+                    val next = !oneShot
+                    viewportView.withEngineLock { engine.setDebugOneShot(next) }
+                    if (next) {
+                        onCheatEnabled("One Shot activado · Reinicia el juego para reactivar logros")
+                    } else {
+                        onCheatDisabled("One Shot desactivado.")
+                    }
+                }
+
+                items.add("Desbloquear todo (4 Espíritus, Armas ∞ y Objetos)")
+                actions.add {
+                    viewportView.withEngineLock { engine.debugUnlockAll() }
+                    onCheatEnabled("Todo desbloqueado · Reinicia el juego para reactivar logros")
+                }
+            }
+
+            GameSlot.LIGHT_CRUSADER -> {
+                items.add("Modo Dios (Invulnerable + Vida y Magia): ${if (godMode) "ON  ✓" else "OFF"}")
+                actions.add {
+                    val next = !godMode
+                    viewportView.withEngineLock { engine.setDebugGodMode(next) }
+                    if (next) {
+                        onCheatEnabled("Modo Dios activado · Reinicia el juego para reactivar logros")
+                    } else {
+                        onCheatDisabled("Modo Dios desactivado.")
+                    }
+                }
+
+                items.add("One Shot (Enemigos y jefes de 1 golpe): ${if (oneShot) "ON  ✓" else "OFF"}")
+                actions.add {
+                    val next = !oneShot
+                    viewportView.withEngineLock { engine.setDebugOneShot(next) }
+                    if (next) {
+                        onCheatEnabled("One Shot activado · Reinicia el juego para reactivar logros")
+                    } else {
+                        onCheatDisabled("One Shot desactivado.")
+                    }
+                }
+
+                items.add("Doble Salto: ${if (doubleJump) "ON  ✓" else "OFF"}")
+                actions.add {
+                    val next = !doubleJump
+                    viewportView.withEngineLock { engine.setDebugDoubleJump(next) }
+                    if (next) {
+                        onCheatEnabled("Doble Salto activado · Reinicia el juego para reactivar logros")
+                    } else {
+                        onCheatDisabled("Doble Salto desactivado.")
+                    }
+                }
+
+                items.add("Sin viento ni corrientes: ${if (noWind) "ON  ✓" else "OFF"}")
+                actions.add {
+                    val next = !noWind
+                    viewportView.withEngineLock { engine.setDebugNoWind(next) }
+                    if (next) {
+                        onCheatEnabled("Sin viento ni corrientes activado · Reinicia para reactivar logros")
+                    } else {
+                        onCheatDisabled("Viento y corrientes restaurados.")
+                    }
+                }
+
+                items.add("Sin suelo de hielo: ${if (noIce) "ON  ✓" else "OFF"}")
+                actions.add {
+                    val next = !noIce
+                    viewportView.withEngineLock { engine.setDebugNoIce(next) }
+                    if (next) {
+                        onCheatEnabled("Sin suelo de hielo activado · Reinicia para reactivar logros")
+                    } else {
+                        onCheatDisabled("Suelo de hielo restaurado.")
+                    }
+                }
+
+                items.add("Abrir todas las puertas: ${if (openDoors) "ON  ✓" else "OFF"}")
+                actions.add {
+                    val next = !openDoors
+                    viewportView.withEngineLock { engine.setDebugOpenDoors(next) }
+                    if (next) {
+                        onCheatEnabled("Abrir todas las puertas activado · Reinicia para reactivar logros")
+                    } else {
+                        onCheatDisabled("Puertas restauradas.")
+                    }
+                }
+
+                items.add("Desbloquear todo (990 HP, 9999 Oro, Magias y Equipo)")
+                actions.add {
+                    viewportView.withEngineLock { engine.debugUnlockAll() }
+                    onCheatEnabled("Todo desbloqueado · Reinicia el juego para reactivar logros")
+                }
+            }
+        }
+
+        items.add("Velocidad rápida: ${ff}x" + if (ff > 1) "  ✓" else "")
+        actions.add {
+            val nextFf = when (ff) {
+                1 -> 2
+                2 -> 3
+                else -> 1
+            }
+            viewportView.fastForwardMultiplier = nextFf
+            if (nextFf > 1) {
+                onCheatEnabled("Velocidad ${nextFf}x activada · Reinicia el juego para reactivar logros")
+            } else {
+                onCheatDisabled("Velocidad normal (1x) restaurada.")
+            }
+        }
+
+        if (anyToggleActive) {
+            items.add("Desactivar todos los trucos activos")
+            actions.add {
+                viewportView.fastForwardMultiplier = 1
+                viewportView.withEngineLock {
+                    engine.setDebugGodMode(false)
+                    engine.setDebugOneShot(false)
+                    if (activeSlot == GameSlot.LIGHT_CRUSADER) {
+                        engine.setDebugDoubleJump(false)
+                        engine.setDebugNoWind(false)
+                        engine.setDebugNoIce(false)
+                        engine.setDebugOpenDoors(false)
+                    }
+                }
+                onCheatDisabled("Todos los trucos desactivados.")
+            }
+        }
+
+        GrimoireDialog.showList(
+            activity = this,
+            title = "✨ Trucos · ${activeSlot.title}",
+            subtitle = subtitle,
+            items = items,
+            initialSelection = initialSelection.coerceIn(0, (items.size - 1).coerceAtLeast(0))
+        ) { which ->
+            actions.getOrNull(which)?.invoke()
+        }
+    }
+
+    private fun showCheatsWarningBanner(detailLine: String) {
+        hideBannerRunnable?.let { achievementBannerView.removeCallbacks(it) }
+        achievementBannerView.animate().cancel()
+
+        val line1 = "⚠ TRUCOS ACTIVOS · LOGROS DESACTIVADOS"
+        val ssb = android.text.SpannableStringBuilder()
+        ssb.append(line1)
+        ssb.setSpan(
+            android.text.style.ForegroundColorSpan(Color.parseColor("#FBBF24")),
+            0, line1.length,
+            android.text.Spanned.SPAN_EXCLUSIVE_EXCLUSIVE
+        )
+        ssb.setSpan(
+            android.text.style.StyleSpan(Typeface.BOLD),
+            0, line1.length,
+            android.text.Spanned.SPAN_EXCLUSIVE_EXCLUSIVE
+        )
+        ssb.append("\n")
+        val subStart = ssb.length
+        ssb.append(detailLine)
+        ssb.setSpan(
+            android.text.style.ForegroundColorSpan(Color.parseColor(TrinidadTheme.TEXT_IVORY)),
+            subStart, ssb.length,
+            android.text.Spanned.SPAN_EXCLUSIVE_EXCLUSIVE
+        )
+        ssb.setSpan(
+            android.text.style.RelativeSizeSpan(0.90f),
+            subStart, ssb.length,
+            android.text.Spanned.SPAN_EXCLUSIVE_EXCLUSIVE
+        )
+
+        achievementBannerView.text = ssb
+        achievementBannerView.background = GradientDrawable(
+            GradientDrawable.Orientation.TOP_BOTTOM,
+            intArrayOf(Color.parseColor("#F533180A"), Color.parseColor("#FA1A0B05"))
+        ).apply {
+            cornerRadius = dp(12).toFloat()
+            setStroke(dp(2), Color.parseColor("#F59E0B"))
+        }
+        achievementBannerView.visibility = View.VISIBLE
+        achievementBannerView.alpha = 0f
+        achievementBannerView.requestLayout()
+        achievementBannerView.animate()
+            .alpha(1f)
+            .setDuration(220L)
+            .start()
+
+        val hideTask = Runnable {
+            achievementBannerView.animate()
+                .alpha(0f)
+                .setDuration(260L)
+                .withEndAction { achievementBannerView.visibility = View.GONE }
+                .start()
+        }
+        hideBannerRunnable = hideTask
+        achievementBannerView.postDelayed(hideTask, 4200L)
     }
 
     private fun openAchievementsHub(lockedGame: AchievementGame? = null) {
@@ -4511,7 +4824,7 @@ class MainActivity : Activity() {
     }
 
     companion object {
-        private const val DEBUG_TOOLS_ENABLED = true
+        private const val DEBUG_TOOLS_ENABLED = false
 
         private const val REQUEST_PICK_ROM = 1001
         private const val REQUEST_PICK_BSO_FOLDER = 1002

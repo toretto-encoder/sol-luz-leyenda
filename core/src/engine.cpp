@@ -57,14 +57,20 @@ void Engine::resetGame() {
     if (!rom_.isLoaded()) {
         return;
     }
+    debugGodMode_ = false;
+    debugDoubleJump_ = false;
+    debugNoWind_ = false;
+    debugNoIce_ = false;
+    debugOpenDoors_ = false;
+    debugOneShot_ = false;
     updateRuntimePatches();
     bus_.reset(false);
-    bus_.setLightCrusaderGodMode(debugGodMode_);
-    bus_.setLightCrusaderDoubleJump(debugDoubleJump_);
-    bus_.setLightCrusaderNoWind(debugNoWind_);
-    bus_.setLightCrusaderNoIce(debugNoIce_);
-    bus_.setLightCrusaderOpenDoors(debugOpenDoors_);
-    bus_.setDebugOneShot(debugOneShot_);
+    bus_.setLightCrusaderGodMode(false);
+    bus_.setLightCrusaderDoubleJump(false);
+    bus_.setLightCrusaderNoWind(false);
+    bus_.setLightCrusaderNoIce(false);
+    bus_.setLightCrusaderOpenDoors(false);
+    bus_.setDebugOneShot(false);
     vdp_.reset();
     vdp_.setPalMode(false);
     const BgmDriverMode bgmMode = rom_.header().isSoleil
@@ -203,6 +209,7 @@ void Engine::debugUnlockAll() {
     if (!rom_.isLoaded()) {
         return;
     }
+    achievements_.setCheatsActive(true);
     if (rom_.header().isSoleil) {
         bus_.applySoleilDebugUnlockAll();
     } else if (rom_.header().gameId == GameId::StoryOfThor) {

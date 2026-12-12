@@ -1,6 +1,6 @@
 # Estado del Proyecto — Sol, Luz y Leyenda (Trilogía RPG Mega Drive para Android)
 
-> Última actualización: **Fase 9O (Logros offline — 156 logros oficiales RetroAchievements en castellano + capturas automáticas + Perfil/Avatar Telegram + Tarjeta PNG compartible) y Fase 9P / 9P2 (Backup `.sllbackup` entre consolas Android + blindaje anti-ráfaga de logros en carga de SRAM/estados) CERRADAS Y VERIFICADAS AL 100 % en Android (`a576056`)**. Motor gráfico/audio de los 3 juegos 100 % intacto. Siguiente y última fase: **Fase 9Q** (Sección oficial de Trucos/Cheats en el Menú Grimorio + píldora emergente `⚠ TRUCOS ACTIVOS · LOGROS DESACTIVADOS` + retirada final de `DEBUG_TOOLS_ENABLED`).
+> Última actualización: **Fase 9Q (Edición Definitiva «La Trinidad Dorada»: sección oficial de Trucos en el Menú Grimorio para los 3 juegos + píldora emergente `⚠ TRUCOS ACTIVOS · LOGROS DESACTIVADOS` + retirada final de `DEBUG_TOOLS_ENABLED`) lista para prueba final en Android**. Motor gráfico/audio de los 3 juegos 100 % intacto.
 
 ## 1. ROMs locales analizadas (NUNCA suben a GitHub — bloqueadas en `.gitignore`)
 - **`rom_local/Soleil (Spain).md`**: `2 MB` (`GM MK-01182-00`, oct 1994), binario directo, Región `'E'` (PAL → motor a 60 Hz), 3 botones (`'J'`), SRAM `8 KB` (`0x200001–0x203FFF`), checksum `0x9878`.
@@ -1082,6 +1082,16 @@
      - Reinicio automático de línea base al pasar por título/carga/Game Over + ventana de asentamiento de 20 fotogramas visibles al entrar en partida.
      - Todos los logros estrictamente por transición `0 → 1` (incluidas las 5 armas infinitas de *The Story of Thor*), guardias físicas anti-salto de SRAM por juego (pisos de *Light Crusader* solo `N-1 → N`, nunca >1 pieza de equipo/animal/espíritu por fotograma) y red global anti-ráfaga (`>= 3` logros en 1 fotograma → descarte y recalibración silenciosa).
      - Nombre completo del juego en la notificación emergente de logro y `versionCode = 140` (`1.0.36-fase9p2`, `sol-luz-leyenda-fase9p2-debug.apk`).
+- **Fase 9Q (en curso — Cierre Edición Definitiva «La Trinidad Dorada»: Sección oficial de Trucos + píldora de aviso de logros desactivados + retirada final de `DEBUG_TOOLS_ENABLED`; motor de los 3 juegos 100 % intacto):**
+  1. **Sección oficial `✨ Trucos` en el Menú Grimorio (`MainActivity.kt`, `core/src/engine.cpp`):**
+     - Botón **`✨ Trucos`** (cambia a **`⚠ Trucos (ON)`** al activar alguno) junto a `Reiniciar juego` en la Fila 3 del Menú Grimorio, 100 % navegable con mando físico y táctil mediante `GrimoireDialog.showList`.
+     - Trucos específicos por juego: *Soleil* (Modo Dios, One Shot, Desbloquear todo, Velocidad `1x/2x/3x`), *The Story of Thor* (Modo Dios HP/SP, One Shot, Desbloquear todo, Velocidad `1x/2x/3x`) y *Light Crusader* (Modo Dios, One Shot, Doble Salto, Sin viento ni corrientes, Sin suelo de hielo, Abrir todas las puertas, Desbloquear todo, Velocidad `1x/2x/3x`) + opción rápida **`Desactivar todos los trucos activos`**.
+     - Blindaje de sesión en C++ y Kotlin: `Engine::debugUnlockAll()` marca `achievements_.setCheatsActive(true)`, `Engine::resetGame()` limpia todos los trucos y `fastForwardMultiplier = 1` al reiniciar, y `resumeSuspendedSession()` conserva el estado de trucos de la sesión suspendida.
+  2. **Píldora emergente `⚠ TRUCOS ACTIVOS · LOGROS DESACTIVADOS` (`MainActivity.kt`):**
+     - Mismo estilo multilínea no recortado que el banner de logros, con estética ámbar de aviso al activar cualquier truco para informar claramente de que los logros quedan pausados hasta reiniciar el juego.
+  3. **Retirada final de `DEBUG_TOOLS_ENABLED` y pulido definitivo (`MainActivity.kt`, `NativeEngine.kt`, `build.gradle.kts`, `android-apk.yml`):**
+     - `DEBUG_TOOLS_ENABLED = false`: oculta el botón `Debug`, atajos `L2`/`R2` de salto de sala y líneas técnicas; cabecera del Grimorio limpia con el título oficial (`Soleil`, `The Story of Thor`, `Light Crusader`) y confirmación de salida migrada a `GrimoireDialog.showConfirm`.
+     - Artefacto `sol-luz-leyenda-fase9q-debug.apk` (`versionCode = 141`, `versionName = "1.0.37-fase9q"`).
 
 ## 3. Resumen del estado actual y hoja de ruta
 - **Launcher y juegos:** Pantalla **«Sol, Luz y Leyenda»** con *Soleil*, *The Story of Thor* y *Light Crusader* funcionando a 60 Hz, ROM y guardado SRAM independientes por juego (`soleil_save.srm`, `thor_save.srm`, `lightcrusader_save.srm`).
@@ -1097,10 +1107,7 @@
 - **Controles y rendimiento:** Hilo dedicado acoplado a VSync de 60 Hz, audio FM + PSG a 44.100 Hz estéreo, soporte físico y táctil de 3 y 6 botones (verificado en Retroid Pocket Classic `8:7`, Anbernic RG Rotate `1:1` y Retroid Pocket DUO `16:9`), remapeador `A/B/C` + `X/Y/Z/Mode`.
 - **Próximos pasos acordados (recta final de Fase 9 — Edición Definitiva «La Trinidad Dorada»):**
   - ✅ **Completados y verificados:** Diseño visual *La Trinidad Dorada* (Launcher adaptativo + Menú Grimorio + Controles globales y por juego + Mando Táctil Mega Drive + Pastilla flotante contextual + BSO navegable con mando, Fases 9A–9L), **Save States** con 5 ranuras/miniaturas/continuidad BSO (Fases 9M–9M2), **Música propia SUNO en el Launcher** + pastilla exacta en diálogos interactivos de *Light Crusader* (Fases 9M3–9M4), **Filtros visuales OpenGL ES 2.0 (7 modos por juego) + Vibración háptica contextual calibrada en los 3 juegos + fluidez 60 fps en Classic** (Fases 9N–9N13), **Sistema propio de logros offline** (156 logros oficiales RetroAchievements en castellano + capturas automáticas + timbre PlayStation + Perfil/Avatar Telegram + Tarjeta PNG compartible, Fases 9O–9O6) y **Backup `.sllbackup` entre consolas Android + blindaje anti-ráfaga de logros** (Fases 9P–9P2).
-  1. **Fase 9Q (ÚLTIMA FASE — Cierre Edición Definitiva «La Trinidad Dorada»):**
-     - **Sección oficial de Trucos / Cheats** en el Menú Grimorio en partida para los 3 juegos (100 % navegable con mando y táctil, migrando los trucos útiles desde el antiguo menú Debug).
-     - **Píldora emergente al activar cualquier truco** (mismo estilo no recortado que la de logros): p. ej. `⚠ TRUCOS ACTIVOS · LOGROS DESACTIVADOS` para que el jugador sepa con claridad que los logros quedan pausados en la sesión actual.
-     - **Retirada final de `DEBUG_TOOLS_ENABLED`:** poner a `false` para ocultar el botón `Debug`, atajos `L2`/`R2` de salto de sala y sondas internas en la versión final.
+  - 🚀 **Fase 9Q (en pruebas Android — Cierre Edición Definitiva «La Trinidad Dorada»):** Sección oficial **`✨ Trucos`** en el Menú Grimorio para los 3 juegos + píldora emergente `⚠ TRUCOS ACTIVOS · LOGROS DESACTIVADOS` + retirada final de `DEBUG_TOOLS_ENABLED`.
 
 ## 4. Notas técnicas
 - En este PC Windows no hay Java/C++/CMake locales; toda la compilación de APK ocurre en **GitHub Actions** (`ubuntu-latest`).
