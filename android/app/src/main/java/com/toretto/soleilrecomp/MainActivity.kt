@@ -4500,10 +4500,9 @@ class MainActivity : Activity() {
                         suspendedSessionSlot = null
                     }
                     viewportView.withEngineLock {
-                        engine.setAlreadyUnlockedAchievements(achievementManager.getUnlockedNumericIds())
+                        engine.setUnlockedAchievementIds(achievementManager.getUnlockedNumericIds())
                     }
                     refreshLauncherCards()
-                    updateAchievementsMenuButton()
                 }
                 Toast.makeText(this, res.message, Toast.LENGTH_LONG).show()
             }

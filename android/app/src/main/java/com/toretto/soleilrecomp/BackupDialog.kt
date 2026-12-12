@@ -404,7 +404,7 @@ object BackupDialog {
         val targetW = ((dm.widthPixels * 0.90f).toInt()).coerceAtMost(dp(activity, maxWidthDp))
         return LinearLayout(activity).apply {
             orientation = LinearLayout.VERTICAL
-            background = TrinidadTheme.grimoireModalBackground(activity, radiusDp = 16f)
+            background = TrinidadTheme.grimoirePanelDrawable(activity, GameSlot.SOLEIL)
             setPadding(dp(activity, 16), dp(activity, 14), dp(activity, 16), dp(activity, 14))
             minimumWidth = targetW
         }
