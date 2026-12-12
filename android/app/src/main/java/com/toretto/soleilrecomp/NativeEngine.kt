@@ -203,8 +203,8 @@ class NativeEngine {
     fun getActiveNativeSaveSlot(): Int =
         if (nativeHandle != 0L) nativeGetActiveNativeSaveSlot(nativeHandle) else -1
 
-    fun eraseNativeSaveSlot(slotIndex: Int): Boolean =
-        if (nativeHandle != 0L) nativeEraseNativeSaveSlot(nativeHandle, slotIndex) else false
+    fun getOccupiedNativeSlotMask(): Int =
+        if (nativeHandle != 0L) nativeGetOccupiedNativeSlotMask(nativeHandle) else 0
 
     fun saveState(): ByteArray? =
         if (nativeHandle != 0L) nativeSaveState(nativeHandle) else null
@@ -350,7 +350,7 @@ class NativeEngine {
     private external fun nativeClearSramDirty(handle: Long)
     private external fun nativeGetSramDirtySlotMask(handle: Long): Int
     private external fun nativeGetActiveNativeSaveSlot(handle: Long): Int
-    private external fun nativeEraseNativeSaveSlot(handle: Long, slotIndex: Int): Boolean
+    private external fun nativeGetOccupiedNativeSlotMask(handle: Long): Int
     private external fun nativeSaveState(handle: Long): ByteArray?
     private external fun nativeLoadState(handle: Long, stateBytes: ByteArray): Boolean
     private external fun nativeDrainAudioPcm(handle: Long, outBuffer: ShortArray): Int

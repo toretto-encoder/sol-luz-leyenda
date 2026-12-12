@@ -311,8 +311,8 @@ int Engine::getActiveNativeSaveSlot() const {
     return bus_.getActiveNativeSaveSlot();
 }
 
-bool Engine::eraseNativeSaveSlot(int slotIndex) {
-    return bus_.eraseNativeSaveSlot(slotIndex);
+int Engine::getOccupiedNativeSlotMask() const {
+    return static_cast<int>(bus_.getOccupiedNativeSlotMask());
 }
 
 size_t Engine::drainAudioPcm(int16_t* outSamples, size_t maxSamples) {

@@ -501,18 +501,10 @@ Java_com_toretto_soleilrecomp_NativeEngine_nativeGetActiveNativeSaveSlot(JNIEnv*
     return (engine != nullptr) ? static_cast<jint>(engine->getActiveNativeSaveSlot()) : -1;
 }
 
-JNIEXPORT jboolean JNICALL
-Java_com_toretto_soleilrecomp_NativeEngine_nativeEraseNativeSaveSlot(
-    JNIEnv*,
-    jobject,
-    jlong handle,
-    jint slotIndex
-) {
+JNIEXPORT jint JNICALL
+Java_com_toretto_soleilrecomp_NativeEngine_nativeGetOccupiedNativeSlotMask(JNIEnv*, jobject, jlong handle) {
     auto* engine = fromHandle(handle);
-    if (engine == nullptr) {
-        return JNI_FALSE;
-    }
-    return engine->eraseNativeSaveSlot(static_cast<int>(slotIndex)) ? JNI_TRUE : JNI_FALSE;
+    return (engine != nullptr) ? static_cast<jint>(engine->getOccupiedNativeSlotMask()) : 0;
 }
 
 JNIEXPORT jbyteArray JNICALL

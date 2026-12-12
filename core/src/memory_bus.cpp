@@ -951,7 +951,7 @@ int MemoryBus::getActiveNativeSaveSlot() const {
         return static_cast<uint16_t>((static_cast<uint16_t>(workRam_[a]) << 8) |
                                      workRam_[static_cast<uint16_t>(a + 1U)]);
     };
-    switch (gameId_) {
+    switch (romGameId_) {
         case GameId::Soleil: {
             const uint16_t maxHp = rd16(0xFE60U);
             const uint16_t curHp = rd16(0xFE62U);
@@ -984,44 +984,62 @@ int MemoryBus::getActiveNativeSaveSlot() const {
     }
 }
 
-bool MemoryBus::eraseNativeSaveSlot(int slotIndex) {
-    if (slotIndex < 0 || slotIndex >= 4) {
-        return false;
-    }
-    const uint32_t s = static_cast<uint32_t>(slotIndex);
-    switch (gameId_) {
+uint32_t MemoryBus::getOccupiedNativeSlotMask() const {
+    uint32_t mask = 0U;
+    switch (romGameId_) {
         case GameId::Soleil: {
-            const size_t start = static_cast<size_t>(s * 0x0800U);
-            if (start + 0x0800U <= sram_.size()) {
-                std::fill_n(sram_.begin() + start, 0x0800U, static_cast<uint8_t>(0xFF));
-                sramDirty_ = true;
-                return true;
+            for (uint32_t s = 0U; s < 4U; ++s) {
+                const size_t base = static_cast<size_t>(s * 0x0800U + 2U);
+                if (base + 4U <= sram_.size() &&
+                    sram_[base] == 'R' && sram_[base + 1U] == 'A' &&
+                    sram_[base + 2U] == 'G' && sram_[base + 3U] == 'N') {
+                    mask |= (1U << s);
+                }
             }
-            return false;
+            break;
         }
         case GameId::StoryOfThor: {
-            const size_t mainStart = static_cast<size_t>(0x0004U + s * 0x025CU);
-            const size_t bakStart = static_cast<size_t>(0x0974U + s * 0x025CU);
-            if (mainStart + 0x025CU <= sram_.size() && bakStart + 0x025CU <= sram_.size()) {
-                std::fill_n(sram_.begin() + mainStart, 0x025CU, static_cast<uint8_t>(0xFF));
-                std::fill_n(sram_.begin() + bakStart, 0x025CU, static_cast<uint8_t>(0xFF));
-                sramDirty_ = true;
-                return true;
+            auto hasThorSig = [this](size_t base) -> bool {
+                return base + 6U <= sram_.size() &&
+                       sram_[base] == 'T' && sram_[base + 1U] == 'h' &&
+                       sram_[base + 2U] == 'o' && sram_[base + 3U] == 'r' &&
+                       sram_[base + 4U] == '0' && sram_[base + 5U] == '0';
+            };
+            for (uint32_t s = 0U; s < 4U; ++s) {
+                const size_t mainStart = static_cast<size_t>(0x0004U + s * 0x025CU);
+                const size_t bakStart = static_cast<size_t>(0x0974U + s * 0x025CU);
+                if (hasThorSig(mainStart) || hasThorSig(bakStart)) {
+                    mask |= (1U << s);
+                }
             }
-            return false;
+            break;
         }
         case GameId::LightCrusader: {
-            const size_t start = static_cast<size_t>(0x0001U + s * 0x03F0U);
-            if (start + 0x03F0U <= sram_.size()) {
-                std::fill_n(sram_.begin() + start, 0x03F0U, static_cast<uint8_t>(0xFF));
-                sramDirty_ = true;
-                return true;
+            for (uint32_t s = 0U; s < 4U; ++s) {
+                const size_t base = static_cast<size_t>(0x0001U + s * 0x03F0U);
+                if (base + 0x03F0U > sram_.size()) continue;
+                const uint16_t stored = static_cast<uint16_t>(
+                    (static_cast<uint16_t>(sram_[base]) << 8) | sram_[base + 1U]
+                );
+                uint16_t sum = 0U;
+                bool anyNonZero = false;
+                bool anyNonFF = false;
+                for (size_t i = 2U; i < 0x03F0U; ++i) {
+                    const uint8_t b = sram_[base + i];
+                    sum = static_cast<uint16_t>(sum + b);
+                    if (b != 0x00U) anyNonZero = true;
+                    if (b != 0xFFU) anyNonFF = true;
+                }
+                if (sum == stored && anyNonZero && anyNonFF) {
+                    mask |= (1U << s);
+                }
             }
-            return false;
+            break;
         }
         default:
-            return false;
+            break;
     }
+    return mask;
 }
 
 uint8_t MemoryBus::readControllerPort1() const {
@@ -1322,7 +1340,7 @@ void MemoryBus::write8(uint32_t address, uint8_t value) {
                     sram_[offset] = value;
                     sramDirty_ = true;
                     int touchedSlot = -1;
-                    switch (gameId_) {
+                    switch (romGameId_) {
                         case GameId::Soleil:
                             if (offset < 4U * 0x0800U) {
                                 touchedSlot = static_cast<int>(offset / 0x0800U);

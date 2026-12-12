@@ -92,7 +92,7 @@ public:
     uint32_t getSramDirtySlotMask() const;
     void clearSramDirty();
     int getActiveNativeSaveSlot() const;
-    bool eraseNativeSaveSlot(int slotIndex);
+    uint32_t getOccupiedNativeSlotMask() const;
 
     void saveState(StateWriter& w) const;
     bool loadState(StateReader& r);

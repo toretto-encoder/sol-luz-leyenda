@@ -1107,7 +1107,7 @@
      - `MemoryBus::write8` registra en `sramDirtySlotMask_` exactamente qué ranura(s) nativa(s) (`0..3`) recibieron escrituras; `AchievementEvaluator` bloquea logros a 60 Hz desde el fotograma 0 solo cuando `getActiveNativeSaveSlot()` pertenece a `taintedSramSlotMask_`.
   2. **Persistencia por ranura (`SOLEIL:0..3`, etc.) y borrado selectivo (`AchievementManager.kt`, `MainActivity.kt`):**
      - Guardado en `progress.json` (`taintedSramSlots`, compatible con `.sllbackup`). Hacer trampas y guardar en la Ranura 2 marca únicamente la Ranura 2; las Ranuras 1, 3 y 4 permanecen 100 % limpias para sacar logros.
-     - En **`✨ Trucos`**, permite borrar individualmente cada ranura marcada (`🗑 Borrar Ranura nativa X para jugar limpio`) sin tocar las demás ranuras del mismo juego.
+     - Detección automática de borrado nativo (`getOccupiedNativeSlotMask()`): si borras una partida desde el propio menú nativo del juego, su marca de trucos se limpia automáticamente sin ningún botón externo.
      - Artefacto `sol-luz-leyenda-fase9q3-debug.apk` (`versionCode = 143`, `versionName = "1.0.39-fase9q3"`).
 
 ## 3. Resumen del estado actual y hoja de ruta

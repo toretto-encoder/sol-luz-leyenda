@@ -62,7 +62,7 @@ public:
     int getSramDirtySlotMask() const;
     void clearSramDirty();
     int getActiveNativeSaveSlot() const;
-    bool eraseNativeSaveSlot(int slotIndex);
+    int getOccupiedNativeSlotMask() const;
 
     // Save States (guardado rapido del estado completo de la consola)
     std::vector<uint8_t> saveState() const;
