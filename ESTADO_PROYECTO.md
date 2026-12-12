@@ -1,6 +1,6 @@
 # Estado del Proyecto — Sol, Luz y Leyenda (Trilogía RPG Mega Drive para Android)
 
-> Última actualización: **Fase 9Q3 (Edición Definitiva «La Trinidad Dorada»: marcado persistente anti-trampas independiente POR RANURA NATIVA `1..4` en los 3 juegos + Save States + botón `🗑 Reiniciar todos los logros` + sección oficial de Trucos + retirada final de `DEBUG_TOOLS_ENABLED`) lista para prueba final en Android**. Motor gráfico/audio de los 3 juegos 100 % intacto.
+> Última actualización: **Fase 9Q4 (Edición Definitiva «La Trinidad Dorada»: corrección de SRAM nativa en *Light Crusader* `$FFEA04` + botón `👤 Perfil` exclusivo en el Launcher + `🗑 Reiniciar` logros contextual por juego/global + repaso integral en castellano de los 156 logros) lista para prueba final en Android**. Motor gráfico/audio de los 3 juegos 100 % intacto.
 
 ## 1. ROMs locales analizadas (NUNCA suben a GitHub — bloqueadas en `.gitignore`)
 - **`rom_local/Soleil (Spain).md`**: `2 MB` (`GM MK-01182-00`, oct 1994), binario directo, Región `'E'` (PAL → motor a 60 Hz), 3 botones (`'J'`), SRAM `8 KB` (`0x200001–0x203FFF`), checksum `0x9878`.
@@ -1108,7 +1108,17 @@
   2. **Persistencia por ranura (`SOLEIL:0..3`, etc.) y borrado selectivo (`AchievementManager.kt`, `MainActivity.kt`):**
      - Guardado en `progress.json` (`taintedSramSlots`, compatible con `.sllbackup`). Hacer trampas y guardar en la Ranura 2 marca únicamente la Ranura 2; las Ranuras 1, 3 y 4 permanecen 100 % limpias para sacar logros.
      - Detección automática de borrado nativo (`getOccupiedNativeSlotMask()`): si borras una partida desde el propio menú nativo del juego, su marca de trucos se limpia automáticamente sin ningún botón externo.
-     - Artefacto `sol-luz-leyenda-fase9q3-debug.apk` (`versionCode = 143`, `versionName = "1.0.39-fase9q3"`).
+     - Artefacto `sol-luz-leyenda-fase9q3-debug.apk` (`versionCode = 143`, `versionName = "1.0.39-fase9q3"`, commit `3366a4b`).
+- **Fase 9Q4 (en curso — Corrección SRAM *Light Crusader* + Perfil exclusivo en Launcher + Reiniciar logros contextual + repaso en castellano de los 156 logros):**
+  1. **Corrección de ranura nativa en *Light Crusader* (`core/src/memory_bus.cpp`):**
+     - Corregida la dirección de `mainMode` de `0xE800` a **`0xEA04`** en `getActiveNativeSaveSlot()`, dejando operativa la detección y bloqueo por ranura nativa (`1..4`) también en *Light Crusader*.
+  2. **Botón `👤 Perfil` independiente en el Launcher (`MainActivity.kt`, `AchievementHubDialog.kt`):**
+     - Retirado `Perfil @` de dentro de `🏆 Logros` (tanto en Launcher como en los Grimorios en partida) y colocado como botón propio **`👤 Perfil`** en el pie del Launcher (1 fila en `16:9`, 2 filas simétricas de 3 botones en `1:1`/`8:7`, 100 % navegable con mando y táctil).
+  3. **Reinicio contextual de logros (`AchievementManager.kt`, `AchievementHubDialog.kt`, `MainActivity.kt`):**
+     - Botón **`🗑 Reiniciar`** en la barra superior de `🏆 Logros` (`Compartir Logros | 🗑 Reiniciar | Cerrar`): dentro de un juego reinicia únicamente los logros y capturas de ese juego; desde el Launcher permite elegir un juego concreto o los 3 a la vez, siempre con confirmación Grimorio.
+  4. **Repaso integral de traducciones y coherencias de los 156 logros (`AchievementManager.kt`):**
+     - Corregidos nombres y terminología oficial en castellano (*Malines* y *Tintín el Perro* en *Soleil*, eliminación de paréntesis/calcos en inglés y títulos claros para espadas/armaduras/guanteletes en *Light Crusader*).
+     - Artefacto `sol-luz-leyenda-fase9q4-debug.apk` (`versionCode = 144`, `versionName = "1.0.40-fase9q4"`).
 
 ## 3. Resumen del estado actual y hoja de ruta
 - **Launcher y juegos:** Pantalla **«Sol, Luz y Leyenda»** con *Soleil*, *The Story of Thor* y *Light Crusader* funcionando a 60 Hz, ROM y guardado SRAM independientes por juego (`soleil_save.srm`, `thor_save.srm`, `lightcrusader_save.srm`).

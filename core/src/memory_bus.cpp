@@ -972,7 +972,7 @@ int MemoryBus::getActiveNativeSaveSlot() const {
             return (slot < 4U) ? static_cast<int>(slot) : -1;
         }
         case GameId::LightCrusader: {
-            const uint16_t mainMode = rd16(0xE800U);
+            const uint16_t mainMode = rd16(0xEA04U);
             if (mainMode != 0x001CU && mainMode != 0x0020U) {
                 return -1;
             }

@@ -496,6 +496,28 @@ class AchievementManager(private val context: Context) {
         return candidate
     }
 
+    fun resetGameProgress(game: AchievementGame) {
+        val idsToRemove = CATALOG.filter { it.game == game }.map { it.id }.toSet()
+        val (snapshot, taintedSnapshot) = synchronized(lock) {
+            idsToRemove.forEach { unlockedMap.remove(it) }
+            LinkedHashMap(unlockedMap) to LinkedHashSet(taintedSramSlots)
+        }
+        ioExecutor.execute {
+            try {
+                idsToRemove.forEach { id ->
+                    val shot = screenshotFile(id)
+                    if (shot.exists()) shot.delete()
+                }
+                if (snapshot.isEmpty() && taintedSnapshot.isEmpty()) {
+                    if (progressFile.exists()) progressFile.delete()
+                } else {
+                    writeProgressSync(snapshot, taintedSnapshot)
+                }
+            } catch (_: Throwable) {
+            }
+        }
+    }
+
     fun resetAllProgress() {
         val taintedSnapshot = synchronized(lock) {
             unlockedMap.clear()
@@ -725,27 +747,27 @@ class AchievementManager(private val context: Context) {
         // =====================================================================
         val CATALOG: List<AchievementDef> = listOf(
             // =================================================================
-            // SOLEIL (Crusader of Centy) — 79 logros oficiales · 452 pts
+            // SOLEIL — 79 logros oficiales · 452 pts
             // =================================================================
             AchievementDef(101, "ra_sol_01", AchievementGame.SOLEIL, "Link no puede hacer eso", "Aprende la habilidad de lanzar tu espada.", 5),
             AchievementDef(102, "ra_sol_02", AchievementGame.SOLEIL, "Muévete como Mario", "Aprende la habilidad de saltar.", 5),
-            AchievementDef(103, "ra_sol_03", AchievementGame.SOLEIL, "Hecho de oro", "Reúne 1.000 Malis.", 5),
-            AchievementDef(104, "ra_sol_04", AchievementGame.SOLEIL, "¿Quién soltó a los perros?", "Recluta al Perro (Ciro) en tu equipo.", 5),
+            AchievementDef(103, "ra_sol_03", AchievementGame.SOLEIL, "Hecho de oro", "Reúne 1.000 Malines.", 5),
+            AchievementDef(104, "ra_sol_04", AchievementGame.SOLEIL, "¿Quién soltó a los perros?", "Recluta a Tintín el Perro en tu equipo.", 5),
             AchievementDef(105, "ra_sol_05", AchievementGame.SOLEIL, "Lobo en el redil", "Derrota al monstruo Lobo sin perder manzanas de vida.", 5),
-            AchievementDef(106, "ra_sol_06", AchievementGame.SOLEIL, "El jardín del pulpo", "Derrota al Pulpo sin perder manzanas de vida (sin saltar).", 5),
-            AchievementDef(107, "ra_sol_07", AchievementGame.SOLEIL, "Cada día barajando", "Derrota a Patoso (Shuffler) sin perder manzanas de vida.", 5),
-            AchievementDef(108, "ra_sol_08", AchievementGame.SOLEIL, "Roxie alambre", "Derrota a Roxie sin perder manzanas de vida (sin Huevo Bomba ni Murciélago equipados y sin lanzar la espada).", 10),
+            AchievementDef(106, "ra_sol_06", AchievementGame.SOLEIL, "El jardín del pulpo", "Derrota al Pulpo sin perder manzanas de vida ni saltar.", 5),
+            AchievementDef(107, "ra_sol_07", AchievementGame.SOLEIL, "A paso cambiado", "Derrota a Patoso sin perder manzanas de vida.", 5),
+            AchievementDef(108, "ra_sol_08", AchievementGame.SOLEIL, "Roxie en la cuerda floja", "Derrota a Roxie sin perder manzanas de vida (sin Huevo Bomba ni Murciélago equipados y sin lanzar la espada).", 10),
             AchievementDef(109, "ra_sol_09", AchievementGame.SOLEIL, "Frío y calor", "Derrota a Georama sin perder manzanas de vida (sin animal en Ranura B).", 10),
-            AchievementDef(110, "ra_sol_10", AchievementGame.SOLEIL, "Hijo heroico", "Derrota al Leviatán sin perder manzanas de vida ni dejar que golpeen a tu madre (sin animales equipados ni lanzar la espada tras empezar).", 10),
-            AchievementDef(111, "ra_sol_11", AchievementGame.SOLEIL, "Guerrero de los cielos", "Libera y derrota a Maldra sin perder manzanas de vida (Perro equipado en Ranura A, sin animal en Ranura B).", 25),
-            AchievementDef(112, "ra_sol_12", AchievementGame.SOLEIL, "Velocista principiante", "Completa el Circuito Principiante y obtén la Medalla de Bronce en 1 min 25 s (sin animales equipados, sin saltar ni lanzar espada; desde el mapa mundial).", 5),
-            AchievementDef(113, "ra_sol_13", AchievementGame.SOLEIL, "Habitante intermedio", "Supera el Circuito Intermedio y consigue la Medalla de Plata en una sesión sin animales equipados.", 5),
+            AchievementDef(110, "ra_sol_10", AchievementGame.SOLEIL, "Hijo heroico", "Derrota al Leviatán sin perder manzanas de vida ni dejar que golpeen a tu madre (sin animales equipados ni lanzar la espada).", 10),
+            AchievementDef(111, "ra_sol_11", AchievementGame.SOLEIL, "Guerrero de los cielos", "Libera y derrota a Maldra sin perder manzanas de vida (Tintín equipado en Ranura A, sin animal en Ranura B).", 25),
+            AchievementDef(112, "ra_sol_12", AchievementGame.SOLEIL, "Velocista principiante", "Completa el Circuito Principiante y obtén la Medalla de Bronce en 1 min 25 s (sin animales, sin saltar ni lanzar espada).", 5),
+            AchievementDef(113, "ra_sol_13", AchievementGame.SOLEIL, "Corredor intermedio", "Supera el Circuito Intermedio y consigue la Medalla de Plata en una sesión sin animales equipados.", 5),
             AchievementDef(114, "ra_sol_14", AchievementGame.SOLEIL, "Explorador experto", "Supera el Circuito Experto y consigue la Medalla de Oro en una sesión sin perder manzanas de vida (sin Mariposa equipada).", 10),
             AchievementDef(115, "ra_sol_15", AchievementGame.SOLEIL, "Karma Camaleón", "Derrota al Camaleón sin perder manzanas de vida (sin animales equipados ni saltar).", 5),
             AchievementDef(116, "ra_sol_16", AchievementGame.SOLEIL, "¡Serás mi marioneta!", "Derrota al Maestro Marioneta sin perder manzanas de vida (sin animal en Ranura B ni saltar).", 5),
             AchievementDef(117, "ra_sol_17", AchievementGame.SOLEIL, "Pies de fuego", "Recluta al León sin usar la habilidad de lanzar la espada para liberarlo.", 10),
             AchievementDef(118, "ra_sol_18", AchievementGame.SOLEIL, "Ayuda cuando hace falta", "Resuelve todos los puzles de la Torre de Babel y planta la semilla gigante arriba en una sesión (Ardilla en Ranura A, sin Ranura B).", 10),
-            AchievementDef(119, "ra_sol_19", AchievementGame.SOLEIL, "En las entrañas de la bestia", "Atraviesa el interior del monstruo del Valle Dalia hasta su corazón sin perder manzanas de vida (sin Dinosaurio, Guepardo, Leviatán ni Ardilla).", 10),
+            AchievementDef(119, "ra_sol_19", AchievementGame.SOLEIL, "En las entrañas de la bestia", "Atraviesa el interior del monstruo del Valle Dahlia hasta su corazón sin perder manzanas de vida (sin Dinosaurio, Guepardo, Leviatán ni Ardilla).", 10),
             AchievementDef(120, "ra_sol_20", AchievementGame.SOLEIL, "Espadaquinesis", "Consigue la manzana dorada en Noche Negra usando solo tu espada (sin pulsar interruptores).", 10),
             AchievementDef(121, "ra_sol_21", AchievementGame.SOLEIL, "Cuida tus pasos", "Derrota al Sentido del Olfato sin perder manzanas de vida.", 5),
             AchievementDef(122, "ra_sol_22", AchievementGame.SOLEIL, "El silencio es oro", "Derrota al Sentido del Oído sin perder manzanas de vida (sin Dinosaurio, Murciélago ni Huevo Bomba; sin animal en Ranura B).", 5),
@@ -772,43 +794,43 @@ class AchievementManager(private val context: Context) {
             AchievementDef(143, "ra_sol_43", AchievementGame.SOLEIL, "Reflejos dorados", "Consigue la manzana dorada en el Templo Raíz.", 3),
             AchievementDef(144, "ra_sol_44", AchievementGame.SOLEIL, "Las flores danzantes", "Consigue la manzana dorada en el Cielo.", 2),
             AchievementDef(145, "ra_sol_45", AchievementGame.SOLEIL, "Una manzana voladora", "Consigue la manzana dorada en Noche Negra.", 2),
-            AchievementDef(146, "ra_sol_46", AchievementGame.SOLEIL, "Un cruzado lleno de vida", "Consigue todas las manzanas doradas del juego.", 10),
-            AchievementDef(147, "ra_sol_47", AchievementGame.SOLEIL, "Bolsas ocultas", "Consigue las 4 bolsas de dinero en Pueblo Soleil y el parque.", 3),
-            AchievementDef(148, "ra_sol_48", AchievementGame.SOLEIL, "Perdida entrenando", "Consigue la bolsa de dinero en Rafresa.", 2),
-            AchievementDef(149, "ra_sol_49", AchievementGame.SOLEIL, "No es un huevo", "Consigue la bolsa de dinero en el Valle Dalia.", 2),
-            AchievementDef(150, "ra_sol_50", AchievementGame.SOLEIL, "Bolsas saladas", "Consigue las 3 bolsas de dinero en Playa Anémona.", 3),
-            AchievementDef(151, "ra_sol_51", AchievementGame.SOLEIL, "Entre serpientes de fuego", "Consigue las 2 bolsas de dinero en Margarita Ardiente.", 2),
-            AchievementDef(152, "ra_sol_52", AchievementGame.SOLEIL, "Monedas hirviendo", "Consigue las 2 bolsas de dinero en Margarita Calcinada.", 2),
-            AchievementDef(153, "ra_sol_53", AchievementGame.SOLEIL, "A la sombra de los árboles", "Consigue las 2 bolsas de dinero en Iris.", 2),
-            AchievementDef(154, "ra_sol_54", AchievementGame.SOLEIL, "Detrás del cactus", "Consigue las 3 bolsas de dinero en el Desierto Camelia.", 3),
-            AchievementDef(155, "ra_sol_55", AchievementGame.SOLEIL, "Monedas heladas", "Consigue la bolsa de dinero en Fresia.", 2),
-            AchievementDef(156, "ra_sol_56", AchievementGame.SOLEIL, "Dinero mojado", "Consigue la bolsa de dinero en el Templo Raíz.", 2),
-            AchievementDef(157, "ra_sol_57", AchievementGame.SOLEIL, "Al pie de la torre", "Consigue la bolsa de dinero en la Torre de Babel.", 2),
-            AchievementDef(158, "ra_sol_58", AchievementGame.SOLEIL, "Uno de los pecados capitales", "Consigue las 3 bolsas de dinero en el Cielo.", 3),
-            AchievementDef(159, "ra_sol_59", AchievementGame.SOLEIL, "Riqueza del desierto", "Consigue las 4 bolsas de dinero en el Templo Camelia.", 3),
-            AchievementDef(160, "ra_sol_60", AchievementGame.SOLEIL, "Chico codicioso", "Consigue todas las bolsas de dinero del juego.", 10),
-            AchievementDef(161, "ra_sol_61", AchievementGame.SOLEIL, "Edgar", "Recluta a Huevo Bomba.", 2),
+            AchievementDef(146, "ra_sol_46", AchievementGame.SOLEIL, "Héroe lleno de vida", "Consigue todas las manzanas doradas del juego.", 10),
+            AchievementDef(147, "ra_sol_47", AchievementGame.SOLEIL, "Bolsas ocultas", "Consigue las 4 bolsas de Malines en Pueblo Soleil y el parque.", 3),
+            AchievementDef(148, "ra_sol_48", AchievementGame.SOLEIL, "Perdida entrenando", "Consigue la bolsa de Malines en Rafresa.", 2),
+            AchievementDef(149, "ra_sol_49", AchievementGame.SOLEIL, "No es un huevo", "Consigue la bolsa de Malines en el Valle Dahlia.", 2),
+            AchievementDef(150, "ra_sol_50", AchievementGame.SOLEIL, "Bolsas saladas", "Consigue las 3 bolsas de Malines en Playa Anémona.", 3),
+            AchievementDef(151, "ra_sol_51", AchievementGame.SOLEIL, "Entre serpientes de fuego", "Consigue las 2 bolsas de Malines en Margarita Ardiente.", 2),
+            AchievementDef(152, "ra_sol_52", AchievementGame.SOLEIL, "Malines hirviendo", "Consigue las 2 bolsas de Malines en Margarita Calcinada.", 2),
+            AchievementDef(153, "ra_sol_53", AchievementGame.SOLEIL, "A la sombra de los árboles", "Consigue las 2 bolsas de Malines en Iris.", 2),
+            AchievementDef(154, "ra_sol_54", AchievementGame.SOLEIL, "Detrás del cactus", "Consigue las 3 bolsas de Malines en el Desierto Camelia.", 3),
+            AchievementDef(155, "ra_sol_55", AchievementGame.SOLEIL, "Malines helados", "Consigue la bolsa de Malines en Fresia.", 2),
+            AchievementDef(156, "ra_sol_56", AchievementGame.SOLEIL, "Malines mojados", "Consigue la bolsa de Malines en el Templo Raíz.", 2),
+            AchievementDef(157, "ra_sol_57", AchievementGame.SOLEIL, "Al pie de la torre", "Consigue la bolsa de Malines en la Torre de Babel.", 2),
+            AchievementDef(158, "ra_sol_58", AchievementGame.SOLEIL, "Uno de los pecados capitales", "Consigue las 3 bolsas de Malines en el Cielo.", 3),
+            AchievementDef(159, "ra_sol_59", AchievementGame.SOLEIL, "Riqueza del desierto", "Consigue las 4 bolsas de Malines en el Templo Camelia.", 3),
+            AchievementDef(160, "ra_sol_60", AchievementGame.SOLEIL, "Chico codicioso", "Consigue todas las bolsas de Malines del juego.", 10),
+            AchievementDef(161, "ra_sol_61", AchievementGame.SOLEIL, "Huevo explosivo", "Recluta a Huevo Bomba.", 2),
             AchievementDef(162, "ra_sol_62", AchievementGame.SOLEIL, "Minino", "Recluta al Gato.", 2),
-            AchievementDef(163, "ra_sol_63", AchievementGame.SOLEIL, "Batty", "Recluta al Murciélago.", 2),
-            AchievementDef(164, "ra_sol_64", AchievementGame.SOLEIL, "Wong", "Recluta al Mapache.", 3),
+            AchievementDef(163, "ra_sol_63", AchievementGame.SOLEIL, "Alado nocturno", "Recluta al Murciélago.", 2),
+            AchievementDef(164, "ra_sol_64", AchievementGame.SOLEIL, "Ladrón enmascarado", "Recluta al Mapache.", 3),
             AchievementDef(165, "ra_sol_65", AchievementGame.SOLEIL, "El Arca de Noé", "Recluta a todos los animales del juego.", 10),
-            AchievementDef(166, "ra_sol_66", AchievementGame.SOLEIL, "Más duro, mejor, más fuerte", "Aprende a levantar y cargar objetos.", 5),
+            AchievementDef(166, "ra_sol_66", AchievementGame.SOLEIL, "Fuerza de titán", "Aprende a levantar y cargar objetos.", 5),
             AchievementDef(167, "ra_sol_67", AchievementGame.SOLEIL, "Arma helada", "Recluta al Pingüino.", 5),
-            AchievementDef(168, "ra_sol_68", AchievementGame.SOLEIL, "Rebote Cecil", "Recluta a la Ardilla.", 5),
+            AchievementDef(168, "ra_sol_68", AchievementGame.SOLEIL, "Rebote veloz", "Recluta a la Ardilla.", 5),
             AchievementDef(169, "ra_sol_69", AchievementGame.SOLEIL, "Gusano inspirador", "Recluta a la Oruga.", 5),
             AchievementDef(170, "ra_sol_70", AchievementGame.SOLEIL, "Mente despejada", "Consigue el Polvo del Despertar.", 5),
             AchievementDef(171, "ra_sol_71", AchievementGame.SOLEIL, "Lago Ness", "Recluta al Dinosaurio.", 5),
             AchievementDef(172, "ra_sol_72", AchievementGame.SOLEIL, "Crecer más allá", "Consigue la Semilla de Planta Gigante y derrota a su guardián.", 5),
             AchievementDef(173, "ra_sol_73", AchievementGame.SOLEIL, "Criatura de los mares", "Recluta al Leviatán.", 5),
-            AchievementDef(174, "ra_sol_74", AchievementGame.SOLEIL, "Metamorfosis en técnica", "Recluta a la Mariposa.", 5),
+            AchievementDef(174, "ra_sol_74", AchievementGame.SOLEIL, "Metamorfosis completa", "Recluta a la Mariposa.", 5),
             AchievementDef(175, "ra_sol_75", AchievementGame.SOLEIL, "Calzado temporal", "Consigue las Botas Mágicas.", 5),
             AchievementDef(176, "ra_sol_76", AchievementGame.SOLEIL, "Cuerno de Grendel", "Consigue el Cuerno de Monstruo.", 5),
             AchievementDef(177, "ra_sol_77", AchievementGame.SOLEIL, "Bienvenido a un nuevo mundo", "Completa el juego.", 25),
-            AchievementDef(178, "ra_sol_78", AchievementGame.SOLEIL, "Super Crusader Kart", "Gana la carrera contra el Guepardo sin haberlo sobornado (evita las zonas de sombra).", 10),
-            AchievementDef(179, "ra_sol_79", AchievementGame.SOLEIL, "Manzana dorada escondida", "Consigue una segunda manzana dorada en Margarita Ardiente al final del juego.", 5),
+            AchievementDef(178, "ra_sol_78", AchievementGame.SOLEIL, "Super Soleil Kart", "Gana la carrera contra el Guepardo sin haberlo sobornado (evita las zonas de sombra).", 10),
+            AchievementDef(179, "ra_sol_79", AchievementGame.SOLEIL, "Manzana dorada escondida", "Consigue la segunda manzana dorada en Margarita Ardiente al final del juego.", 5),
 
             // =================================================================
-            // THE STORY OF THOR (Beyond Oasis) — 33 logros oficiales · 405 pts
+            // THE STORY OF THOR — 33 logros oficiales · 405 pts
             // =================================================================
             AchievementDef(201, "ra_thor_01", AchievementGame.STORY_OF_THOR, "Hada del Agua", "Desbloquea a Dytto, el Espíritu del Agua.", 5),
             AchievementDef(202, "ra_thor_02", AchievementGame.STORY_OF_THOR, "Genio del Fuego", "Desbloquea a Efreet, el Espíritu del Fuego.", 5),
@@ -821,15 +843,15 @@ class AchievementManager(private val context: Context) {
             AchievementDef(209, "ra_thor_09", AchievementGame.STORY_OF_THOR, "Amuleto de hermana menor", "Obtén el Amuleto Encantado.", 5),
             AchievementDef(210, "ra_thor_10", AchievementGame.STORY_OF_THOR, "El Salvador de Oasis", "Completa el juego.", 25),
             AchievementDef(211, "ra_thor_11", AchievementGame.STORY_OF_THOR, "¡Paso al Príncipe Ali!", "Derrota a los 15 enemigos durante el asalto a la aldea sin recibir daño.", 10),
-            AchievementDef(212, "ra_thor_12", AchievementGame.STORY_OF_THOR, "Pastel de cangrejo", "Derrota a Crab Nabber sin recibir daño.", 10),
-            AchievementDef(213, "ra_thor_13", AchievementGame.STORY_OF_THOR, "Rompecráneos", "Derrota a Black Skull sin invocar espíritus ni recibir daño.", 10),
-            AchievementDef(214, "ra_thor_14", AchievementGame.STORY_OF_THOR, "¡A rockear!", "Derrota al Golem de Roca sin invocar espíritus ni recibir daño.", 10),
+            AchievementDef(212, "ra_thor_12", AchievementGame.STORY_OF_THOR, "Pastel de cangrejo", "Derrota al Cangrejo Gigante sin recibir daño.", 10),
+            AchievementDef(213, "ra_thor_13", AchievementGame.STORY_OF_THOR, "Rompecráneos", "Derrota a Cráneo Negro sin invocar espíritus ni recibir daño.", 10),
+            AchievementDef(214, "ra_thor_14", AchievementGame.STORY_OF_THOR, "Duro como la roca", "Derrota al Golem de Piedra sin invocar espíritus ni recibir daño.", 10),
             AchievementDef(215, "ra_thor_15", AchievementGame.STORY_OF_THOR, "Serpientes gemelas", "Derrota a la Serpiente Gigante sin invocar espíritus ni recibir daño.", 10),
             AchievementDef(216, "ra_thor_16", AchievementGame.STORY_OF_THOR, "El camino del dragón", "Derrota al Dragón Rojo sin invocar espíritus ni recibir daño.", 25),
             AchievementDef(217, "ra_thor_17", AchievementGame.STORY_OF_THOR, "Antimagia", "Derrota al Gran Mago usando solo la daga, sin invocar espíritus ni recibir daño.", 10),
             AchievementDef(218, "ra_thor_18", AchievementGame.STORY_OF_THOR, "Entidad paranormal", "Derrota a la No-Entidad usando solo la daga, sin invocar espíritus ni recibir daño.", 25),
-            AchievementDef(219, "ra_thor_19", AchievementGame.STORY_OF_THOR, "Choque de rivales", "Derrota al Brazalete de Plata usando solo la daga, sin invocar espíritus ni recibir daño.", 25),
-            AchievementDef(220, "ra_thor_20", AchievementGame.STORY_OF_THOR, "Fantasía Final", "Derrota a Agito usando solo la daga, sin invocar espíritus ni recibir daño.", 25),
+            AchievementDef(219, "ra_thor_19", AchievementGame.STORY_OF_THOR, "Choque de rivales", "Derrota al portador del Brazalete de Plata usando solo la daga, sin invocar espíritus ni recibir daño.", 25),
+            AchievementDef(220, "ra_thor_20", AchievementGame.STORY_OF_THOR, "Batalla final", "Derrota a Agito usando solo la daga, sin invocar espíritus ni recibir daño.", 25),
             AchievementDef(221, "ra_thor_21", AchievementGame.STORY_OF_THOR, "Insignia de Zafiro", "Encuentra las 15 gemas azules.", 10),
             AchievementDef(222, "ra_thor_22", AchievementGame.STORY_OF_THOR, "Insignia de Topacio", "Encuentra las 15 gemas rojas.", 10),
             AchievementDef(223, "ra_thor_23", AchievementGame.STORY_OF_THOR, "Insignia de Obsidiana", "Encuentra las 15 gemas negras.", 10),
@@ -837,21 +859,21 @@ class AchievementManager(private val context: Context) {
             AchievementDef(225, "ra_thor_25", AchievementGame.STORY_OF_THOR, "Jinete fantasma", "Termina 1.º en el circuito secreto y obtén el Arco de Fuego Infinito.", 10),
             AchievementDef(226, "ra_thor_26", AchievementGame.STORY_OF_THOR, "Al borde del abismo", "Supera los Acantilados Secretos y obtén la Hiperbomba Infinita.", 25),
             AchievementDef(227, "ra_thor_27", AchievementGame.STORY_OF_THOR, "Grand Line", "Supera las Islas Secretas y obtén el Arco Atómico Infinito.", 25),
-            AchievementDef(228, "ra_thor_28", AchievementGame.STORY_OF_THOR, "Cascada caída", "Supera la Cascada Secreta y obtén el Arco de Metal Infinito.", 5),
+            AchievementDef(228, "ra_thor_28", AchievementGame.STORY_OF_THOR, "Tras la cascada", "Supera la Cascada Secreta y obtén el Arco de Metal Infinito.", 5),
             AchievementDef(229, "ra_thor_29", AchievementGame.STORY_OF_THOR, "Palacio Sangriento", "Supera los Fosos Secretos y obtén la Espada Omega Infinita.", 25),
             AchievementDef(230, "ra_thor_30", AchievementGame.STORY_OF_THOR, "Maestría en armas", "Realiza todos los ataques distintos con daga, patada, espada, arco y bomba en una sesión.", 5),
             AchievementDef(231, "ra_thor_31", AchievementGame.STORY_OF_THOR, "Banquete real", "Llena todo el inventario con carnes asadas.", 10),
             AchievementDef(232, "ra_thor_32", AchievementGame.STORY_OF_THOR, "Las mil y una batallas", "Derrota a 1.001 enemigos.", 10),
-            AchievementDef(233, "ra_thor_33", AchievementGame.STORY_OF_THOR, "Rey del Rango", "Completa el juego con Rango 1 y sin muertes.", 50),
+            AchievementDef(233, "ra_thor_33", AchievementGame.STORY_OF_THOR, "Rango máximo", "Completa el juego con Rango 1 y sin muertes.", 50),
 
             // =================================================================
             // LIGHT CRUSADER — 44 logros oficiales · 290 pts
             // =================================================================
             AchievementDef(301, "ra_lc_01", AchievementGame.LIGHT_CRUSADER, "Piso 1", "Alcanza el primer piso de la mazmorra.", 5),
-            AchievementDef(302, "ra_lc_02", AchievementGame.LIGHT_CRUSADER, "Vaina Madre", "Derrota a la Vaina Madre (Mother Pod).", 5),
+            AchievementDef(302, "ra_lc_02", AchievementGame.LIGHT_CRUSADER, "Vaina Madre", "Derrota a la Vaina Madre.", 5),
             AchievementDef(303, "ra_lc_03", AchievementGame.LIGHT_CRUSADER, "Dragón Rojo", "Derrota al Dragón Rojo.", 5),
             AchievementDef(304, "ra_lc_04", AchievementGame.LIGHT_CRUSADER, "Piso 2", "Alcanza el segundo piso de la mazmorra.", 5),
-            AchievementDef(305, "ra_lc_05", AchievementGame.LIGHT_CRUSADER, "Devorahombres", "Derrota al Devorahombres (Man Eater).", 5),
+            AchievementDef(305, "ra_lc_05", AchievementGame.LIGHT_CRUSADER, "Devorahombres", "Derrota al Devorahombres.", 5),
             AchievementDef(306, "ra_lc_06", AchievementGame.LIGHT_CRUSADER, "Orbe Rojo", "Resuelve el puzle y obtén el Orbe Rojo.", 5),
             AchievementDef(307, "ra_lc_07", AchievementGame.LIGHT_CRUSADER, "Orbe Verde", "Resuelve el puzle y obtén el Orbe Verde.", 5),
             AchievementDef(308, "ra_lc_08", AchievementGame.LIGHT_CRUSADER, "Orbe Azul", "Resuelve el puzle y obtén el Orbe Azul.", 5),
@@ -873,20 +895,20 @@ class AchievementManager(private val context: Context) {
             AchievementDef(324, "ra_lc_24", AchievementGame.LIGHT_CRUSADER, "Rey de las Hadas", "Derrota al Rey de las Hadas.", 10),
             AchievementDef(325, "ra_lc_25", AchievementGame.LIGHT_CRUSADER, "Ramiah", "Derrota a Ramiah y contempla el final.", 25),
             AchievementDef(326, "ra_lc_26", AchievementGame.LIGHT_CRUSADER, "Vida Máxima", "Alcanza la barra de vida al máximo y ten la salud llena.", 5),
-            AchievementDef(327, "ra_lc_27", AchievementGame.LIGHT_CRUSADER, "Estoque", "Encuentra y equipa el Estoque (Rapier).", 5),
-            AchievementDef(328, "ra_lc_28", AchievementGame.LIGHT_CRUSADER, "Trueno", "Encuentra y equipa la espada Trueno.", 5),
-            AchievementDef(329, "ra_lc_29", AchievementGame.LIGHT_CRUSADER, "Rayo", "Encuentra y equipa la espada Rayo.", 5),
-            AchievementDef(330, "ra_lc_30", AchievementGame.LIGHT_CRUSADER, "Relayer", "Encuentra y equipa la espada Relayer.", 5),
-            AchievementDef(331, "ra_lc_31", AchievementGame.LIGHT_CRUSADER, "Cristal", "Encuentra y equipa la espada Cristal.", 5),
+            AchievementDef(327, "ra_lc_27", AchievementGame.LIGHT_CRUSADER, "Estoque", "Encuentra y equipa el Estoque.", 5),
+            AchievementDef(328, "ra_lc_28", AchievementGame.LIGHT_CRUSADER, "Espada Trueno", "Encuentra y equipa la espada Trueno.", 5),
+            AchievementDef(329, "ra_lc_29", AchievementGame.LIGHT_CRUSADER, "Espada Rayo", "Encuentra y equipa la espada Rayo.", 5),
+            AchievementDef(330, "ra_lc_30", AchievementGame.LIGHT_CRUSADER, "Espada Relayer", "Encuentra y equipa la espada Relayer.", 5),
+            AchievementDef(331, "ra_lc_31", AchievementGame.LIGHT_CRUSADER, "Espada de Cristal", "Encuentra y equipa la espada de Cristal.", 5),
             AchievementDef(332, "ra_lc_32", AchievementGame.LIGHT_CRUSADER, "Espada Sagrada", "Encuentra y equipa la Espada Sagrada.", 5),
-            AchievementDef(333, "ra_lc_33", AchievementGame.LIGHT_CRUSADER, "Light Crusader", "Encuentra y equipa la espada Light Crusader.", 5),
+            AchievementDef(333, "ra_lc_33", AchievementGame.LIGHT_CRUSADER, "Espada Light Crusader", "Encuentra y equipa la espada Light Crusader.", 5),
             AchievementDef(334, "ra_lc_34", AchievementGame.LIGHT_CRUSADER, "Cota de Malla", "Encuentra y equipa la Cota de Malla.", 5),
-            AchievementDef(335, "ra_lc_35", AchievementGame.LIGHT_CRUSADER, "Bronce", "Encuentra y equipa la armadura de Bronce.", 5),
-            AchievementDef(336, "ra_lc_36", AchievementGame.LIGHT_CRUSADER, "Dragón", "Encuentra y equipa la armadura Dragón.", 5),
-            AchievementDef(337, "ra_lc_37", AchievementGame.LIGHT_CRUSADER, "Pidge", "Encuentra y equipa la armadura Pidge.", 5),
+            AchievementDef(335, "ra_lc_35", AchievementGame.LIGHT_CRUSADER, "Armadura de Bronce", "Encuentra y equipa la armadura de Bronce.", 5),
+            AchievementDef(336, "ra_lc_36", AchievementGame.LIGHT_CRUSADER, "Armadura Dragón", "Encuentra y equipa la armadura Dragón.", 5),
+            AchievementDef(337, "ra_lc_37", AchievementGame.LIGHT_CRUSADER, "Armadura Pidge", "Encuentra y equipa la armadura Pidge.", 5),
             AchievementDef(338, "ra_lc_38", AchievementGame.LIGHT_CRUSADER, "Guanteletes", "Encuentra y equipa los Guanteletes.", 5),
-            AchievementDef(339, "ra_lc_39", AchievementGame.LIGHT_CRUSADER, "Poder", "Encuentra y equipa los guanteletes Poder.", 5),
-            AchievementDef(340, "ra_lc_40", AchievementGame.LIGHT_CRUSADER, "Kaiser", "Encuentra y equipa los guanteletes Kaiser.", 5),
+            AchievementDef(339, "ra_lc_39", AchievementGame.LIGHT_CRUSADER, "Guanteletes de Poder", "Encuentra y equipa los guanteletes de Poder.", 5),
+            AchievementDef(340, "ra_lc_40", AchievementGame.LIGHT_CRUSADER, "Guanteletes Kaiser", "Encuentra y equipa los guanteletes Kaiser.", 5),
             AchievementDef(341, "ra_lc_41", AchievementGame.LIGHT_CRUSADER, "Guantes de Hierro", "Encuentra y equipa los Guantes de Hierro.", 5),
             AchievementDef(342, "ra_lc_42", AchievementGame.LIGHT_CRUSADER, "Torneo Goblin", "Gana el Torneo Goblin.", 5),
             AchievementDef(343, "ra_lc_43", AchievementGame.LIGHT_CRUSADER, "Sextante", "Encuentra el Sextante.", 5),

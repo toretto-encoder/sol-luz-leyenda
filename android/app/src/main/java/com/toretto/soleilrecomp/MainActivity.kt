@@ -69,6 +69,7 @@ class MainActivity : Activity() {
     private lateinit var continueSessionButton: Button
     private lateinit var globalControlsButton: Button
     private lateinit var launcherAchievementsButton: Button
+    private lateinit var launcherProfileButton: Button
     private lateinit var launcherBackupButton: Button
     private lateinit var launcherMusicButton: Button
     private lateinit var launcherExitButton: Button
@@ -1009,9 +1010,19 @@ class MainActivity : Activity() {
             isAllCaps = false
             setTextSize(TypedValue.COMPLEX_UNIT_SP, if (wide) 12f else 11f)
             setTypeface(typeface, Typeface.BOLD)
-            setPadding(dp(if (wide) 13 else 8), 0, dp(if (wide) 13 else 8), 0)
+            setPadding(dp(if (wide) 12 else 8), 0, dp(if (wide) 12 else 8), 0)
             disableSystemHighlight(this)
             setOnClickListener { openAchievementsHub(null) }
+        }
+
+        launcherProfileButton = Button(this).apply {
+            text = "👤 Perfil"
+            isAllCaps = false
+            setTextSize(TypedValue.COMPLEX_UNIT_SP, if (wide) 12f else 11f)
+            setTypeface(typeface, Typeface.BOLD)
+            setPadding(dp(if (wide) 12 else 8), 0, dp(if (wide) 12 else 8), 0)
+            disableSystemHighlight(this)
+            setOnClickListener { openProfileDialog() }
         }
 
         launcherBackupButton = Button(this).apply {
@@ -1019,7 +1030,7 @@ class MainActivity : Activity() {
             isAllCaps = false
             setTextSize(TypedValue.COMPLEX_UNIT_SP, if (wide) 12f else 11f)
             setTypeface(typeface, Typeface.BOLD)
-            setPadding(dp(if (wide) 13 else 8), 0, dp(if (wide) 13 else 8), 0)
+            setPadding(dp(if (wide) 12 else 8), 0, dp(if (wide) 12 else 8), 0)
             disableSystemHighlight(this)
             setOnClickListener { openBackupHub() }
         }
@@ -1029,7 +1040,7 @@ class MainActivity : Activity() {
             isAllCaps = false
             setTextSize(TypedValue.COMPLEX_UNIT_SP, if (wide) 12f else 11f)
             setTypeface(typeface, Typeface.BOLD)
-            setPadding(dp(if (wide) 13 else 8), 0, dp(if (wide) 13 else 8), 0)
+            setPadding(dp(if (wide) 12 else 8), 0, dp(if (wide) 12 else 8), 0)
             disableSystemHighlight(this)
             setOnClickListener {
                 launcherMusicPlayer.toggleEnabled()
@@ -1038,61 +1049,91 @@ class MainActivity : Activity() {
         }
 
         launcherExitButton = Button(this).apply {
-            text = if (wide) "Salir de la app" else "Salir"
+            text = if (wide) "Salir" else "Salir"
             isAllCaps = false
             setTextColor(Color.parseColor("#FDE2E2"))
             setTextSize(TypedValue.COMPLEX_UNIT_SP, if (wide) 12f else 11f)
             setTypeface(typeface, Typeface.BOLD)
-            setPadding(dp(if (wide) 14 else 9), 0, dp(if (wide) 14 else 9), 0)
+            setPadding(dp(if (wide) 12 else 9), 0, dp(if (wide) 12 else 9), 0)
             disableSystemHighlight(this)
             setOnClickListener { exitApp() }
         }
 
         val footerGap = dp(if (wide) 6 else 4)
-        footerRow.addView(
-            globalControlsButton,
-            LinearLayout.LayoutParams(
-                LinearLayout.LayoutParams.WRAP_CONTENT,
-                dp(34)
-            ).apply {
-                marginEnd = footerGap
-            }
-        )
-        footerRow.addView(
-            launcherAchievementsButton,
-            LinearLayout.LayoutParams(
-                LinearLayout.LayoutParams.WRAP_CONTENT,
-                dp(34)
-            ).apply {
-                marginEnd = footerGap
-            }
-        )
-        footerRow.addView(
-            launcherBackupButton,
-            LinearLayout.LayoutParams(
-                LinearLayout.LayoutParams.WRAP_CONTENT,
-                dp(34)
-            ).apply {
-                marginEnd = footerGap
-            }
-        )
-        footerRow.addView(
-            launcherMusicButton,
-            LinearLayout.LayoutParams(
-                LinearLayout.LayoutParams.WRAP_CONTENT,
-                dp(34)
-            ).apply {
-                marginEnd = footerGap
-            }
-        )
-        footerRow.addView(
-            launcherExitButton,
-            LinearLayout.LayoutParams(
-                LinearLayout.LayoutParams.WRAP_CONTENT,
-                dp(34)
+        if (wide) {
+            footerRow.addView(
+                globalControlsButton,
+                LinearLayout.LayoutParams(LinearLayout.LayoutParams.WRAP_CONTENT, dp(34)).apply { marginEnd = footerGap }
             )
-        )
-        outerContainer.addView(footerRow)
+            footerRow.addView(
+                launcherAchievementsButton,
+                LinearLayout.LayoutParams(LinearLayout.LayoutParams.WRAP_CONTENT, dp(34)).apply { marginEnd = footerGap }
+            )
+            footerRow.addView(
+                launcherProfileButton,
+                LinearLayout.LayoutParams(LinearLayout.LayoutParams.WRAP_CONTENT, dp(34)).apply { marginEnd = footerGap }
+            )
+            footerRow.addView(
+                launcherBackupButton,
+                LinearLayout.LayoutParams(LinearLayout.LayoutParams.WRAP_CONTENT, dp(34)).apply { marginEnd = footerGap }
+            )
+            footerRow.addView(
+                launcherMusicButton,
+                LinearLayout.LayoutParams(LinearLayout.LayoutParams.WRAP_CONTENT, dp(34)).apply { marginEnd = footerGap }
+            )
+            footerRow.addView(
+                launcherExitButton,
+                LinearLayout.LayoutParams(LinearLayout.LayoutParams.WRAP_CONTENT, dp(34))
+            )
+            outerContainer.addView(footerRow)
+        } else {
+            val footerCol = LinearLayout(this).apply {
+                orientation = LinearLayout.VERTICAL
+                gravity = Gravity.CENTER_HORIZONTAL
+                setPadding(0, dp(4), 0, dp(2))
+            }
+            val rowTop = LinearLayout(this).apply {
+                orientation = LinearLayout.HORIZONTAL
+                gravity = Gravity.CENTER
+            }
+            val rowBot = LinearLayout(this).apply {
+                orientation = LinearLayout.HORIZONTAL
+                gravity = Gravity.CENTER
+            }
+            rowTop.addView(
+                globalControlsButton,
+                LinearLayout.LayoutParams(LinearLayout.LayoutParams.WRAP_CONTENT, dp(32)).apply { marginEnd = footerGap }
+            )
+            rowTop.addView(
+                launcherAchievementsButton,
+                LinearLayout.LayoutParams(LinearLayout.LayoutParams.WRAP_CONTENT, dp(32)).apply { marginEnd = footerGap }
+            )
+            rowTop.addView(
+                launcherProfileButton,
+                LinearLayout.LayoutParams(LinearLayout.LayoutParams.WRAP_CONTENT, dp(32))
+            )
+            rowBot.addView(
+                launcherBackupButton,
+                LinearLayout.LayoutParams(LinearLayout.LayoutParams.WRAP_CONTENT, dp(32)).apply { marginEnd = footerGap }
+            )
+            rowBot.addView(
+                launcherMusicButton,
+                LinearLayout.LayoutParams(LinearLayout.LayoutParams.WRAP_CONTENT, dp(32)).apply { marginEnd = footerGap }
+            )
+            rowBot.addView(
+                launcherExitButton,
+                LinearLayout.LayoutParams(LinearLayout.LayoutParams.WRAP_CONTENT, dp(32))
+            )
+            footerCol.addView(rowTop)
+            footerCol.addView(
+                rowBot,
+                LinearLayout.LayoutParams(
+                    LinearLayout.LayoutParams.WRAP_CONTENT,
+                    LinearLayout.LayoutParams.WRAP_CONTENT
+                ).apply { topMargin = dp(4) }
+            )
+            outerContainer.addView(footerCol)
+        }
 
         val hintText = TextView(this).apply {
             text = if (wide) {
@@ -1406,7 +1447,23 @@ class MainActivity : Activity() {
             Color.parseColor(if (achFocused) "#1A1205" else TrinidadTheme.GOLD_BRIGHT)
         )
 
-        val backupFocused = (launcherFocusZone == LAUNCHER_ZONE_FOOTER && launcherFooterIndex == 2)
+        val profileFocused = (launcherFocusZone == LAUNCHER_ZONE_FOOTER && launcherFooterIndex == 2)
+        launcherProfileButton.background = if (profileFocused) {
+            TrinidadTheme.goldSelectedButtonDrawable(this, radiusDp = 10f)
+        } else {
+            TrinidadTheme.stoneButtonDrawable(
+                this,
+                topHex = "#242B3E",
+                bottomHex = "#141926",
+                borderHex = TrinidadTheme.GOLD_MID,
+                radiusDp = 10f
+            )
+        }
+        launcherProfileButton.setTextColor(
+            Color.parseColor(if (profileFocused) "#1A1205" else "#E9D5FF")
+        )
+
+        val backupFocused = (launcherFocusZone == LAUNCHER_ZONE_FOOTER && launcherFooterIndex == 3)
         launcherBackupButton.background = if (backupFocused) {
             TrinidadTheme.goldSelectedButtonDrawable(this, radiusDp = 10f)
         } else {
@@ -1422,7 +1479,7 @@ class MainActivity : Activity() {
             Color.parseColor(if (backupFocused) "#1A1205" else "#38BDF8")
         )
 
-        val musicFocused = (launcherFocusZone == LAUNCHER_ZONE_FOOTER && launcherFooterIndex == 3)
+        val musicFocused = (launcherFocusZone == LAUNCHER_ZONE_FOOTER && launcherFooterIndex == 4)
         val musicOn = launcherMusicPlayer.isEnabled
         launcherMusicButton.text = if (musicOn) "♪ Música" else "♪ Silencio"
         launcherMusicButton.background = if (musicFocused) {
@@ -1446,7 +1503,7 @@ class MainActivity : Activity() {
             )
         )
 
-        val exitFocused = (launcherFocusZone == LAUNCHER_ZONE_FOOTER && launcherFooterIndex == 4)
+        val exitFocused = (launcherFocusZone == LAUNCHER_ZONE_FOOTER && launcherFooterIndex == 5)
         launcherExitButton.background = if (exitFocused) {
             TrinidadTheme.stoneButtonDrawable(
                 this,
@@ -1817,7 +1874,7 @@ class MainActivity : Activity() {
                     selectedLauncherIndex = (selectedLauncherIndex + dx + slots.size) % slots.size
                 }
                 LAUNCHER_ZONE_FOOTER -> {
-                    launcherFooterIndex = (launcherFooterIndex + dx + 5) % 5
+                    launcherFooterIndex = (launcherFooterIndex + dx + 6) % 6
                 }
             }
         }
@@ -1833,8 +1890,9 @@ class MainActivity : Activity() {
                 when (launcherFooterIndex) {
                     0 -> openButtonRemapMenu()
                     1 -> openAchievementsHub(null)
-                    2 -> openBackupHub()
-                    3 -> {
+                    2 -> openProfileDialog()
+                    3 -> openBackupHub()
+                    4 -> {
                         launcherMusicPlayer.toggleEnabled()
                         refreshLauncherCards()
                     }
@@ -4665,16 +4723,32 @@ class MainActivity : Activity() {
         achievementBannerView.postDelayed(hideTask, 4200L)
     }
 
+    private fun openProfileDialog() {
+        AchievementHubDialog.showProfileEditor(
+            activity = this,
+            manager = achievementManager,
+            onPickAvatarFromGallery = { openAvatarPicker() }
+        ) {
+            if (isLauncherVisible) {
+                refreshLauncherCards()
+            }
+        }
+    }
+
     private fun openAchievementsHub(lockedGame: AchievementGame? = null) {
         AchievementHubDialog.showHub(
             activity = this,
             manager = achievementManager,
             lockedGame = lockedGame,
-            onPickAvatarFromGallery = { openAvatarPicker() },
-            onResetAchievements = {
-                achievementManager.resetAllProgress()
+            onResetAchievements = { targetGame ->
+                if (targetGame == null) {
+                    achievementManager.resetAllProgress()
+                } else {
+                    achievementManager.resetGameProgress(targetGame)
+                }
+                val remainingIds = achievementManager.getUnlockedNumericIds()
                 viewportView.withEngineLock {
-                    engine.setUnlockedAchievementIds(IntArray(0))
+                    engine.setUnlockedAchievementIds(remainingIds)
                     if (!achievementManager.isSessionCheatsTainted()) {
                         engine.resetAchievementsSession(30)
                     }
@@ -4683,7 +4757,8 @@ class MainActivity : Activity() {
                 if (isLauncherVisible) {
                     refreshLauncherCards()
                 }
-                Toast.makeText(this, "Logros y capturas reiniciados.", Toast.LENGTH_SHORT).show()
+                val label = targetGame?.label ?: "todos los juegos"
+                Toast.makeText(this, "Logros de $label reiniciados.", Toast.LENGTH_SHORT).show()
             }
         ) {
             updateButtonStyles()
