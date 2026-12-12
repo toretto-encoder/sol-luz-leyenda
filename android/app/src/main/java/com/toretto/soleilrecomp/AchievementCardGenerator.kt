@@ -74,38 +74,40 @@ object AchievementCardGenerator {
         paint.typeface = Typeface.create(Typeface.SERIF, Typeface.BOLD)
         paint.textSize = 36f
         paint.color = Color.parseColor("#F5D06B")
-        c.drawText("SOL, LUZ Y LEYENDA", 52f, 84f, paint)
+        c.drawText("SOL, LUZ Y LEYENDA", 52f, 80f, paint)
 
         paint.typeface = Typeface.create(Typeface.SANS_SERIF, Typeface.BOLD)
         paint.textSize = 15f
         paint.color = Color.parseColor("#C8A96A")
-        c.drawText("LA TRINIDAD DORADA  ·  TARJETA DE LOGROS", 54f, 108f, paint)
+        c.drawText("LA TRINIDAD DORADA  ·  TARJETA DE LOGROS", 54f, 106f, paint)
 
-        // Pastilla de perfil @usuario a la derecha (con avatar circular si existe)
+        // Pastilla de perfil @usuario a la derecha (avatar y nombre protagonistas)
         val handleText = profile.displayHandle()
         val avatarBmp = manager.loadAvatarBitmap()
         paint.typeface = Typeface.create(Typeface.SANS_SERIF, Typeface.BOLD)
-        paint.textSize = 23f
+        paint.textSize = 30f
         val handleW = paint.measureText(handleText)
-        val avatarReserve = if (avatarBmp != null) 46f else 0f
-        val pillW = (handleW + 56f + avatarReserve).coerceAtLeast(220f).coerceAtMost(450f)
-        val pillRect = RectF(CARD_W - 52f - pillW, 46f, CARD_W - 52f, 96f)
+        val avatarSize = 58f
+        val avatarReserve = if (avatarBmp != null) (avatarSize + 14f) else 0f
+        val pillW = (handleW + 64f + avatarReserve).coerceAtLeast(280f).coerceAtMost(540f)
+        val pillRect = RectF(CARD_W - 52f - pillW, 38f, CARD_W - 52f, 106f)
 
         paint.shader = LinearGradient(
             pillRect.left, pillRect.top, pillRect.right, pillRect.bottom,
             Color.parseColor("#1D2D48"), Color.parseColor("#131C30"),
             Shader.TileMode.CLAMP
         )
-        c.drawRoundRect(pillRect, 25f, 25f, paint)
+        c.drawRoundRect(pillRect, 34f, 34f, paint)
         paint.shader = null
         paint.style = Paint.Style.STROKE
-        paint.strokeWidth = 2f
+        paint.strokeWidth = 2.5f
         paint.color = Color.parseColor("#38BDF8")
-        c.drawRoundRect(pillRect, 25f, 25f, paint)
+        c.drawRoundRect(pillRect, 34f, 34f, paint)
         paint.style = Paint.Style.FILL
 
         if (avatarBmp != null) {
-            val avRect = RectF(pillRect.left + 6f, pillRect.top + 5f, pillRect.left + 46f, pillRect.bottom - 5f)
+            val avTop = pillRect.centerY() - avatarSize * 0.5f
+            val avRect = RectF(pillRect.left + 6f, avTop, pillRect.left + 6f + avatarSize, avTop + avatarSize)
             c.save()
             val avPath = android.graphics.Path().apply {
                 addOval(avRect, android.graphics.Path.Direction.CW)
@@ -116,24 +118,24 @@ object AchievementCardGenerator {
             avatarBmp.recycle()
 
             paint.style = Paint.Style.STROKE
-            paint.strokeWidth = 2f
+            paint.strokeWidth = 2.5f
             paint.color = Color.parseColor("#F5D06B")
             c.drawOval(avRect, paint)
             paint.style = Paint.Style.FILL
 
             paint.color = Color.parseColor("#E0F2FE")
             paint.textAlign = Paint.Align.CENTER
-            c.drawText(handleText, (avRect.right + pillRect.right) * 0.5f, pillRect.centerY() + 8f, paint)
+            c.drawText(handleText, (avRect.right + pillRect.right) * 0.5f, pillRect.centerY() + 10f, paint)
         } else {
             paint.color = Color.parseColor("#E0F2FE")
             paint.textAlign = Paint.Align.CENTER
-            c.drawText(handleText, pillRect.centerX(), pillRect.centerY() + 8f, paint)
+            c.drawText(handleText, pillRect.centerX(), pillRect.centerY() + 10f, paint)
         }
 
         // Rango debajo de la pastilla
-        paint.textSize = 15f
+        paint.textSize = 17f
         paint.color = Color.parseColor("#F5D06B")
-        c.drawText("★ ${overall.rankTitle}", pillRect.centerX(), pillRect.bottom + 22f, paint)
+        c.drawText("★ ${overall.rankTitle}", pillRect.centerX(), pillRect.bottom + 24f, paint)
         paint.textAlign = Paint.Align.LEFT
 
         // Divisor dorado
@@ -143,11 +145,11 @@ object AchievementCardGenerator {
             null,
             Shader.TileMode.CLAMP
         )
-        c.drawRect(52f, 130f, CARD_W - 52f, 133f, paint)
+        c.drawRect(52f, 138f, CARD_W - 52f, 141f, paint)
         paint.shader = null
 
         // 4. Barra resumen global
-        val summaryRect = RectF(52f, 148f, CARD_W - 52f, 212f)
+        val summaryRect = RectF(52f, 154f, CARD_W - 52f, 216f)
         paint.color = Color.parseColor("#141B2D")
         c.drawRoundRect(summaryRect, 14f, 14f, paint)
         paint.style = Paint.Style.STROKE
@@ -159,15 +161,15 @@ object AchievementCardGenerator {
         paint.typeface = Typeface.create(Typeface.SANS_SERIF, Typeface.BOLD)
         paint.textSize = 22f
         paint.color = Color.parseColor("#FAF3E0")
-        c.drawText("🏆 ${overall.unlockedCount} / ${overall.totalCount} Logros (${overall.percent}%)", 76f, 188f, paint)
+        c.drawText("🏆 ${overall.unlockedCount} / ${overall.totalCount} Logros (${overall.percent}%)", 76f, 193f, paint)
 
         paint.textAlign = Paint.Align.RIGHT
         paint.color = Color.parseColor("#F5D06B")
-        c.drawText("${overall.earnedPoints} / ${overall.totalPoints} PTS", summaryRect.right - 24f, 188f, paint)
+        c.drawText("${overall.earnedPoints} / ${overall.totalPoints} PTS", summaryRect.right - 24f, 193f, paint)
         paint.textAlign = Paint.Align.LEFT
 
         // Barra de progreso global en medio
-        val barRect = RectF(445f, 173f, summaryRect.right - 230f, 189f)
+        val barRect = RectF(445f, 178f, summaryRect.right - 230f, 194f)
         drawProgressBar(c, paint, barRect, overall.unlockedCount, overall.totalCount, "#F5D06B", "#C48A1E")
 
         // 5. Tres tarjetas de juego (Soleil, Story of Thor, Light Crusader)
@@ -226,11 +228,11 @@ object AchievementCardGenerator {
             drawProgressBar(c, paint, gBar, summary.unlockedCount, summary.totalCount, game.accentHex, game.accentHex)
         }
 
-        // 6. Tira de capturas automáticas recientes (hasta 4)
+        // 6. Tira de últimos trofeos (hasta 4)
         paint.typeface = Typeface.create(Typeface.SANS_SERIF, Typeface.BOLD)
         paint.textSize = 15f
         paint.color = Color.parseColor("#C8A96A")
-        c.drawText("CAPTURAS AUTOMÁTICAS RECIENTES", 54f, 412f, paint)
+        c.drawText("ÚLTIMOS TROFEOS", 54f, 412f, paint)
 
         val recent = manager.getRecentUnlocks(4)
         val shotGap = 18f

@@ -137,15 +137,21 @@ int Vdp::getInGameMenuHintMode() const {
         if (inDemoMode) {
             return 0;
         }
-        // Selector de Diario inicial (Diary 1..4 / Copy / Delete: $FF10AE == 0x0004)
-        if (mainState == 0x0004U) {
+        // Selector de Diario (Diary 1..4 / Copy / Delete, rutina 0x04C6..0x06D6):
+        // Corre dentro de mainState == 0x000C antes de cargar el mapa (!thorCtx_.active)
+        // y es la ÚNICA pantalla fuera de mapa que activa Shadow/Highlight en VDP reg 12
+        // (0x8C89 al entrar en 0x05AC; 0x8C81 al salir en 0x060C hacia título y en 0x06D6 hacia intro/juego).
+        // Así NO sale en PRESS START (mainState == 0x0004) ni en la intro de la cueva (reg12 == 0x81).
+        const bool shadowHighlightOn = (regs_[12] & 0x08U) != 0U;
+        if (mainState == 0x000CU && !thorCtx_.active && shadowHighlightOn) {
             return 2;
         }
-        // Menú real de pausa / armas / objetos / mapa / guardar durante partida:
-        // La rutina de menús (0x3CD2..0x3EDE) activa $FF185D=0xFF y limpia bit 3 de $FF164D,
-        // mientras que los diálogos de texto (0xC9E2..0xCA1E) activan $FF185D pero mantienen
-        // bit 3 de $FF164D a 1. Así la pastilla sale SOLO en menús y NUNCA en diálogos ni intro.
-        const bool inRealMenu = (workRam_[0x185DU] != 0U) && ((workRam_[0x164DU] & 0x08U) == 0U);
+        // Menú real de pausa / armas / objetos / mapa / guardar durante partida (0x3CE0..0x3ED8):
+        // Al entrar activa $FF185D=0xFF y desactiva la entidad de Ali ($FF19E8 = 0x0000 en 0x3D44);
+        // al salir restaura $FF19E8 = 0x0002 (0x3EAE) y limpia $FF185D.
+        // Los diálogos de texto (Rey, Princesa, NPCs en 0xC9E0) activan $FF185D pero mantienen
+        // a Ali activo en pantalla ($FF19E8 != 0), así que nunca disparan la pastilla.
+        const bool inRealMenu = (workRam_[0x185DU] != 0U) && (readWramWord(0x19E8U) == 0U);
         if ((mainState == 0x0008U || mainState == 0x000CU) && thorCtx_.active && inRealMenu) {
             return 2;
         }

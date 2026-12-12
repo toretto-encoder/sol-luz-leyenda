@@ -34,6 +34,9 @@ void AchievementEvaluator::resetSession(int graceFrames) {
     solPrevCurHp_ = 0;
     solPrevGold_ = 0;
     solPrevAnimals_ = 0;
+    solPrevSwordThrow_ = false;
+    solPrevJump_ = false;
+    solPrevCarry_ = false;
     solPrevPatoso_ = false;
     solPrevMarioneta_ = false;
     solRoomDamaged_ = false;
@@ -164,6 +167,10 @@ void AchievementEvaluator::evaluateSoleil(
     const uint32_t animals = (rawInv >> 5) & 0x7FFFU;
     const uint16_t slotA = readWord(ram, 0xFE72U);
     const uint16_t slotB = readWord(ram, 0xFE74U);
+    // Habilidades de Corona verificadas en Soleil (Spain).md (0x008DAE, 0x008E66, 0x008F54, 0x031C12):
+    const bool swordThrowLearned = (ram[0xC502U] & 0x08U) != 0U; // btst #3, $FFC502 (0x8F54: cargar/lanzar espada)
+    const bool jumpLearned = (ram[0xC504U] & 0x08U) != 0U;       // btst #3, $FFC504 (0x8DAE: saltar)
+    const bool carryLearned = (ram[0xC505U] & 0x02U) != 0U;      // btst #1, $FFC505 (0x8E66: levantar/cargar)
     const bool patosoDead = (ram[0xC506U] & 0x02U) != 0U;
     const bool marionetaDead = (ram[0xC51AU] & 0x08U) != 0U;
 
@@ -175,6 +182,9 @@ void AchievementEvaluator::evaluateSoleil(
         solPrevCurHp_ = curHp;
         solPrevGold_ = gold;
         solPrevAnimals_ = animals;
+        solPrevSwordThrow_ = swordThrowLearned;
+        solPrevJump_ = jumpLearned;
+        solPrevCarry_ = carryLearned;
         solPrevPatoso_ = patosoDead;
         solPrevMarioneta_ = marionetaDead;
         return;
@@ -207,6 +217,17 @@ void AchievementEvaluator::evaluateSoleil(
     }
     if (slotA != 0U || slotB != 0U) solRoomUsedAnimal_ = true;
     if (slotB != 0U) solRoomUsedSlotB_ = true;
+
+    // 101, 102, 166: Habilidades aprendidas en la Academia (transición real 0 -> 1 verificada en ROM PAL)
+    if (swordThrowLearned && !solPrevSwordThrow_) {
+        unlock(101); // Link no puede hacer eso (lanzar la espada)
+    }
+    if (jumpLearned && !solPrevJump_) {
+        unlock(102); // Muévete como Mario (saltar)
+    }
+    if (carryLearned && !solPrevCarry_) {
+        unlock(166); // Más duro, mejor, más rápido, más fuerte (levantar/cargar)
+    }
 
     // 103: Hecho de oro (transición real a >= 1000 Malis)
     if (gold >= 1000U && solPrevGold_ < 1000U) {
@@ -258,6 +279,9 @@ void AchievementEvaluator::evaluateSoleil(
     solPrevCurHp_ = curHp;
     solPrevGold_ = gold;
     solPrevAnimals_ = animals;
+    solPrevSwordThrow_ = swordThrowLearned;
+    solPrevJump_ = jumpLearned;
+    solPrevCarry_ = carryLearned;
     solPrevPatoso_ = patosoDead;
     solPrevMarioneta_ = marionetaDead;
 }

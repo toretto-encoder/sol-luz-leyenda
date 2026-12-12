@@ -74,6 +74,9 @@ private:
     uint16_t solPrevCurHp_{0};
     uint16_t solPrevGold_{0};
     uint32_t solPrevAnimals_{0};
+    bool solPrevSwordThrow_{false};
+    bool solPrevJump_{false};
+    bool solPrevCarry_{false};
     bool solPrevPatoso_{false};
     bool solPrevMarioneta_{false};
     uint32_t solMoneyBagCount_{0};
