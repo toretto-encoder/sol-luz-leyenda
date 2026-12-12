@@ -349,21 +349,74 @@ class AchievementManager(private val context: Context) {
     }
 
     /**
-     * Recibe los IDs numéricos recién desbloqueados por el evaluador C++ (60 Hz),
-     * toma la captura automática del fotograma actual y dispara el banner Grimorio.
+     * Comprueba si un fotograma está prácticamente en negro (fundido/transición)
+     * para evitar guardar capturas negras en los logros.
      */
-    fun onNativeUnlockedIds(ids: IntArray, captureScreenshot: () -> Bitmap?) {
-        if (ids.isEmpty() || cheatsTaintedSession) return
+    fun isBitmapMostlyBlack(bmp: Bitmap?): Boolean {
+        if (bmp == null || bmp.isRecycled || bmp.width <= 0 || bmp.height <= 0) return true
+        val stepX = (bmp.width / 12).coerceAtLeast(1)
+        val stepY = (bmp.height / 10).coerceAtLeast(1)
+        var nonBlack = 0
+        var total = 0
+        var y = stepY / 2
+        while (y < bmp.height) {
+            var x = stepX / 2
+            while (x < bmp.width) {
+                val p = bmp.getPixel(x, y)
+                val r = (p shr 16) and 0xFF
+                val g = (p shr 8) and 0xFF
+                val b = p and 0xFF
+                if (r + g + b > 36) {
+                    nonBlack++
+                }
+                total++
+                x += stepX
+            }
+            y += stepY
+        }
+        return total == 0 || (nonBlack * 100 / total) < 6
+    }
+
+    /**
+     * Recibe los IDs numéricos recién desbloqueados por el evaluador C++ (60 Hz),
+     * toma una captura inicial (si el fotograma no está en negro) y devuelve los IDs
+     * realmente desbloqueados para que la Activity pueda refinar la captura unos instantes después.
+     */
+    fun onNativeUnlockedIds(ids: IntArray, captureScreenshot: () -> Bitmap?): List<String> {
+        if (ids.isEmpty() || cheatsTaintedSession) return emptyList()
         var sharedShot: Bitmap? = null
+        var shotChecked = false
+        val unlockedIds = mutableListOf<String>()
         for (numId in ids) {
             val def = CATALOG_BY_NUM[numId] ?: continue
             if (!isUnlocked(def.id)) {
-                if (sharedShot == null) {
-                    sharedShot = captureScreenshot()
+                if (!shotChecked) {
+                    shotChecked = true
+                    val candidate = captureScreenshot()
+                    if (candidate != null && !isBitmapMostlyBlack(candidate)) {
+                        sharedShot = candidate
+                    }
                 }
-                unlockInternal(def.id, sharedShot)
+                if (unlockInternal(def.id, sharedShot)) {
+                    unlockedIds.add(def.id)
+                }
             }
         }
+        return unlockedIds
+    }
+
+    /**
+     * Actualiza la captura de logros recién desbloqueados tras el retardo de transición de sala/animación,
+     * capturando el momento exacto ya visible en pantalla (nunca sobrescribe con negro).
+     */
+    fun updateScreenshotsForIds(ids: List<String>, bitmap: Bitmap?): Boolean {
+        if (ids.isEmpty() || bitmap == null || bitmap.isRecycled || isBitmapMostlyBlack(bitmap)) {
+            return false
+        }
+        for (id in ids) {
+            saveScreenshotAsync(id, bitmap)
+        }
+        return true
     }
 
     /**

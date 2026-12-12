@@ -213,23 +213,25 @@ void AchievementEvaluator::evaluateSoleil(
         unlock(103);
     }
 
-    // Animales reclutados (transición real 0 -> 1 en $FFFE6A..$FFFE6D bits 5..19)
+    // Animales reclutados (orden exacto verificado en tabla 0x32250 de Soleil PAL, bits 5..19 de $FFFE6A..$FFFE6D):
+    // 0:Perro, 1:Moa, 2:León, 3:Pingüino, 4:Guepardo, 5:Dinosaurio, 6:Dodo/Gato,
+    // 7:Leviatán, 8:Mapache, 9:Ardilla, 10:Oruga, 11:Armadillo, 12:Murciélago, 13:Huevo, 14:Mariposa
     const uint32_t newlyRecruited = animals & (~solPrevAnimals_);
     if (newlyRecruited != 0U) {
-        if ((newlyRecruited & (1U << 0)) != 0U) unlock(104);  // Ciro (Perro)
-        if ((newlyRecruited & (1U << 1)) != 0U) unlock(167);  // Pingüino
-        if ((newlyRecruited & (1U << 2)) != 0U) unlock(161);  // Huevo Bomba
-        if ((newlyRecruited & (1U << 3)) != 0U) unlock(162);  // Gato
-        if ((newlyRecruited & (1U << 4)) != 0U && !solRoomThrewSword_) unlock(117); // León
-        if ((newlyRecruited & (1U << 5)) != 0U) unlock(168);  // Ardilla
-        if ((newlyRecruited & (1U << 6)) != 0U) unlock(169);  // Oruga
-        if ((newlyRecruited & (1U << 7)) != 0U) unlock(163);  // Murciélago
+        if ((newlyRecruited & (1U << 0)) != 0U) unlock(104);  // Perro (Ciro)
+        if ((newlyRecruited & (1U << 2)) != 0U && !solRoomThrewSword_) unlock(117); // León
+        if ((newlyRecruited & (1U << 3)) != 0U) unlock(167);  // Pingüino
+        if ((newlyRecruited & (1U << 4)) != 0U) unlock(178);  // Guepardo
+        if ((newlyRecruited & (1U << 5)) != 0U) unlock(171);  // Dinosaurio
+        if ((newlyRecruited & (1U << 6)) != 0U) unlock(162);  // Gato / Dodo
+        if ((newlyRecruited & (1U << 7)) != 0U) unlock(173);  // Leviatán
         if ((newlyRecruited & (1U << 8)) != 0U) unlock(164);  // Mapache
-        if ((newlyRecruited & (1U << 9)) != 0U) unlock(171);  // Dinosaurio
-        if ((newlyRecruited & (1U << 10)) != 0U) unlock(173); // Leviatán
-        if ((newlyRecruited & (1U << 11)) != 0U) unlock(174); // Mariposa
-        if ((newlyRecruited & (1U << 12)) != 0U) unlock(178); // Guepardo
-        if (popcount32(animals) >= 15) unlock(165);           // El Arca de Noé
+        if ((newlyRecruited & (1U << 9)) != 0U) unlock(168);  // Ardilla
+        if ((newlyRecruited & (1U << 10)) != 0U) unlock(169); // Oruga
+        if ((newlyRecruited & (1U << 12)) != 0U) unlock(163); // Murciélago
+        if ((newlyRecruited & (1U << 13)) != 0U) unlock(161); // Huevo Bomba
+        if ((newlyRecruited & (1U << 14)) != 0U) unlock(174); // Mariposa
+        if (popcount32(animals) >= 15) unlock(165);           // El Arca de Noé (15/15 animales)
     }
 
     // Jefes verificados por transición real de flag 0 -> 1 en su arena exacta
@@ -241,30 +243,9 @@ void AchievementEvaluator::evaluateSoleil(
         unlock(116); // ¡Serás mi marioneta!
     }
 
-    // Manzanas Doradas (solo cuando maxHp $FFFE60 sube realmente durante la partida)
-    if (maxHp > solPrevMaxHp_ && (maxHp - solPrevMaxHp_) <= 8U) {
-        switch (room) {
-            case 0x01: case 0x04: unlock(132); break;
-            case 0x05: unlock(133); break;
-            case 0x06: unlock(134); break;
-            case 0x08: case 0x09: unlock(135); break;
-            case 0x0C: case 0x0D: unlock(136); break;
-            case 0x1C: unlock(137); break;
-            case 0x1D: case 0x57: unlock(138); break;
-            case 0x14: case 0x15:
-                if (isUnlocked(139)) unlock(179); else unlock(139);
-                break;
-            case 0x19: case 0x1A: unlock(140); break;
-            case 0x20: unlock(141); break;
-            case 0x28: case 0x29: unlock(142); break;
-            case 0x30: case 0x31: unlock(143); break;
-            case 0x27: unlock(144); break;
-            case 0x6A: case 0x6B: unlock(145); break;
-            default: break;
-        }
-        if (maxHp >= 0x0040U) {
-            unlock(146); // Un cruzado lleno de vida (8 manzanas)
-        }
+    // 146: Un cruzado lleno de vida (8 Manzanas Doradas completas = tope legal 0x0040 en $FFFE60)
+    if (maxHp >= 0x0040U && solPrevMaxHp_ < 0x0040U) {
+        unlock(146);
     }
 
     // 177: Completar el juego (créditos finales)
@@ -484,18 +465,9 @@ void AchievementEvaluator::evaluateLightCrusader(
     if ((newGauntlets & (1U << 3)) != 0U) unlock(340); // Kaiser
     if ((newGauntlets & (1U << 4)) != 0U) unlock(341); // Guantes de Hierro
 
-    // Especiales (transición real 0 -> 1 en $FFF137)
-    const uint8_t newSpecials = static_cast<uint8_t>(specials & (~lcPrevSpecials_));
-    if ((newSpecials & (1U << 0)) != 0U) unlock(343); // Sextante
-    if ((newSpecials & (1U << 1)) != 0U) unlock(344); // Cucharón
-
-    // Jefes con salas 100 % verificadas en Light Crusader (al salir tras derrotarlos)
-    if (static_cast<int>(room) != lcPrevRoom_ && lcPrevRoom_ >= 0) {
-        if (lcPrevRoom_ == 0x042C) unlock(315); // Escorpión Gigante (P4-2C)
-        if (lcPrevRoom_ == 0x052A) unlock(321); // Limo Gigante / Masa (P5-2A)
-        if (lcPrevRoom_ == 0x0538) unlock(320); // Tanque (P5-38)
-        if (lcPrevRoom_ == 0x0531) unlock(319); // Dragón Rojo II (P5-31)
-    }
+    // Nota: $FFF137 NO almacena Sextante ni Cucharón (son flags de santuarios/teletransporte);
+    // tampoco disparamos logros de jefe solo por cambiar de sala para evitar falsos positivos al salir sin derrotarlo.
+    (void)specials;
 
     lcPrevRoom_ = static_cast<int>(room);
     lcPrevFloor_ = floor;

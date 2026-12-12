@@ -661,8 +661,6 @@ object AchievementHubDialog {
         ).apply { bottomMargin = dp(activity, 10) })
 
         val syncBtn = makeCompactButton(activity, "Guardar y sincronizar avatar Telegram").apply {
-            background = TrinidadTheme.goldSelectedButtonDrawable(activity, 10f)
-            setTextColor(Color.parseColor("#1A1205"))
             setOnClickListener {
                 val handle = edit.text?.toString().orEmpty()
                 manager.saveProfile(handle)
@@ -683,8 +681,6 @@ object AchievementHubDialog {
 
         val btnRow = LinearLayout(activity).apply { orientation = LinearLayout.HORIZONTAL }
         val galleryBtn = makeCompactButton(activity, "🖼 Elegir de Galería").apply {
-            background = TrinidadTheme.stoneButtonDrawable(activity, "#232C42", "#141A29", TrinidadTheme.GOLD_MID, 10f)
-            setTextColor(Color.parseColor(TrinidadTheme.TEXT_IVORY))
             setOnClickListener {
                 manager.saveProfile(edit.text?.toString().orEmpty())
                 onSaved()
@@ -693,19 +689,153 @@ object AchievementHubDialog {
             }
         }
         val cancelBtn = makeCompactButton(activity, "Cancelar").apply {
-            background = TrinidadTheme.stoneButtonDrawable(activity, "#5A1A20", "#380E12", "#B85A5A", 10f)
-            setTextColor(Color.parseColor("#FDE2E2"))
             setOnClickListener { dialog.dismiss() }
         }
         btnRow.addView(galleryBtn, LinearLayout.LayoutParams(0, dp(activity, 36), 1f).apply { rightMargin = dp(activity, 5) })
         btnRow.addView(cancelBtn, LinearLayout.LayoutParams(0, dp(activity, 36), 1f).apply { leftMargin = dp(activity, 5) })
         card.addView(btnRow)
 
+        // Navegación completa con controles físicos: 0=EditText, 1=Sync, 2=Galería, 3=Cancelar
+        var focusIdx = 1
+        val imm = activity.getSystemService(android.content.Context.INPUT_METHOD_SERVICE) as? android.view.inputmethod.InputMethodManager
+
+        fun refreshProfileFocus() {
+            edit.background = GradientDrawable().apply {
+                setColor(Color.parseColor("#0D1322"))
+                cornerRadius = dp(activity, 10).toFloat()
+                setStroke(
+                    dp(activity, 2),
+                    Color.parseColor(if (focusIdx == 0) TrinidadTheme.GOLD_BRIGHT else "#4A6088")
+                )
+            }
+            if (focusIdx != 0) {
+                edit.clearFocus()
+                imm?.hideSoftInputFromWindow(edit.windowToken, 0)
+            }
+            syncBtn.background = if (focusIdx == 1) {
+                TrinidadTheme.goldSelectedButtonDrawable(activity, 10f)
+            } else {
+                TrinidadTheme.stoneButtonDrawable(activity, "#232C42", "#141A29", TrinidadTheme.GOLD_BORDER_IDLE, 10f)
+            }
+            syncBtn.setTextColor(Color.parseColor(if (focusIdx == 1) "#1A1205" else TrinidadTheme.TEXT_IVORY))
+
+            galleryBtn.background = if (focusIdx == 2) {
+                TrinidadTheme.goldSelectedButtonDrawable(activity, 10f)
+            } else {
+                TrinidadTheme.stoneButtonDrawable(activity, "#232C42", "#141A29", TrinidadTheme.GOLD_MID, 10f)
+            }
+            galleryBtn.setTextColor(Color.parseColor(if (focusIdx == 2) "#1A1205" else TrinidadTheme.TEXT_IVORY))
+
+            cancelBtn.background = if (focusIdx == 3) {
+                TrinidadTheme.stoneButtonDrawable(activity, "#991B1B", "#6B1418", TrinidadTheme.GOLD_BRIGHT, 10f)
+            } else {
+                TrinidadTheme.stoneButtonDrawable(activity, "#5A1A20", "#380E12", "#B85A5A", 10f)
+            }
+            cancelBtn.setTextColor(Color.parseColor(if (focusIdx == 3) "#FFFFFF" else "#FDE2E2"))
+        }
+
+        edit.setOnFocusChangeListener { _, hasFocus ->
+            if (hasFocus && focusIdx != 0) {
+                focusIdx = 0
+                refreshProfileFocus()
+            }
+        }
+        edit.setOnClickListener {
+            focusIdx = 0
+            refreshProfileFocus()
+            edit.requestFocus()
+            imm?.showSoftInput(edit, android.view.inputmethod.InputMethodManager.SHOW_IMPLICIT)
+        }
+        refreshProfileFocus()
+
+        val rootWrap = wrapInOverlay(activity, card)
+        var lastStickNavMs = 0L
+        rootWrap.setOnGenericMotionListener { _, event ->
+            if (event.action == MotionEvent.ACTION_MOVE &&
+                (event.source and InputDevice.SOURCE_JOYSTICK) == InputDevice.SOURCE_JOYSTICK
+            ) {
+                val now = android.os.SystemClock.uptimeMillis()
+                if (now - lastStickNavMs >= 180L) {
+                    val axX = event.getAxisValue(MotionEvent.AXIS_X)
+                    val axY = event.getAxisValue(MotionEvent.AXIS_Y)
+                    val hatX = event.getAxisValue(MotionEvent.AXIS_HAT_X)
+                    val hatY = event.getAxisValue(MotionEvent.AXIS_HAT_Y)
+                    val x = if (kotlin.math.abs(hatX) > kotlin.math.abs(axX)) hatX else axX
+                    val y = if (kotlin.math.abs(hatY) > kotlin.math.abs(axY)) hatY else axY
+                    when {
+                        y < -0.55f -> {
+                            focusIdx = when (focusIdx) { 1 -> 0; 2, 3 -> 1; else -> 0 }
+                            refreshProfileFocus()
+                            lastStickNavMs = now
+                            return@setOnGenericMotionListener true
+                        }
+                        y > 0.55f -> {
+                            focusIdx = when (focusIdx) { 0 -> 1; 1 -> 2; else -> focusIdx }
+                            refreshProfileFocus()
+                            lastStickNavMs = now
+                            return@setOnGenericMotionListener true
+                        }
+                        x < -0.55f && (focusIdx == 2 || focusIdx == 3) -> {
+                            focusIdx = 2; refreshProfileFocus(); lastStickNavMs = now
+                            return@setOnGenericMotionListener true
+                        }
+                        x > 0.55f && (focusIdx == 2 || focusIdx == 3) -> {
+                            focusIdx = 3; refreshProfileFocus(); lastStickNavMs = now
+                            return@setOnGenericMotionListener true
+                        }
+                    }
+                }
+            }
+            false
+        }
+
+        dialog.setOnKeyListener { _, keyCode, event ->
+            if (event.action != KeyEvent.ACTION_DOWN) return@setOnKeyListener false
+            when (keyCode) {
+                KeyEvent.KEYCODE_DPAD_UP -> {
+                    focusIdx = when (focusIdx) { 1 -> 0; 2, 3 -> 1; else -> 0 }
+                    refreshProfileFocus()
+                    true
+                }
+                KeyEvent.KEYCODE_DPAD_DOWN -> {
+                    focusIdx = when (focusIdx) { 0 -> 1; 1 -> 2; else -> focusIdx }
+                    refreshProfileFocus()
+                    true
+                }
+                KeyEvent.KEYCODE_DPAD_LEFT -> {
+                    if (focusIdx == 3) { focusIdx = 2; refreshProfileFocus(); true } else false
+                }
+                KeyEvent.KEYCODE_DPAD_RIGHT -> {
+                    if (focusIdx == 2) { focusIdx = 3; refreshProfileFocus(); true } else false
+                }
+                KeyEvent.KEYCODE_BUTTON_A, KeyEvent.KEYCODE_DPAD_CENTER -> {
+                    when (focusIdx) {
+                        0 -> {
+                            edit.requestFocus()
+                            edit.setSelection(edit.text?.length ?: 0)
+                            imm?.showSoftInput(edit, android.view.inputmethod.InputMethodManager.SHOW_IMPLICIT)
+                        }
+                        1 -> syncBtn.performClick()
+                        2 -> galleryBtn.performClick()
+                        3 -> cancelBtn.performClick()
+                    }
+                    true
+                }
+                KeyEvent.KEYCODE_BUTTON_B, KeyEvent.KEYCODE_BACK, KeyEvent.KEYCODE_ESCAPE -> {
+                    dialog.dismiss()
+                    true
+                }
+                else -> false
+            }
+        }
+
         dialog.setOnDismissListener {
             if (existingAvatar != null && !existingAvatar.isRecycled) existingAvatar.recycle()
         }
-        dialog.setContentView(wrapInOverlay(activity, card))
+        dialog.setContentView(rootWrap)
         dialog.show()
+        // Evitar que el EditText robe el foco/teclado automáticamente al abrir con mando
+        edit.clearFocus()
         return dialog
     }
 

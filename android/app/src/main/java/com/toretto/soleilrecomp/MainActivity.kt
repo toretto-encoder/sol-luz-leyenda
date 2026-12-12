@@ -70,10 +70,7 @@ class MainActivity : Activity() {
     private lateinit var launcherAchievementsButton: Button
     private lateinit var launcherMusicButton: Button
     private lateinit var launcherExitButton: Button
-    private lateinit var achievementBannerView: LinearLayout
-    private lateinit var achievementBannerTitle: TextView
-    private lateinit var achievementBannerSub: TextView
-    private val achievementTelemetryBuf = IntArray(16)
+    private lateinit var achievementBannerView: TextView
     private var hideBannerRunnable: Runnable? = null
 
     private val launcherCards = mutableMapOf<GameSlot, LauncherCardViews>()
@@ -217,8 +214,15 @@ class MainActivity : Activity() {
                     engine.drainUnlockedAchievements()
                 }
                 if (newlyUnlocked.isNotEmpty()) {
-                    achievementManager.onNativeUnlockedIds(newlyUnlocked) {
+                    val unlockedIds = achievementManager.onNativeUnlockedIds(newlyUnlocked) {
                         viewportView.captureThumbnailBitmap(maxWidth = 426)
+                    }
+                    if (unlockedIds.isNotEmpty()) {
+                        // Refinar la captura tras ~650 ms (y reintento a ~1300 ms si hubiera fundido a negro)
+                        // para capturar el momento exacto ya renderizado en pantalla (nueva sala/animación).
+                        runOnUiThread {
+                            scheduleRefinedAchievementCapture(unlockedIds, 650L, retryMs = 650L)
+                        }
                     }
                 }
             }
@@ -340,6 +344,37 @@ class MainActivity : Activity() {
                 Gravity.BOTTOM or Gravity.CENTER_HORIZONTAL
             ).apply {
                 bottomMargin = dp(6)
+            }
+        )
+        // Banner flotante Grimorio al desbloquear un logro (TextView único multilínea dentro de gameContainer,
+        // igual que la pastilla inferior, sin elevation ni translationY para que nunca se recorte verticalmente)
+        achievementBannerView = TextView(this).apply {
+            setTextColor(Color.parseColor(TrinidadTheme.TEXT_IVORY))
+            setTextSize(TypedValue.COMPLEX_UNIT_SP, 12f)
+            gravity = Gravity.CENTER
+            setLineSpacing(dp(2).toFloat(), 1.0f)
+            setPadding(dp(18), dp(9), dp(18), dp(9))
+            background = GradientDrawable(
+                GradientDrawable.Orientation.TOP_BOTTOM,
+                intArrayOf(Color.parseColor("#F0161E31"), Color.parseColor("#F50A0F1C"))
+            ).apply {
+                cornerRadius = dp(12).toFloat()
+                setStroke(dp(2), Color.parseColor(TrinidadTheme.GOLD_BRIGHT))
+            }
+            visibility = View.GONE
+            isClickable = false
+            disableSystemHighlight(this)
+        }
+        gameContainer.addView(
+            achievementBannerView,
+            FrameLayout.LayoutParams(
+                FrameLayout.LayoutParams.WRAP_CONTENT,
+                FrameLayout.LayoutParams.WRAP_CONTENT,
+                Gravity.TOP or Gravity.CENTER_HORIZONTAL
+            ).apply {
+                topMargin = dp(10)
+                leftMargin = dp(14)
+                rightMargin = dp(14)
             }
         )
         layout.addView(
@@ -606,64 +641,6 @@ class MainActivity : Activity() {
             )
         )
 
-        // Banner flotante Grimorio al desbloquear un logro (no roba foco ni bloquea entrada)
-        achievementBannerTitle = TextView(this).apply {
-            setTextColor(Color.parseColor(TrinidadTheme.GOLD_BRIGHT))
-            setTextSize(TypedValue.COMPLEX_UNIT_SP, 12.5f)
-            typeface = Typeface.create(Typeface.SERIF, Typeface.BOLD)
-            gravity = Gravity.CENTER
-            maxLines = 1
-        }
-        achievementBannerSub = TextView(this).apply {
-            setTextColor(Color.parseColor(TrinidadTheme.TEXT_IVORY))
-            setTextSize(TypedValue.COMPLEX_UNIT_SP, 11f)
-            gravity = Gravity.CENTER
-            maxLines = 2
-            ellipsize = TextUtils.TruncateAt.END
-        }
-        achievementBannerView = LinearLayout(this).apply {
-            orientation = LinearLayout.VERTICAL
-            gravity = Gravity.CENTER_HORIZONTAL
-            setPadding(dp(18), dp(10), dp(18), dp(10))
-            minimumWidth = dp(240)
-            background = GradientDrawable(
-                GradientDrawable.Orientation.TOP_BOTTOM,
-                intArrayOf(Color.parseColor("#F2161E31"), Color.parseColor("#F70A0F1C"))
-            ).apply {
-                cornerRadius = dp(12).toFloat()
-                setStroke(dp(2), Color.parseColor(TrinidadTheme.GOLD_BRIGHT))
-            }
-            visibility = View.GONE
-            isClickable = false
-            isFocusable = false
-            elevation = dp(12).toFloat()
-            addView(
-                achievementBannerTitle,
-                LinearLayout.LayoutParams(
-                    LinearLayout.LayoutParams.WRAP_CONTENT,
-                    LinearLayout.LayoutParams.WRAP_CONTENT
-                )
-            )
-            addView(
-                achievementBannerSub,
-                LinearLayout.LayoutParams(
-                    LinearLayout.LayoutParams.WRAP_CONTENT,
-                    LinearLayout.LayoutParams.WRAP_CONTENT
-                ).apply { topMargin = dp(2) }
-            )
-        }
-        layout.addView(
-            achievementBannerView,
-            FrameLayout.LayoutParams(
-                FrameLayout.LayoutParams.WRAP_CONTENT,
-                FrameLayout.LayoutParams.WRAP_CONTENT,
-                Gravity.TOP or Gravity.CENTER_HORIZONTAL
-            ).apply {
-                topMargin = dp(12)
-                leftMargin = dp(16)
-                rightMargin = dp(16)
-            }
-        )
         return layout
     }
 
@@ -4224,11 +4201,51 @@ class MainActivity : Activity() {
         }
     }
 
+    private fun scheduleRefinedAchievementCapture(ids: List<String>, delayMs: Long, retryMs: Long) {
+        viewportView.postDelayed({
+            if (!isFullscreen || isLauncherVisible) return@postDelayed
+            val bmp = viewportView.captureThumbnailBitmap(maxWidth = 426)
+            val saved = achievementManager.updateScreenshotsForIds(ids, bmp)
+            if (!saved && retryMs > 0L) {
+                scheduleRefinedAchievementCapture(ids, retryMs, 0L)
+            }
+        }, delayMs)
+    }
+
     private fun showAchievementBanner(def: AchievementDef) {
+        AchievementSoundPlayer.playTrophyChime()
         hideBannerRunnable?.let { achievementBannerView.removeCallbacks(it) }
         achievementBannerView.animate().cancel()
-        achievementBannerTitle.text = "${def.tier.icon} ¡LOGRO DESBLOQUEADO!  +${def.points} pts"
-        achievementBannerSub.text = "${def.title} · ${def.game.shortLabel}"
+
+        val line1 = "${def.tier.icon} ¡LOGRO DESBLOQUEADO!  +${def.points} pts"
+        val line2 = "${def.title} · ${def.game.shortLabel}"
+        val ssb = android.text.SpannableStringBuilder()
+        ssb.append(line1)
+        ssb.setSpan(
+            android.text.style.ForegroundColorSpan(Color.parseColor(TrinidadTheme.GOLD_BRIGHT)),
+            0, line1.length,
+            android.text.Spanned.SPAN_EXCLUSIVE_EXCLUSIVE
+        )
+        ssb.setSpan(
+            android.text.style.StyleSpan(Typeface.BOLD),
+            0, line1.length,
+            android.text.Spanned.SPAN_EXCLUSIVE_EXCLUSIVE
+        )
+        ssb.append("\n")
+        val subStart = ssb.length
+        ssb.append(line2)
+        ssb.setSpan(
+            android.text.style.ForegroundColorSpan(Color.parseColor(TrinidadTheme.TEXT_IVORY)),
+            subStart, ssb.length,
+            android.text.Spanned.SPAN_EXCLUSIVE_EXCLUSIVE
+        )
+        ssb.setSpan(
+            android.text.style.RelativeSizeSpan(0.92f),
+            subStart, ssb.length,
+            android.text.Spanned.SPAN_EXCLUSIVE_EXCLUSIVE
+        )
+
+        achievementBannerView.text = ssb
         achievementBannerView.background = GradientDrawable(
             GradientDrawable.Orientation.TOP_BOTTOM,
             intArrayOf(Color.parseColor("#F4182238"), Color.parseColor("#FA0B101D"))
@@ -4239,25 +4256,20 @@ class MainActivity : Activity() {
         achievementBannerView.visibility = View.VISIBLE
         achievementBannerView.alpha = 0f
         achievementBannerView.requestLayout()
-        achievementBannerView.post {
-            achievementBannerView.translationY = -dp(72).toFloat()
-            achievementBannerView.animate()
-                .alpha(1f)
-                .translationY(0f)
-                .setDuration(260L)
-                .start()
-        }
+        achievementBannerView.animate()
+            .alpha(1f)
+            .setDuration(220L)
+            .start()
 
         val hideTask = Runnable {
             achievementBannerView.animate()
                 .alpha(0f)
-                .translationY(-dp(72).toFloat())
                 .setDuration(260L)
                 .withEndAction { achievementBannerView.visibility = View.GONE }
                 .start()
         }
         hideBannerRunnable = hideTask
-        achievementBannerView.postDelayed(hideTask, 4500L)
+        achievementBannerView.postDelayed(hideTask, 4400L)
     }
 
     private fun debugTestUnlockAchievement() {

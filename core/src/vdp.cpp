@@ -133,16 +133,20 @@ int Vdp::getInGameMenuHintMode() const {
     }
     if (gid == GameId::StoryOfThor) {
         const uint16_t mainState = readWramWord(0x10AEU);
-        const bool inCutsceneOrDialog = (workRam_[0x1996U] != 0U);
-        if (inCutsceneOrDialog) {
+        const bool inDemoMode = (workRam_[0x1996U] != 0U);
+        if (inDemoMode) {
             return 0;
         }
-        // Selector de Diario inicial (sin partida cargada y sin cinemática)
-        if (mainState == 0x0008U && !thorCtx_.active && readWramWord(0x1A70U) == 0U) {
+        // Selector de Diario inicial (Diary 1..4 / Copy / Delete: $FF10AE == 0x0004)
+        if (mainState == 0x0004U) {
             return 2;
         }
-        // Menú de pausa / armas / objetos / mapa / diario durante partida real ($FF185D != 0)
-        if ((mainState == 0x0008U || mainState == 0x000CU) && thorCtx_.active && workRam_[0x185DU] != 0U) {
+        // Menú real de pausa / armas / objetos / mapa / guardar durante partida:
+        // La rutina de menús (0x3CD2..0x3EDE) activa $FF185D=0xFF y limpia bit 3 de $FF164D,
+        // mientras que los diálogos de texto (0xC9E2..0xCA1E) activan $FF185D pero mantienen
+        // bit 3 de $FF164D a 1. Así la pastilla sale SOLO en menús y NUNCA en diálogos ni intro.
+        const bool inRealMenu = (workRam_[0x185DU] != 0U) && ((workRam_[0x164DU] & 0x08U) == 0U);
+        if ((mainState == 0x0008U || mainState == 0x000CU) && thorCtx_.active && inRealMenu) {
             return 2;
         }
         return 0;
