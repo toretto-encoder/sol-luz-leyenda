@@ -18,7 +18,14 @@ class ShareCardProvider : ContentProvider() {
 
     override fun onCreate(): Boolean = true
 
-    override fun getType(uri: Uri): String = "image/png"
+    override fun getType(uri: Uri): String {
+        val name = uri.lastPathSegment ?: ""
+        return if (name.endsWith(".sllbackup", ignoreCase = true)) {
+            "application/octet-stream"
+        } else {
+            "image/png"
+        }
+    }
 
     override fun query(
         uri: Uri,
@@ -52,8 +59,10 @@ class ShareCardProvider : ContentProvider() {
 
     private fun resolveFile(uri: Uri): File? {
         val ctx = context ?: return null
-        val name = uri.lastPathSegment?.takeIf { it.endsWith(".png") && !it.contains("/") && !it.contains("..") }
-            ?: return null
+        val name = uri.lastPathSegment?.takeIf {
+            (it.endsWith(".png", ignoreCase = true) || it.endsWith(".sllbackup", ignoreCase = true)) &&
+                !it.contains("/") && !it.contains("..")
+        } ?: return null
         val file = File(File(ctx.filesDir, "cards"), name)
         return if (file.exists() && file.isFile) file else null
     }

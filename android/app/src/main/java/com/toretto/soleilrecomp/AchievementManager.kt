@@ -184,6 +184,8 @@ class AchievementManager(private val context: Context) {
             .apply()
     }
 
+    fun hasAvatar(): Boolean = avatarFile.exists() && avatarFile.length() >= 64L
+
     fun loadAvatarBitmap(): Bitmap? {
         if (!avatarFile.exists() || avatarFile.length() < 64L) return null
         return try {
@@ -506,26 +508,71 @@ class AchievementManager(private val context: Context) {
         }
     }
 
+    fun reloadFromDisk() {
+        synchronized(lock) {
+            unlockedMap.clear()
+        }
+        loadProgressFromDisk()
+    }
+
+    /**
+     * Fusiona logros desde un JSON de backup sin perder ningún logro ya desbloqueado localmente.
+     * Conserva siempre la marca de tiempo más antigua para logros presentes en ambos lados.
+     * Devuelve cuántos logros nuevos se añadieron.
+     */
+    fun mergeProgressJson(incomingJsonText: String): Int {
+        return try {
+            val root = JSONObject(incomingJsonText)
+            val unlocksJson = root.optJSONObject("unlocks") ?: return 0
+            var added = 0
+            val snapshot = synchronized(lock) {
+                val keys = unlocksJson.keys()
+                while (keys.hasNext()) {
+                    val key = keys.next()
+                    if (!CATALOG_BY_ID.containsKey(key)) continue
+                    val inTs = unlocksJson.optLong(key, 0L)
+                    if (inTs <= 0L) continue
+                    val existing = unlockedMap[key]
+                    if (existing == null) {
+                        unlockedMap[key] = inTs
+                        added++
+                    } else if (inTs < existing) {
+                        unlockedMap[key] = inTs
+                    }
+                }
+                LinkedHashMap(unlockedMap)
+            }
+            writeProgressSync(snapshot)
+            added
+        } catch (_: Throwable) {
+            0
+        }
+    }
+
+    private fun writeProgressSync(snapshot: Map<String, Long>) {
+        try {
+            val root = JSONObject()
+            root.put("version", 2)
+            val unlocksJson = JSONObject()
+            for ((k, v) in snapshot) {
+                unlocksJson.put(k, v)
+            }
+            root.put("unlocks", unlocksJson)
+            val tmp = File(rootDir, "progress.json.tmp")
+            tmp.writeText(root.toString(2))
+            if (progressFile.exists()) progressFile.delete()
+            if (!tmp.renameTo(progressFile)) {
+                progressFile.writeText(root.toString(2))
+                tmp.delete()
+            }
+        } catch (_: Throwable) {
+        }
+    }
+
     private fun saveProgressAsync() {
         val snapshot = synchronized(lock) { LinkedHashMap(unlockedMap) }
         ioExecutor.execute {
-            try {
-                val root = JSONObject()
-                root.put("version", 2)
-                val unlocksJson = JSONObject()
-                for ((k, v) in snapshot) {
-                    unlocksJson.put(k, v)
-                }
-                root.put("unlocks", unlocksJson)
-                val tmp = File(rootDir, "progress.json.tmp")
-                tmp.writeText(root.toString(2))
-                if (progressFile.exists()) progressFile.delete()
-                if (!tmp.renameTo(progressFile)) {
-                    progressFile.writeText(root.toString(2))
-                    tmp.delete()
-                }
-            } catch (_: Throwable) {
-            }
+            writeProgressSync(snapshot)
         }
     }
 

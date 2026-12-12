@@ -68,6 +68,7 @@ class MainActivity : Activity() {
     private lateinit var continueSessionButton: Button
     private lateinit var globalControlsButton: Button
     private lateinit var launcherAchievementsButton: Button
+    private lateinit var launcherBackupButton: Button
     private lateinit var launcherMusicButton: Button
     private lateinit var launcherExitButton: Button
     private lateinit var achievementBannerView: TextView
@@ -928,9 +929,9 @@ class MainActivity : Activity() {
             text = "Controles"
             isAllCaps = false
             setTextColor(Color.parseColor(TrinidadTheme.GOLD_BRIGHT))
-            setTextSize(TypedValue.COMPLEX_UNIT_SP, 12f)
+            setTextSize(TypedValue.COMPLEX_UNIT_SP, if (wide) 12f else 11f)
             setTypeface(typeface, Typeface.BOLD)
-            setPadding(dp(if (wide) 16 else 12), 0, dp(if (wide) 16 else 12), 0)
+            setPadding(dp(if (wide) 14 else 9), 0, dp(if (wide) 14 else 9), 0)
             disableSystemHighlight(this)
             setOnClickListener { openButtonRemapMenu() }
         }
@@ -938,19 +939,29 @@ class MainActivity : Activity() {
         launcherAchievementsButton = Button(this).apply {
             text = "🏆 Logros"
             isAllCaps = false
-            setTextSize(TypedValue.COMPLEX_UNIT_SP, 12f)
+            setTextSize(TypedValue.COMPLEX_UNIT_SP, if (wide) 12f else 11f)
             setTypeface(typeface, Typeface.BOLD)
-            setPadding(dp(if (wide) 14 else 10), 0, dp(if (wide) 14 else 10), 0)
+            setPadding(dp(if (wide) 13 else 8), 0, dp(if (wide) 13 else 8), 0)
             disableSystemHighlight(this)
             setOnClickListener { openAchievementsHub(null) }
+        }
+
+        launcherBackupButton = Button(this).apply {
+            text = "💾 Backup"
+            isAllCaps = false
+            setTextSize(TypedValue.COMPLEX_UNIT_SP, if (wide) 12f else 11f)
+            setTypeface(typeface, Typeface.BOLD)
+            setPadding(dp(if (wide) 13 else 8), 0, dp(if (wide) 13 else 8), 0)
+            disableSystemHighlight(this)
+            setOnClickListener { openBackupHub() }
         }
 
         launcherMusicButton = Button(this).apply {
             text = if (launcherMusicPlayer.isEnabled) "♪ Música" else "♪ Silencio"
             isAllCaps = false
-            setTextSize(TypedValue.COMPLEX_UNIT_SP, 12f)
+            setTextSize(TypedValue.COMPLEX_UNIT_SP, if (wide) 12f else 11f)
             setTypeface(typeface, Typeface.BOLD)
-            setPadding(dp(if (wide) 14 else 10), 0, dp(if (wide) 14 else 10), 0)
+            setPadding(dp(if (wide) 13 else 8), 0, dp(if (wide) 13 else 8), 0)
             disableSystemHighlight(this)
             setOnClickListener {
                 launcherMusicPlayer.toggleEnabled()
@@ -962,20 +973,21 @@ class MainActivity : Activity() {
             text = if (wide) "Salir de la app" else "Salir"
             isAllCaps = false
             setTextColor(Color.parseColor("#FDE2E2"))
-            setTextSize(TypedValue.COMPLEX_UNIT_SP, 12f)
+            setTextSize(TypedValue.COMPLEX_UNIT_SP, if (wide) 12f else 11f)
             setTypeface(typeface, Typeface.BOLD)
-            setPadding(dp(if (wide) 16 else 12), 0, dp(if (wide) 16 else 12), 0)
+            setPadding(dp(if (wide) 14 else 9), 0, dp(if (wide) 14 else 9), 0)
             disableSystemHighlight(this)
             setOnClickListener { exitApp() }
         }
 
+        val footerGap = dp(if (wide) 6 else 4)
         footerRow.addView(
             globalControlsButton,
             LinearLayout.LayoutParams(
                 LinearLayout.LayoutParams.WRAP_CONTENT,
                 dp(34)
             ).apply {
-                marginEnd = dp(6)
+                marginEnd = footerGap
             }
         )
         footerRow.addView(
@@ -984,7 +996,16 @@ class MainActivity : Activity() {
                 LinearLayout.LayoutParams.WRAP_CONTENT,
                 dp(34)
             ).apply {
-                marginEnd = dp(6)
+                marginEnd = footerGap
+            }
+        )
+        footerRow.addView(
+            launcherBackupButton,
+            LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.WRAP_CONTENT,
+                dp(34)
+            ).apply {
+                marginEnd = footerGap
             }
         )
         footerRow.addView(
@@ -993,7 +1014,7 @@ class MainActivity : Activity() {
                 LinearLayout.LayoutParams.WRAP_CONTENT,
                 dp(34)
             ).apply {
-                marginEnd = dp(6)
+                marginEnd = footerGap
             }
         )
         footerRow.addView(
@@ -1317,7 +1338,23 @@ class MainActivity : Activity() {
             Color.parseColor(if (achFocused) "#1A1205" else TrinidadTheme.GOLD_BRIGHT)
         )
 
-        val musicFocused = (launcherFocusZone == LAUNCHER_ZONE_FOOTER && launcherFooterIndex == 2)
+        val backupFocused = (launcherFocusZone == LAUNCHER_ZONE_FOOTER && launcherFooterIndex == 2)
+        launcherBackupButton.background = if (backupFocused) {
+            TrinidadTheme.goldSelectedButtonDrawable(this, radiusDp = 10f)
+        } else {
+            TrinidadTheme.stoneButtonDrawable(
+                this,
+                topHex = "#242B3E",
+                bottomHex = "#141926",
+                borderHex = TrinidadTheme.GOLD_MID,
+                radiusDp = 10f
+            )
+        }
+        launcherBackupButton.setTextColor(
+            Color.parseColor(if (backupFocused) "#1A1205" else "#38BDF8")
+        )
+
+        val musicFocused = (launcherFocusZone == LAUNCHER_ZONE_FOOTER && launcherFooterIndex == 3)
         val musicOn = launcherMusicPlayer.isEnabled
         launcherMusicButton.text = if (musicOn) "♪ Música" else "♪ Silencio"
         launcherMusicButton.background = if (musicFocused) {
@@ -1341,7 +1378,7 @@ class MainActivity : Activity() {
             )
         )
 
-        val exitFocused = (launcherFocusZone == LAUNCHER_ZONE_FOOTER && launcherFooterIndex == 3)
+        val exitFocused = (launcherFocusZone == LAUNCHER_ZONE_FOOTER && launcherFooterIndex == 4)
         launcherExitButton.background = if (exitFocused) {
             TrinidadTheme.stoneButtonDrawable(
                 this,
@@ -1708,7 +1745,7 @@ class MainActivity : Activity() {
                     selectedLauncherIndex = (selectedLauncherIndex + dx + slots.size) % slots.size
                 }
                 LAUNCHER_ZONE_FOOTER -> {
-                    launcherFooterIndex = (launcherFooterIndex + dx + 4) % 4
+                    launcherFooterIndex = (launcherFooterIndex + dx + 5) % 5
                 }
             }
         }
@@ -1724,7 +1761,8 @@ class MainActivity : Activity() {
                 when (launcherFooterIndex) {
                     0 -> openButtonRemapMenu()
                     1 -> openAchievementsHub(null)
-                    2 -> {
+                    2 -> openBackupHub()
+                    3 -> {
                         launcherMusicPlayer.toggleEnabled()
                         refreshLauncherCards()
                     }
@@ -3414,6 +3452,16 @@ class MainActivity : Activity() {
                     Toast.LENGTH_SHORT
                 ).show()
             }
+        } else if (requestCode == REQUEST_EXPORT_BACKUP && resultCode == RESULT_OK) {
+            val uri = data?.data
+            if (uri != null) {
+                exportBackupToUriAsync(uri)
+            }
+        } else if (requestCode == REQUEST_IMPORT_BACKUP && resultCode == RESULT_OK) {
+            val uri = data?.data
+            if (uri != null) {
+                inspectAndConfirmImportBackup(uri)
+            }
         }
     }
 
@@ -4345,12 +4393,131 @@ class MainActivity : Activity() {
         ).toInt()
     }
 
+    // =========================================================================
+    // Fase 9P — Exportar / Importar progreso (.sllbackup) entre consolas
+    // =========================================================================
+
+    private fun openBackupHub() {
+        saveSramIfDirty()
+        val summary = ProgressBackupManager.getLocalSummary(this, achievementManager)
+        BackupDialog.showBackupHub(
+            activity = this,
+            localSummary = summary,
+            onShareBackup = { shareBackupFileAsync() },
+            onSaveBackupToStorage = { openExportBackupPicker() },
+            onImportBackup = { openImportBackupPicker() }
+        )
+    }
+
+    private fun shareBackupFileAsync() {
+        saveSramIfDirty()
+        Thread {
+            val intent = ProgressBackupManager.buildShareBackupIntent(this, achievementManager)
+            runOnUiThread {
+                if (intent != null) {
+                    try {
+                        startActivity(intent)
+                    } catch (_: Throwable) {
+                        Toast.makeText(this, "No se pudo abrir el menú de compartir.", Toast.LENGTH_SHORT).show()
+                    }
+                } else {
+                    Toast.makeText(this, "No se pudo generar el archivo .sllbackup.", Toast.LENGTH_SHORT).show()
+                }
+            }
+        }.start()
+    }
+
+    private fun openExportBackupPicker() {
+        saveSramIfDirty()
+        try {
+            val intent = Intent(Intent.ACTION_CREATE_DOCUMENT).apply {
+                addCategory(Intent.CATEGORY_OPENABLE)
+                type = "application/octet-stream"
+                putExtra(Intent.EXTRA_TITLE, ProgressBackupManager.suggestedFileName())
+            }
+            @Suppress("DEPRECATION")
+            startActivityForResult(intent, REQUEST_EXPORT_BACKUP)
+        } catch (_: Throwable) {
+            Toast.makeText(this, "No se pudo abrir el selector de guardado.", Toast.LENGTH_SHORT).show()
+        }
+    }
+
+    private fun openImportBackupPicker() {
+        try {
+            val intent = Intent(Intent.ACTION_OPEN_DOCUMENT).apply {
+                addCategory(Intent.CATEGORY_OPENABLE)
+                type = "*/*"
+            }
+            @Suppress("DEPRECATION")
+            startActivityForResult(intent, REQUEST_IMPORT_BACKUP)
+        } catch (_: Throwable) {
+            Toast.makeText(this, "No se pudo abrir el selector de archivos.", Toast.LENGTH_SHORT).show()
+        }
+    }
+
+    private fun exportBackupToUriAsync(uri: android.net.Uri) {
+        Thread {
+            val ok = ProgressBackupManager.exportToUri(this, achievementManager, uri)
+            runOnUiThread {
+                Toast.makeText(
+                    this,
+                    if (ok) "Backup .sllbackup guardado correctamente." else "Error al guardar el archivo .sllbackup.",
+                    Toast.LENGTH_LONG
+                ).show()
+            }
+        }.start()
+    }
+
+    private fun inspectAndConfirmImportBackup(uri: android.net.Uri) {
+        Thread {
+            val summary = ProgressBackupManager.inspectBackupUri(this, uri)
+            runOnUiThread {
+                if (summary == null) {
+                    Toast.makeText(
+                        this,
+                        "Archivo no válido. Selecciona un .sllbackup de Sol, Luz y Leyenda.",
+                        Toast.LENGTH_LONG
+                    ).show()
+                    return@runOnUiThread
+                }
+                BackupDialog.showImportConfirm(
+                    activity = this,
+                    backupSummary = summary,
+                    onMerge = { executeBackupImportAsync(uri, mergeMode = true) },
+                    onOverwrite = { executeBackupImportAsync(uri, mergeMode = false) }
+                )
+            }
+        }.start()
+    }
+
+    private fun executeBackupImportAsync(uri: android.net.Uri, mergeMode: Boolean) {
+        Thread {
+            val res = ProgressBackupManager.importFromUri(this, achievementManager, uri, mergeMode)
+            runOnUiThread {
+                if (res.ok) {
+                    if (res.sramsImported > 0) {
+                        // Invalida sesión suspendida en RAM para que al pulsar Jugar cargue el SRAM recién importado
+                        suspendedSessionSlot = null
+                    }
+                    viewportView.withEngineLock {
+                        engine.setAlreadyUnlockedAchievements(achievementManager.getUnlockedNumericIds())
+                    }
+                    refreshLauncherCards()
+                    updateAchievementsMenuButton()
+                }
+                Toast.makeText(this, res.message, Toast.LENGTH_LONG).show()
+            }
+        }.start()
+    }
+
     companion object {
         private const val DEBUG_TOOLS_ENABLED = true
 
         private const val REQUEST_PICK_ROM = 1001
         private const val REQUEST_PICK_BSO_FOLDER = 1002
         private const val REQUEST_PICK_AVATAR = 1003
+        private const val REQUEST_EXPORT_BACKUP = 1004
+        private const val REQUEST_IMPORT_BACKUP = 1005
         private const val PREFS_NAME = "soleil_prefs"
         private const val KEY_ASPECT_MODE_V2 = "aspect_mode_v2"
         private const val KEY_ASPECT_AUTO = "aspect_auto_v1"

@@ -1,6 +1,6 @@
 # Estado del Proyecto — Sol, Luz y Leyenda (Trilogía RPG Mega Drive para Android)
 
-> Última actualización: **Fase 9O6 (cierre de Fase 9O — Nombres completos de los 3 juegos en pestañas, filas de vitrina y tarjeta PNG compartible + botón «Compartir Logros»)**. Motor gráfico/audio de los 3 juegos 100 % intacto. Siguientes fases: Exportar/Importar `.sllbackup` (9P), Sección Cheats y retirada final de `DEBUG_TOOLS_ENABLED` (9Q).
+> Última actualización: **Fase 9P (Exportar / Importar progreso `.sllbackup` entre consolas Android — SRAM de los 3 juegos + Save States + Perfil/Avatar + Logros/Capturas, con compartir directo por Telegram/Quick Share, guardar en almacenamiento y fusión inteligente o restauración completa; Fase 9O cerrada y verificada)**. Motor gráfico/audio de los 3 juegos 100 % intacto. Siguiente fase: **Fase 9Q** (Sección oficial de Cheats con píldora emergente `LOGROS DESACTIVADOS` al activar cualquier truco + retirada final de `DEBUG_TOOLS_ENABLED`).
 
 ## 1. ROMs locales analizadas (NUNCA suben a GitHub — bloqueadas en `.gitignore`)
 - **`rom_local/Soleil (Spain).md`**: `2 MB` (`GM MK-01182-00`, oct 1994), binario directo, Región `'E'` (PAL → motor a 60 Hz), 3 botones (`'J'`), SRAM `8 KB` (`0x200001–0x203FFF`), checksum `0x9878`.
