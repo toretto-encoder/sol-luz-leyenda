@@ -22,8 +22,8 @@
 </p>
 
 <p>
-  <a href="https://github.com/toretto-encoder/soleil-recomp/actions/workflows/android-apk.yml">
-    <img src="https://github.com/toretto-encoder/soleil-recomp/actions/workflows/android-apk.yml/badge.svg" alt="Compilar APK Android" />
+  <a href="https://github.com/toretto-encoder/sol-luz-leyenda/actions/workflows/android-apk.yml">
+    <img src="https://github.com/toretto-encoder/sol-luz-leyenda/actions/workflows/android-apk.yml/badge.svg" alt="Compilar APK Android" />
   </a>
 </p>
 
@@ -60,7 +60,7 @@
 
 ## ⚙️ Instalación y primeros pasos
 
-1. **Instala la APK** (`sol-luz-leyenda-v1.0-release.apk`) en tu dispositivo o consola Android (probado en pantallas `16:9`, `8:7` y `1:1`).
+1. **Instala la APK** descargándola desde [Releases](https://github.com/toretto-encoder/sol-luz-leyenda/releases) (`sol-luz-leyenda-v1.0-release.apk`) en tu dispositivo o consola Android (probado en pantallas `16:9`, `8:7` y `1:1`).
 2. **Mapeo inicial de controles:** en el primer arranque, el asistente te guiará para configurar tu mando global (3 o 6 botones; se recomienda asignar `SELECT` a Abrir/Cerrar Menú).
 3. **Importa tus ROMs:** pulsa **ROM** en cada tarjeta del launcher para seleccionar la ROM correspondiente (`.md`, `.bin`, `.gen` o `.smd`). La app valida automáticamente que cada archivo pertenezca al juego correcto.
 4. **BSO Remasterizada (opcional):** pulsa **BSO** en cada juego y selecciona su carpeta de pistas `.ogg`. Cuando aparezca **BSO lista**, podrás alternar entre música original y remasterizada en cualquier momento desde el menú Grimorio.
@@ -82,7 +82,7 @@ El proyecto compila automáticamente la APK Release firmada y optimizada mediant
 ## 📁 Estructura del repositorio
 
 ```text
-soleil-recomp/
+sol-luz-leyenda/
 ├── core/                  # Motor nativo C++20 (VDP multipantalla, CPU 68K, audio FM/PSG, logros a 60 Hz)
 ├── android/               # App Android (Kotlin, JNI, OpenGL ES 2.0, Launcher, Grimorio, BSO, Backups)
 ├── .github/workflows/     # Pipeline CI de compilación automática y verificación anti-ROM/anti-BSO
