@@ -16,11 +16,17 @@ if(NOT EXISTS "${YMFM_DIR}/src/ymfm_opn.cpp")
     message(FATAL_ERROR "No se encontro third_party/ymfm/src/ymfm_opn.cpp.")
 endif()
 
-# 1) Nucleo Motorola 68000 (Musashi - MIT; Mega Drive usa 68000 puro sin FPU)
+# 1) Nucleo Motorola 68000 (Musashi - MIT)
 set(MUSASHI_SOURCES
     "${MUSASHI_DIR}/m68kcpu.c"
     "${MUSASHI_DIR}/m68kops.c"
 )
+if(EXISTS "${MUSASHI_DIR}/softfloat/softfloat.c")
+    list(APPEND MUSASHI_SOURCES "${MUSASHI_DIR}/softfloat/softfloat.c")
+endif()
+if(EXISTS "${MUSASHI_DIR}/softfloat/softfloat_fpsp.c")
+    list(APPEND MUSASHI_SOURCES "${MUSASHI_DIR}/softfloat/softfloat_fpsp.c")
+endif()
 
 add_library(musashi STATIC ${MUSASHI_SOURCES})
 target_include_directories(musashi PUBLIC "${MUSASHI_DIR}")
