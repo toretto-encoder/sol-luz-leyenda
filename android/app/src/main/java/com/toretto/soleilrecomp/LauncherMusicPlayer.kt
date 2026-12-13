@@ -91,19 +91,46 @@ class LauncherMusicPlayer(private val context: Context) {
     private fun ensurePlayer(): MediaPlayer? {
         val existing = player
         if (existing != null) return existing
+        var mp: MediaPlayer? = null
         return try {
-            val mp = MediaPlayer.create(context, R.raw.launcher_theme) ?: return null
-            mp.setAudioAttributes(
-                AudioAttributes.Builder()
-                    .setUsage(AudioAttributes.USAGE_GAME)
-                    .setContentType(AudioAttributes.CONTENT_TYPE_MUSIC)
-                    .build()
-            )
+            val afd = context.resources.openRawResourceFd(R.raw.launcher_theme) ?: return null
+            mp = MediaPlayer()
+            try {
+                // Configurar AudioAttributes ANTES de setDataSource/prepare (obligatorio en Android 13/14+ como RG 477M)
+                mp.setAudioAttributes(
+                    AudioAttributes.Builder()
+                        .setUsage(AudioAttributes.USAGE_MEDIA)
+                        .setContentType(AudioAttributes.CONTENT_TYPE_MUSIC)
+                        .build()
+                )
+                mp.setDataSource(afd.fileDescriptor, afd.startOffset, afd.length)
+            } finally {
+                try {
+                    afd.close()
+                } catch (_: Throwable) {
+                }
+            }
             mp.isLooping = true
+            mp.setOnErrorListener { failed, _, _ ->
+                if (player === failed) {
+                    player = null
+                    currentVolume = 0f
+                }
+                try {
+                    failed.release()
+                } catch (_: Throwable) {
+                }
+                true
+            }
+            mp.prepare()
             mp.setVolume(0f, 0f)
             player = mp
             mp
         } catch (_: Throwable) {
+            try {
+                mp?.release()
+            } catch (_: Throwable) {
+            }
             null
         }
     }
@@ -115,7 +142,7 @@ class LauncherMusicPlayer(private val context: Context) {
 
     private fun fadeIn() {
         cancelFade()
-        val mp = ensurePlayer() ?: return
+        var mp = ensurePlayer() ?: return
         try {
             if (!mp.isPlaying) {
                 currentVolume = 0f
@@ -123,7 +150,15 @@ class LauncherMusicPlayer(private val context: Context) {
                 mp.start()
             }
         } catch (_: Throwable) {
-            return
+            release()
+            mp = ensurePlayer() ?: return
+            try {
+                currentVolume = 0f
+                mp.setVolume(0f, 0f)
+                mp.start()
+            } catch (_: Throwable) {
+                return
+            }
         }
         val startVol = currentVolume
         val startMs = SystemClock.uptimeMillis()

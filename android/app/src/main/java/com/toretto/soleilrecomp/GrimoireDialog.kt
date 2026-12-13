@@ -369,9 +369,16 @@ object GrimoireDialog {
         title: String,
         message: String,
         confirmLabel: String,
+        cancelLabel: String = "Cancelar",
+        mandatory: Boolean = false,
+        onCancel: (() -> Unit)? = null,
         onConfirm: () -> Unit
     ): Dialog {
         val dialog = createBaseDialog(activity)
+        if (mandatory) {
+            dialog.setCancelable(false)
+            dialog.setCanceledOnTouchOutside(false)
+        }
         val card = buildCardContainer(activity)
         addHeader(activity, card, title, null)
 
@@ -386,11 +393,14 @@ object GrimoireDialog {
 
         var confirmSelected = true
         val cancelBtn = Button(activity).apply {
-            text = "Cancelar"
+            text = cancelLabel
             isAllCaps = false
             setTextSize(TypedValue.COMPLEX_UNIT_SP, 12.5f)
             setTypeface(typeface, Typeface.BOLD)
-            setOnClickListener { dialog.dismiss() }
+            setOnClickListener {
+                dialog.dismiss()
+                onCancel?.invoke()
+            }
         }
         val okBtn = Button(activity).apply {
             text = confirmLabel
@@ -442,17 +452,44 @@ object GrimoireDialog {
                 }
                 KeyEvent.KEYCODE_BUTTON_A, KeyEvent.KEYCODE_BUTTON_START, KeyEvent.KEYCODE_ENTER -> {
                     dialog.dismiss()
-                    if (confirmSelected) onConfirm()
+                    if (confirmSelected) onConfirm() else onCancel?.invoke()
                     true
                 }
                 KeyEvent.KEYCODE_BUTTON_B, KeyEvent.KEYCODE_BACK -> {
-                    dialog.dismiss()
+                    if (!mandatory) {
+                        dialog.dismiss()
+                        onCancel?.invoke()
+                    }
                     true
                 }
                 else -> false
             }
         }
 
+        showImmersive(dialog)
+        return dialog
+    }
+
+    fun showProgress(
+        activity: Activity,
+        title: String,
+        message: String
+    ): Dialog {
+        val dialog = createBaseDialog(activity)
+        dialog.setCancelable(false)
+        dialog.setCanceledOnTouchOutside(false)
+        val card = buildCardContainer(activity)
+        addHeader(activity, card, title, null)
+
+        val msgView = TextView(activity).apply {
+            text = message
+            gravity = Gravity.CENTER
+            setTextColor(Color.parseColor(TrinidadTheme.TEXT_IVORY))
+            setTextSize(TypedValue.COMPLEX_UNIT_SP, 13f)
+            setPadding(dp(activity, 6), dp(activity, 10), dp(activity, 6), dp(activity, 14))
+        }
+        card.addView(msgView)
+        dialog.setContentView(wrapCard(activity, card))
         showImmersive(dialog)
         return dialog
     }
@@ -468,6 +505,7 @@ object GrimoireDialog {
         volSeek: android.widget.SeekBar,
         onVolumeStep: (Int) -> Unit,
         hasFolder: Boolean,
+        onPickZip: () -> Unit,
         onPickFolder: () -> Unit,
         onClearFolder: () -> Unit
     ): Dialog {
@@ -507,7 +545,7 @@ object GrimoireDialog {
 
         val clearBtn = if (hasFolder) {
             Button(activity).apply {
-                text = "Quitar carpeta"
+                text = "Quitar BSO"
                 isAllCaps = false
                 setTextSize(TypedValue.COMPLEX_UNIT_SP, 11.5f)
                 setTypeface(typeface, Typeface.BOLD)
@@ -519,8 +557,20 @@ object GrimoireDialog {
             }
         } else null
 
-        val pickBtn = Button(activity).apply {
-            text = "Elegir carpeta .ogg"
+        val pickZipBtn = Button(activity).apply {
+            text = "Elegir .zip"
+            isAllCaps = false
+            setTextSize(TypedValue.COMPLEX_UNIT_SP, 11.5f)
+            setTypeface(typeface, Typeface.BOLD)
+            disableSystemHighlight(this)
+            setOnClickListener {
+                dialog.dismiss()
+                onPickZip()
+            }
+        }
+
+        val pickFolderBtn = Button(activity).apply {
+            text = "Elegir carpeta"
             isAllCaps = false
             setTextSize(TypedValue.COMPLEX_UNIT_SP, 11.5f)
             setTypeface(typeface, Typeface.BOLD)
@@ -540,30 +590,45 @@ object GrimoireDialog {
             setOnClickListener { dialog.dismiss() }
         }
 
-        val actionButtons = mutableListOf<Button>()
-        val btnRow = LinearLayout(activity).apply {
+        val pickButtons = listOf(pickZipBtn, pickFolderBtn)
+        val pickRow = LinearLayout(activity).apply {
+            orientation = LinearLayout.HORIZONTAL
+        }
+        pickRow.addView(
+            pickZipBtn,
+            LinearLayout.LayoutParams(0, dp(activity, 36), 1f).apply { marginEnd = dp(activity, 6) }
+        )
+        pickRow.addView(
+            pickFolderBtn,
+            LinearLayout.LayoutParams(0, dp(activity, 36), 1f)
+        )
+        card.addView(
+            pickRow,
+            LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT,
+                LinearLayout.LayoutParams.WRAP_CONTENT
+            ).apply { bottomMargin = dp(activity, 6) }
+        )
+
+        val bottomButtons = mutableListOf<Button>()
+        val bottomRow = LinearLayout(activity).apply {
             orientation = LinearLayout.HORIZONTAL
         }
         if (clearBtn != null) {
-            actionButtons.add(clearBtn)
-            btnRow.addView(
+            bottomButtons.add(clearBtn)
+            bottomRow.addView(
                 clearBtn,
-                LinearLayout.LayoutParams(0, dp(activity, 36), 1f).apply { marginEnd = dp(activity, 5) }
+                LinearLayout.LayoutParams(0, dp(activity, 36), 1f).apply { marginEnd = dp(activity, 6) }
             )
         }
-        actionButtons.add(pickBtn)
-        btnRow.addView(
-            pickBtn,
-            LinearLayout.LayoutParams(0, dp(activity, 36), 1.25f).apply { marginEnd = dp(activity, 5) }
-        )
-        actionButtons.add(closeBtn)
-        btnRow.addView(
+        bottomButtons.add(closeBtn)
+        bottomRow.addView(
             closeBtn,
-            LinearLayout.LayoutParams(0, dp(activity, 36), 0.85f)
+            LinearLayout.LayoutParams(0, dp(activity, 36), 1f)
         )
-        card.addView(btnRow)
+        card.addView(bottomRow)
 
-        // Navegación 2D: Fila 0 = [origBtn, remastBtn], Fila 1 = Volumen (Izq/Der ±5%), Fila 2 = actionButtons
+        // Navegación 2D: Fila 0 = [origBtn, remastBtn], Fila 1 = Volumen, Fila 2 = [pickZip, pickFolder], Fila 3 = [clear?, close]
         var focusRow = 0
         var focusCol = 0
 
@@ -595,59 +660,63 @@ object GrimoireDialog {
                 Color.parseColor(if (volFocused) TrinidadTheme.GOLD_BRIGHT else TrinidadTheme.TEXT_IVORY)
             )
 
-            // Fila 2: botones inferiores
-            actionButtons.forEachIndexed { idx, btn ->
-                val isSel = (focusRow == 2 && focusCol.coerceIn(0, actionButtons.size - 1) == idx)
-                when (btn) {
-                    closeBtn -> {
-                        btn.background = if (isSel) {
-                            TrinidadTheme.stoneButtonDrawable(
-                                activity, topHex = "#991B1B", bottomHex = "#6B1418",
-                                borderHex = TrinidadTheme.GOLD_BRIGHT, radiusDp = 9f
-                            )
-                        } else {
-                            TrinidadTheme.stoneButtonDrawable(
-                                activity, topHex = "#5A1A20", bottomHex = "#380E12",
-                                borderHex = "#B85A5A", radiusDp = 9f
-                            )
-                        }
-                        btn.setTextColor(Color.parseColor(if (isSel) "#FFFFFF" else "#FDE2E2"))
-                    }
-                    clearBtn -> {
-                        btn.background = TrinidadTheme.stoneButtonDrawable(
-                            activity,
-                            topHex = if (isSel) "#6B242D" else "#4C1D24",
-                            bottomHex = if (isSel) "#44151B" else "#2D1015",
-                            borderHex = if (isSel) TrinidadTheme.GOLD_BRIGHT else "#B85A5A",
-                            radiusDp = 9f
+            // Fila 2: elegir .zip / carpeta
+            pickButtons.forEachIndexed { idx, btn ->
+                val isSel = (focusRow == 2 && focusCol.coerceIn(0, pickButtons.size - 1) == idx)
+                btn.background = if (isSel) {
+                    TrinidadTheme.goldSelectedButtonDrawable(activity, radiusDp = 9f)
+                } else {
+                    TrinidadTheme.stoneButtonDrawable(
+                        activity, topHex = "#242B3E", bottomHex = "#141926",
+                        borderHex = TrinidadTheme.GOLD_MID, radiusDp = 9f
+                    )
+                }
+                btn.setTextColor(Color.parseColor(if (isSel) "#1A1205" else TrinidadTheme.GOLD_BRIGHT))
+            }
+
+            // Fila 3: quitar BSO / cerrar
+            bottomButtons.forEachIndexed { idx, btn ->
+                val isSel = (focusRow == 3 && focusCol.coerceIn(0, bottomButtons.size - 1) == idx)
+                if (btn === closeBtn) {
+                    btn.background = if (isSel) {
+                        TrinidadTheme.stoneButtonDrawable(
+                            activity, topHex = "#991B1B", bottomHex = "#6B1418",
+                            borderHex = TrinidadTheme.GOLD_BRIGHT, radiusDp = 9f
                         )
-                        btn.setTextColor(Color.parseColor(if (isSel) "#FFFFFF" else "#FCA5A5"))
+                    } else {
+                        TrinidadTheme.stoneButtonDrawable(
+                            activity, topHex = "#5A1A20", bottomHex = "#380E12",
+                            borderHex = "#B85A5A", radiusDp = 9f
+                        )
                     }
-                    else -> {
-                        btn.background = if (isSel) {
-                            TrinidadTheme.goldSelectedButtonDrawable(activity, radiusDp = 9f)
-                        } else {
-                            TrinidadTheme.stoneButtonDrawable(
-                                activity, topHex = "#242B3E", bottomHex = "#141926",
-                                borderHex = TrinidadTheme.GOLD_MID, radiusDp = 9f
-                            )
-                        }
-                        btn.setTextColor(Color.parseColor(if (isSel) "#1A1205" else TrinidadTheme.GOLD_BRIGHT))
-                    }
+                    btn.setTextColor(Color.parseColor(if (isSel) "#FFFFFF" else "#FDE2E2"))
+                } else {
+                    btn.background = TrinidadTheme.stoneButtonDrawable(
+                        activity,
+                        topHex = if (isSel) "#6B242D" else "#4C1D24",
+                        bottomHex = if (isSel) "#44151B" else "#2D1015",
+                        borderHex = if (isSel) TrinidadTheme.GOLD_BRIGHT else "#B85A5A",
+                        radiusDp = 9f
+                    )
+                    btn.setTextColor(Color.parseColor(if (isSel) "#FFFFFF" else "#FCA5A5"))
                 }
             }
         }
 
         fun moveFocus(dx: Int, dy: Int) {
             if (dy != 0) {
-                focusRow = (focusRow + dy + 3) % 3
-                if (focusRow == 0) focusCol = focusCol.coerceIn(0, 1)
-                if (focusRow == 2) focusCol = focusCol.coerceIn(0, actionButtons.size - 1)
+                focusRow = (focusRow + dy + 4) % 4
+                when (focusRow) {
+                    0 -> focusCol = focusCol.coerceIn(0, 1)
+                    2 -> focusCol = focusCol.coerceIn(0, pickButtons.size - 1)
+                    3 -> focusCol = focusCol.coerceIn(0, bottomButtons.size - 1)
+                }
             } else if (dx != 0) {
                 when (focusRow) {
                     0 -> focusCol = (focusCol + dx + 2) % 2
                     1 -> onVolumeStep(dx * 5)
-                    2 -> focusCol = (focusCol + dx + actionButtons.size) % actionButtons.size
+                    2 -> focusCol = (focusCol + dx + pickButtons.size) % pickButtons.size
+                    3 -> focusCol = (focusCol + dx + bottomButtons.size) % bottomButtons.size
                 }
             }
             refreshFocus()
@@ -674,8 +743,12 @@ object GrimoireDialog {
                             refreshFocus()
                         }
                         2 -> {
-                            val idx = focusCol.coerceIn(0, actionButtons.size - 1)
-                            actionButtons[idx].performClick()
+                            val idx = focusCol.coerceIn(0, pickButtons.size - 1)
+                            pickButtons[idx].performClick()
+                        }
+                        3 -> {
+                            val idx = focusCol.coerceIn(0, bottomButtons.size - 1)
+                            bottomButtons[idx].performClick()
                         }
                     }
                     true

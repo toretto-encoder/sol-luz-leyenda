@@ -6,15 +6,18 @@ import android.media.AudioAttributes
 import android.media.AudioFormat
 import android.media.AudioTrack
 import android.media.MediaCodec
+import android.media.MediaDataSource
 import android.media.MediaExtractor
 import android.media.MediaFormat
 import android.net.Uri
 import android.os.SystemClock
 import android.provider.DocumentsContract
+import java.io.ByteArrayOutputStream
 import java.nio.ByteBuffer
 import java.nio.ByteOrder
 import java.util.Locale
 import java.util.concurrent.ConcurrentHashMap
+import java.util.zip.ZipInputStream
 import kotlin.math.abs
 
 class BsoPlayer(private val context: Context) {
@@ -32,11 +35,16 @@ class BsoPlayer(private val context: Context) {
         val loopEndSample: Long
     )
 
+    private sealed class TrackSource {
+        data class DocumentUri(val uri: Uri) : TrackSource()
+        data class ZipEntrySource(val zipUri: Uri, val entryName: String) : TrackSource()
+    }
+
     private val prefs = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
     private val playbackLock = Object()
 
-    // Mapa lock-free de trackId -> Uri del archivo .ogg emparejado para el juego activo
-    private val matchedUris = ConcurrentHashMap<Int, Uri>()
+    // Mapa lock-free de trackId -> fuente (.ogg directo o entrada dentro de .zip) para el juego activo
+    private val matchedSources = ConcurrentHashMap<Int, TrackSource>()
 
     @Volatile
     var activeSlot: GameSlot = GameSlot.SOLEIL
@@ -52,6 +60,10 @@ class BsoPlayer(private val context: Context) {
 
     @Volatile
     var folderUriString: String? = null
+        private set
+
+    @Volatile
+    var isZipSource: Boolean = false
         private set
 
     @Volatile
@@ -117,6 +129,7 @@ class BsoPlayer(private val context: Context) {
         remasteredEnabled = prefs.getBoolean(prefKeyEnabled(slot), false)
         volumePercent = prefs.getInt(prefKeyVolume(slot), defaultVolumeFor(slot)).coerceIn(0, 100)
         folderUriString = prefs.getString(prefKeyFolder(slot), null)
+        isZipSource = prefs.getString(prefKeySourceType(slot), SOURCE_FOLDER) == SOURCE_ZIP
         currentTrackId = 0
         currentChangeSeq = -1
         currentGamePaused = false
@@ -125,12 +138,16 @@ class BsoPlayer(private val context: Context) {
             resetTrackClockLocked(0)
         }
 
-        matchedUris.clear()
+        matchedSources.clear()
         matchedTrackCount = 0
 
         if (isSlotSupported(slot) && !folderUriString.isNullOrBlank()) {
             val uri = Uri.parse(folderUriString)
-            rescanFolderSync(slot, uri)
+            if (isZipSource) {
+                rescanZipSync(slot, uri)
+            } else {
+                rescanFolderSync(slot, uri)
+            }
         }
         stopActiveStream()
     }
@@ -145,12 +162,12 @@ class BsoPlayer(private val context: Context) {
             return FolderSelectionResult(accepted = false, matchedCount = 0, totalCount = total)
         }
 
-        val targetMatches = countMatchesForSlot(slot, foundFiles)
+        val targetMatches = countMatchesForSlot(slot, foundFiles.keys)
         var bestOtherSlot: GameSlot? = null
         var bestOtherMatches = 0
         for (other in GameSlot.values()) {
             if (other == slot) continue
-            val m = countMatchesForSlot(other, foundFiles)
+            val m = countMatchesForSlot(other, foundFiles.keys)
             if (m > bestOtherMatches) {
                 bestOtherMatches = m
                 bestOtherSlot = other
@@ -176,12 +193,14 @@ class BsoPlayer(private val context: Context) {
         val uriStr = treeUri.toString()
         prefs.edit()
             .putString(prefKeyFolder(slot), uriStr)
+            .putString(prefKeySourceType(slot), SOURCE_FOLDER)
             .putBoolean(prefKeyEnabled(slot), true)
             .apply()
 
         if (slot == activeSlot) {
             folderUriString = uriStr
-            val count = populateMatchesForSlot(slot, foundFiles)
+            isZipSource = false
+            val count = populateMatchesForSlot(slot, foundFiles.mapValues { TrackSource.DocumentUri(it.value) })
             remasteredEnabled = true
             refreshPlaybackState()
             return FolderSelectionResult(accepted = true, matchedCount = count, totalCount = total)
@@ -189,15 +208,146 @@ class BsoPlayer(private val context: Context) {
         return FolderSelectionResult(accepted = true, matchedCount = targetMatches, totalCount = total)
     }
 
+    fun validateAndSetZipUri(
+        slot: GameSlot,
+        zipUri: Uri,
+        takePersistablePermission: Boolean = true
+    ): FolderSelectionResult {
+        val total = totalTracksFor(slot)
+        val foundEntries = scanZipOggEntries(zipUri)
+        if (foundEntries.isEmpty()) {
+            return FolderSelectionResult(accepted = false, matchedCount = 0, totalCount = total)
+        }
+
+        val targetMatches = countMatchesForSlot(slot, foundEntries.keys)
+        var bestOtherSlot: GameSlot? = null
+        var bestOtherMatches = 0
+        for (other in GameSlot.values()) {
+            if (other == slot) continue
+            val m = countMatchesForSlot(other, foundEntries.keys)
+            if (m > bestOtherMatches) {
+                bestOtherMatches = m
+                bestOtherSlot = other
+            }
+        }
+
+        if (targetMatches == 0 || (bestOtherMatches > targetMatches && bestOtherMatches >= 2)) {
+            return FolderSelectionResult(
+                accepted = false,
+                matchedCount = targetMatches,
+                totalCount = total,
+                detectedOtherSlot = if (bestOtherMatches >= 2) bestOtherSlot else null
+            )
+        }
+
+        if (takePersistablePermission) {
+            try {
+                context.contentResolver.takePersistableUriPermission(
+                    zipUri,
+                    Intent.FLAG_GRANT_READ_URI_PERMISSION
+                )
+            } catch (_: SecurityException) {
+                // Si viene de un treeUri ya persistido, hereda el permiso del arbol padre.
+            }
+        }
+
+        val uriStr = zipUri.toString()
+        prefs.edit()
+            .putString(prefKeyFolder(slot), uriStr)
+            .putString(prefKeySourceType(slot), SOURCE_ZIP)
+            .putBoolean(prefKeyEnabled(slot), true)
+            .apply()
+
+        if (slot == activeSlot) {
+            folderUriString = uriStr
+            isZipSource = true
+            val count = populateMatchesForSlot(
+                slot,
+                foundEntries.mapValues { TrackSource.ZipEntrySource(zipUri, it.value) }
+            )
+            remasteredEnabled = true
+            refreshPlaybackState()
+            return FolderSelectionResult(accepted = true, matchedCount = count, totalCount = total)
+        }
+        return FolderSelectionResult(accepted = true, matchedCount = targetMatches, totalCount = total)
+    }
+
+    fun detectBestSlotForZipUri(zipUri: Uri): Pair<GameSlot, Int>? {
+        val foundEntries = scanZipOggEntries(zipUri)
+        if (foundEntries.isEmpty()) return null
+        return pickBestSlotFromKeys(foundEntries.keys)
+    }
+
+    fun detectBestSlotForSubdir(treeUri: Uri, subdirDocId: String): Pair<GameSlot, Int>? {
+        val foundFiles = mutableMapOf<String, Uri>()
+        try {
+            scanDirectoryDocuments(treeUri, subdirDocId, foundFiles, allowSubdirs = false)
+        } catch (_: Throwable) {
+            return null
+        }
+        if (foundFiles.isEmpty()) return null
+        return pickBestSlotFromKeys(foundFiles.keys)
+    }
+
+    fun setSubdirFromParentTree(slot: GameSlot, treeUri: Uri, subdirDocId: String): FolderSelectionResult {
+        val total = totalTracksFor(slot)
+        val foundFiles = mutableMapOf<String, Uri>()
+        try {
+            scanDirectoryDocuments(treeUri, subdirDocId, foundFiles, allowSubdirs = false)
+        } catch (_: Throwable) {
+            return FolderSelectionResult(accepted = false, matchedCount = 0, totalCount = total)
+        }
+        val targetMatches = countMatchesForSlot(slot, foundFiles.keys)
+        if (targetMatches == 0) {
+            return FolderSelectionResult(accepted = false, matchedCount = 0, totalCount = total)
+        }
+        // Guardamos treeUri padre + docId del subdirectorio para heredar el permiso persistente del árbol padre.
+        val uriStr = "${treeUri}##SUBDOC##${subdirDocId}"
+        prefs.edit()
+            .putString(prefKeyFolder(slot), uriStr)
+            .putString(prefKeySourceType(slot), SOURCE_FOLDER)
+            .putBoolean(prefKeyEnabled(slot), true)
+            .apply()
+        if (slot == activeSlot) {
+            folderUriString = uriStr
+            isZipSource = false
+            val count = populateMatchesForSlot(slot, foundFiles.mapValues { TrackSource.DocumentUri(it.value) })
+            remasteredEnabled = true
+            refreshPlaybackState()
+            return FolderSelectionResult(accepted = true, matchedCount = count, totalCount = total)
+        }
+        return FolderSelectionResult(accepted = true, matchedCount = targetMatches, totalCount = total)
+    }
+
+    private fun pickBestSlotFromKeys(keys: Set<String>): Pair<GameSlot, Int>? {
+        var bestSlot: GameSlot? = null
+        var bestMatches = 0
+        var secondMatches = 0
+        for (slot in GameSlot.values()) {
+            val m = countMatchesForSlot(slot, keys)
+            if (m > bestMatches) {
+                secondMatches = bestMatches
+                bestMatches = m
+                bestSlot = slot
+            } else if (m > secondMatches) {
+                secondMatches = m
+            }
+        }
+        if (bestSlot == null || bestMatches < 2 || bestMatches <= secondMatches) return null
+        return bestSlot to bestMatches
+    }
+
     fun clearFolder(slot: GameSlot) {
         prefs.edit()
             .remove(prefKeyFolder(slot))
+            .remove(prefKeySourceType(slot))
             .putBoolean(prefKeyEnabled(slot), false)
             .apply()
         if (slot == activeSlot) {
             folderUriString = null
+            isZipSource = false
             remasteredEnabled = false
-            matchedUris.clear()
+            matchedSources.clear()
             matchedTrackCount = 0
             stopActiveStream()
         }
@@ -266,7 +416,7 @@ class BsoPlayer(private val context: Context) {
     }
 
     fun hasMatchedTrack(trackId: Int): Boolean =
-        isSlotSupported(activeSlot) && trackId > 0 && matchedUris.containsKey(trackId)
+        isSlotSupported(activeSlot) && trackId > 0 && matchedSources.containsKey(trackId)
 
     fun shouldMuteOriginalBgm(trackId: Int): Boolean =
         remasteredEnabled && hasMatchedTrack(trackId)
@@ -394,8 +544,8 @@ class BsoPlayer(private val context: Context) {
                 stopActiveStreamLocked()
                 return
             }
-            val uri = matchedUris[trackId]
-            if (uri == null) {
+            val source = matchedSources[trackId]
+            if (source == null) {
                 stopActiveStreamLocked()
                 return
             }
@@ -403,7 +553,7 @@ class BsoPlayer(private val context: Context) {
             if (existing != null &&
                 existing.trackId == trackId &&
                 existing.changeSeq == changeSeq &&
-                existing.uri == uri &&
+                existing.source == source &&
                 existing.isAlive()
             ) {
                 existing.setVolume(effectiveVolume())
@@ -419,7 +569,7 @@ class BsoPlayer(private val context: Context) {
                 context = context,
                 trackId = trackId,
                 changeSeq = changeSeq,
-                uri = uri,
+                source = source,
                 defaultLoop = defaultLoop,
                 initialElapsedMs = resumeMs,
                 initialVolume = effectiveVolume(),
@@ -448,13 +598,28 @@ class BsoPlayer(private val context: Context) {
         prev?.stopAsync()
     }
 
+    private class ByteArrayMediaDataSource(private val data: ByteArray) : MediaDataSource() {
+        override fun readAt(position: Long, buffer: ByteArray, offset: Int, size: Int): Int {
+            if (position < 0L || position >= data.size) return -1
+            val remaining = (data.size - position).toInt()
+            val toRead = minOf(size, remaining)
+            System.arraycopy(data, position.toInt(), buffer, offset, toRead)
+            return toRead
+        }
+
+        override fun getSize(): Long = data.size.toLong()
+
+        override fun close() {}
+    }
+
     // Reproductor nativo OGG en streaming (MediaExtractor + MediaCodec + AudioTrack)
-    // con soporte exacto al sample para etiquetas Vorbis LOOPSTART / LOOPLENGTH / LOOPEND.
+    // con soporte exacto al sample para etiquetas Vorbis LOOPSTART / LOOPLENGTH / LOOPEND,
+    // tanto desde archivo .ogg directo como desde entrada dentro de un .zip.
     private class OggLoopStream(
         private val context: Context,
         val trackId: Int,
         val changeSeq: Int,
-        val uri: Uri,
+        val source: TrackSource,
         private val defaultLoop: Boolean,
         private val initialElapsedMs: Long,
         initialVolume: Float,
@@ -517,10 +682,25 @@ class BsoPlayer(private val context: Context) {
             var audioTrack: AudioTrack? = null
 
             try {
-                val loopMeta = readVorbisLoopMetadata(context, uri)
-
                 val ex = MediaExtractor()
-                ex.setDataSource(context, uri, null)
+                val loopMeta: LoopMetadata? = when (source) {
+                    is TrackSource.DocumentUri -> {
+                        val meta = readVorbisLoopMetadataFromUri(context, source.uri)
+                        if (stopRequested) return
+                        ex.setDataSource(context, source.uri, null)
+                        meta
+                    }
+                    is TrackSource.ZipEntrySource -> {
+                        val entryBytes = readZipEntryBytes(context, source.zipUri, source.entryName)
+                        if (entryBytes == null || entryBytes.isEmpty() || stopRequested) {
+                            ex.release()
+                            return
+                        }
+                        val meta = readVorbisLoopMetadataFromBytes(entryBytes, minOf(entryBytes.size, 16384))
+                        ex.setDataSource(ByteArrayMediaDataSource(entryBytes))
+                        meta
+                    }
+                }
                 extractor = ex
 
                 var trackIdx = -1
@@ -838,7 +1018,36 @@ class BsoPlayer(private val context: Context) {
             }
         }
 
-        private fun readVorbisLoopMetadata(context: Context, uri: Uri): LoopMetadata? {
+        private fun readZipEntryBytes(context: Context, zipUri: Uri, targetEntryName: String): ByteArray? {
+            return try {
+                context.contentResolver.openInputStream(zipUri)?.use { raw ->
+                    ZipInputStream(raw.buffered(32768)).use { zis ->
+                        var entry = zis.nextEntry
+                        while (entry != null && !stopRequested) {
+                            if (!entry.isDirectory && entry.name == targetEntryName) {
+                                val out = ByteArrayOutputStream(
+                                    if (entry.size in 1L..32_000_000L) entry.size.toInt() else 65536
+                                )
+                                val buf = ByteArray(16384)
+                                while (!stopRequested) {
+                                    val n = zis.read(buf)
+                                    if (n <= 0) break
+                                    out.write(buf, 0, n)
+                                }
+                                return if (stopRequested) null else out.toByteArray()
+                            }
+                            zis.closeEntry()
+                            entry = zis.nextEntry
+                        }
+                    }
+                }
+                null
+            } catch (_: Throwable) {
+                null
+            }
+        }
+
+        private fun readVorbisLoopMetadataFromUri(context: Context, uri: Uri): LoopMetadata? {
             val headerBytes = ByteArray(16384)
             var totalRead = 0
             try {
@@ -852,6 +1061,10 @@ class BsoPlayer(private val context: Context) {
             } catch (_: Throwable) {
                 return null
             }
+            return readVorbisLoopMetadataFromBytes(headerBytes, totalRead)
+        }
+
+        private fun readVorbisLoopMetadataFromBytes(headerBytes: ByteArray, totalRead: Int): LoopMetadata? {
             if (totalRead < 64) return null
 
             // 1) Identificacion Vorbis: 0x01 "vorbis" -> sampleRate en offset +12 (uint32 LE)
@@ -929,34 +1142,36 @@ class BsoPlayer(private val context: Context) {
         GameSlot.LIGHT_CRUSADER -> LIGHT_CRUSADER_TRACKS
     }
 
-    private fun countMatchesForSlot(slot: GameSlot, foundFiles: Map<String, Uri>): Int {
+    private fun countMatchesForSlot(slot: GameSlot, foundKeys: Set<String>): Int {
         var count = 0
         for (spec in specsForSlot(slot)) {
-            var uri = foundFiles[normalizeTrackName(spec.canonicalName)]
-            if (uri == null) {
+            var matched = foundKeys.contains(normalizeTrackName(spec.canonicalName))
+            if (!matched) {
                 for (alias in spec.aliases) {
-                    uri = foundFiles[normalizeTrackName(alias)]
-                    if (uri != null) break
+                    if (foundKeys.contains(normalizeTrackName(alias))) {
+                        matched = true
+                        break
+                    }
                 }
             }
-            if (uri != null) count++
+            if (matched) count++
         }
         return count
     }
 
-    private fun populateMatchesForSlot(slot: GameSlot, foundFiles: Map<String, Uri>): Int {
-        matchedUris.clear()
+    private fun populateMatchesForSlot(slot: GameSlot, foundSources: Map<String, TrackSource>): Int {
+        matchedSources.clear()
         var count = 0
         for (spec in specsForSlot(slot)) {
-            var uri = foundFiles[normalizeTrackName(spec.canonicalName)]
-            if (uri == null) {
+            var src = foundSources[normalizeTrackName(spec.canonicalName)]
+            if (src == null) {
                 for (alias in spec.aliases) {
-                    uri = foundFiles[normalizeTrackName(alias)]
-                    if (uri != null) break
+                    src = foundSources[normalizeTrackName(alias)]
+                    if (src != null) break
                 }
             }
-            if (uri != null) {
-                matchedUris[spec.id] = uri
+            if (src != null) {
+                matchedSources[spec.id] = src
                 count++
             }
         }
@@ -964,19 +1179,68 @@ class BsoPlayer(private val context: Context) {
         return count
     }
 
-    private fun rescanFolderSync(slot: GameSlot, treeUri: Uri): Int {
-        matchedUris.clear()
+    private fun rescanZipSync(slot: GameSlot, zipUri: Uri): Int {
+        matchedSources.clear()
+        matchedTrackCount = 0
+        val foundEntries = scanZipOggEntries(zipUri)
+        if (foundEntries.isEmpty()) return 0
+        return populateMatchesForSlot(
+            slot,
+            foundEntries.mapValues { TrackSource.ZipEntrySource(zipUri, it.value) }
+        )
+    }
+
+    private fun scanZipOggEntries(zipUri: Uri): Map<String, String> {
+        val out = mutableMapOf<String, String>()
+        try {
+            context.contentResolver.openInputStream(zipUri)?.use { raw ->
+                ZipInputStream(raw.buffered(32768)).use { zis ->
+                    var entry = zis.nextEntry
+                    while (entry != null) {
+                        if (!entry.isDirectory) {
+                            val fullName = entry.name
+                            val slashIdx = maxOf(fullName.lastIndexOf('/'), fullName.lastIndexOf('\\'))
+                            val baseName = if (slashIdx >= 0) fullName.substring(slashIdx + 1) else fullName
+                            if (!baseName.startsWith("._") && baseName.lowercase(Locale.US).endsWith(".ogg")) {
+                                val stem = baseName.substring(0, baseName.length - 4)
+                                val norm = normalizeTrackName(stem)
+                                if (!out.containsKey(norm)) {
+                                    out[norm] = fullName
+                                }
+                            }
+                        }
+                        zis.closeEntry()
+                        entry = zis.nextEntry
+                    }
+                }
+            }
+        } catch (_: Throwable) {
+        }
+        return out
+    }
+
+    private fun rescanFolderSync(slot: GameSlot, rawUriOrSubdoc: Uri): Int {
+        matchedSources.clear()
         matchedTrackCount = 0
 
         val foundFiles = mutableMapOf<String, Uri>()
+        val rawStr = rawUriOrSubdoc.toString()
         try {
-            val rootDocId = DocumentsContract.getTreeDocumentId(treeUri)
-            scanDirectoryDocuments(treeUri, rootDocId, foundFiles, allowSubdirs = true)
+            val subMarker = "##SUBDOC##"
+            val markerIdx = rawStr.indexOf(subMarker)
+            if (markerIdx > 0) {
+                val parentTreeUri = Uri.parse(rawStr.substring(0, markerIdx))
+                val subDocId = rawStr.substring(markerIdx + subMarker.length)
+                scanDirectoryDocuments(parentTreeUri, subDocId, foundFiles, allowSubdirs = false)
+            } else {
+                val rootDocId = DocumentsContract.getTreeDocumentId(rawUriOrSubdoc)
+                scanDirectoryDocuments(rawUriOrSubdoc, rootDocId, foundFiles, allowSubdirs = true)
+            }
         } catch (_: Throwable) {
             return 0
         }
 
-        return populateMatchesForSlot(slot, foundFiles)
+        return populateMatchesForSlot(slot, foundFiles.mapValues { TrackSource.DocumentUri(it.value) })
     }
 
     private fun scanDirectoryDocuments(
@@ -1044,9 +1308,12 @@ class BsoPlayer(private val context: Context) {
     private fun prefKeyVolume(slot: GameSlot): String =
         if (slot == GameSlot.STORY_OF_THOR) "bso_volume_v3_${slot.gameId}" else "bso_volume_v2_${slot.gameId}"
     private fun prefKeyFolder(slot: GameSlot): String = "bso_folder_${slot.gameId}"
+    private fun prefKeySourceType(slot: GameSlot): String = "bso_source_type_${slot.gameId}"
 
     companion object {
         private const val PREFS_NAME = "soleil_prefs"
+        private const val SOURCE_FOLDER = "folder"
+        private const val SOURCE_ZIP = "zip"
         private const val DEFAULT_VOLUME_PERCENT = 40
         private const val DEFAULT_THOR_VOLUME_PERCENT = 35
         private val REGEX_TRACK_PREFIX = Regex("^\\d{1,2}\\s*[-._)]\\s*")

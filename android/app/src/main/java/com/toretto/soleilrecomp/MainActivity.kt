@@ -10,6 +10,7 @@ import android.graphics.drawable.GradientDrawable
 import android.net.Uri
 import android.os.Build
 import android.os.Bundle
+import android.provider.DocumentsContract
 import android.text.TextUtils
 import android.util.DisplayMetrics
 import android.util.TypedValue
@@ -29,7 +30,10 @@ import android.widget.ScrollView
 import android.widget.SeekBar
 import android.widget.TextView
 import android.widget.Toast
+import java.io.ByteArrayOutputStream
 import java.io.File
+import java.util.Locale
+import java.util.zip.ZipInputStream
 
 class MainActivity : Activity() {
 
@@ -321,7 +325,7 @@ class MainActivity : Activity() {
         applySystemBarsVisibility(true)
         rootFrame.post {
             if (!isFinishing && !isDestroyed) {
-                checkInitialControlSetup()
+                checkInitialFirstRunSetup()
             }
         }
     }
@@ -2773,6 +2777,292 @@ class MainActivity : Activity() {
             .apply()
     }
 
+    private fun isInitialPackDone(): Boolean =
+        getSharedPreferences(PREFS_NAME, MODE_PRIVATE)
+            .getBoolean(KEY_INITIAL_PACK_DONE, false)
+
+    private fun markInitialPackDone() {
+        getSharedPreferences(PREFS_NAME, MODE_PRIVATE)
+            .edit()
+            .putBoolean(KEY_INITIAL_PACK_DONE, true)
+            .apply()
+    }
+
+    private fun hasAnySavedRom(): Boolean =
+        GameSlot.values().any { savedRomFile(it).exists() && savedRomFile(it).length() > 0L }
+
+    private fun checkInitialFirstRunSetup() {
+        if (!isInitialPackDone() && !hasAnySavedRom()) {
+            showInitialPackWelcomeDialog()
+            return
+        }
+        checkInitialControlSetup()
+    }
+
+    private fun showInitialPackWelcomeDialog() {
+        GrimoireDialog.showConfirm(
+            activity = this,
+            title = "Bienvenida · Sol, Luz y Leyenda",
+            message = "Selecciona la carpeta donde guardas las 3 ROMs (.md / .bin / .gen / .smd) y las 3 BSO remasterizadas (en archivos .zip o carpetas).\n\nLa app detectará y asignará cada juego automáticamente para dejar todo listo para jugar.",
+            confirmLabel = "Elegir carpeta",
+            cancelLabel = "Hacerlo manual",
+            mandatory = true,
+            onCancel = {
+                markInitialPackDone()
+                checkInitialControlSetup()
+            },
+            onConfirm = {
+                openInitialPackFolderPicker()
+            }
+        )
+    }
+
+    private fun openInitialPackFolderPicker() {
+        val intent = Intent(Intent.ACTION_OPEN_DOCUMENT_TREE).apply {
+            addFlags(
+                Intent.FLAG_GRANT_READ_URI_PERMISSION or
+                    Intent.FLAG_GRANT_PERSISTABLE_URI_PERMISSION
+            )
+        }
+        try {
+            @Suppress("DEPRECATION")
+            startActivityForResult(intent, REQUEST_PICK_PACK_FOLDER)
+        } catch (e: Exception) {
+            Toast.makeText(
+                this,
+                "No se pudo abrir el selector de carpetas: ${e.message}",
+                Toast.LENGTH_LONG
+            ).show()
+            markInitialPackDone()
+            checkInitialControlSetup()
+        }
+    }
+
+    private fun extractRomFromZipUri(zipUri: Uri): ByteArray? {
+        return try {
+            contentResolver.openInputStream(zipUri)?.use { raw ->
+                ZipInputStream(raw.buffered(32768)).use { zis ->
+                    var entry = zis.nextEntry
+                    while (entry != null) {
+                        if (!entry.isDirectory) {
+                            val lower = entry.name.lowercase(Locale.US)
+                            val isRomExt = lower.endsWith(".md") || lower.endsWith(".bin") ||
+                                lower.endsWith(".gen") || lower.endsWith(".smd")
+                            if (isRomExt && entry.size <= 16_000_000L) {
+                                val out = ByteArrayOutputStream()
+                                val buf = ByteArray(16384)
+                                var total = 0
+                                while (true) {
+                                    val n = zis.read(buf)
+                                    if (n <= 0) break
+                                    total += n
+                                    if (total > 16_000_000) return null
+                                    out.write(buf, 0, n)
+                                }
+                                return out.toByteArray()
+                            }
+                        }
+                        zis.closeEntry()
+                        entry = zis.nextEntry
+                    }
+                }
+            }
+            null
+        } catch (_: Throwable) {
+            null
+        }
+    }
+
+    private fun importFullPackFromTreeUri(treeUri: Uri) {
+        try {
+            contentResolver.takePersistableUriPermission(
+                treeUri,
+                Intent.FLAG_GRANT_READ_URI_PERMISSION
+            )
+        } catch (_: SecurityException) {
+            // Algunos proveedores no soportan permisos persistentes
+        }
+
+        val progress = GrimoireDialog.showProgress(
+            activity = this,
+            title = "Importando archivos...",
+            message = "Escaneando carpeta en busca de las 3 ROMs y las 3 BSO remasterizadas.\n\nPor favor, espera unos segundos..."
+        )
+
+        Thread({
+            val romsImported = mutableSetOf<GameSlot>()
+            val bsoImported = mutableMapOf<GameSlot, Pair<Int, Int>>()
+
+            data class DocItem(val docId: String, val name: String, val mime: String?, val size: Long)
+
+            fun listChildren(parentDocId: String): List<DocItem> {
+                val out = mutableListOf<DocItem>()
+                val childrenUri = DocumentsContract.buildChildDocumentsUriUsingTree(treeUri, parentDocId)
+                val projection = arrayOf(
+                    DocumentsContract.Document.COLUMN_DOCUMENT_ID,
+                    DocumentsContract.Document.COLUMN_DISPLAY_NAME,
+                    DocumentsContract.Document.COLUMN_MIME_TYPE,
+                    DocumentsContract.Document.COLUMN_SIZE
+                )
+                try {
+                    contentResolver.query(childrenUri, projection, null, null, null)?.use { cursor ->
+                        val idCol = cursor.getColumnIndex(DocumentsContract.Document.COLUMN_DOCUMENT_ID)
+                        val nameCol = cursor.getColumnIndex(DocumentsContract.Document.COLUMN_DISPLAY_NAME)
+                        val mimeCol = cursor.getColumnIndex(DocumentsContract.Document.COLUMN_MIME_TYPE)
+                        val sizeCol = cursor.getColumnIndex(DocumentsContract.Document.COLUMN_SIZE)
+                        while (cursor.moveToNext()) {
+                            val docId = if (idCol >= 0) cursor.getString(idCol) else null
+                            val name = if (nameCol >= 0) cursor.getString(nameCol) else null
+                            val mime = if (mimeCol >= 0) cursor.getString(mimeCol) else null
+                            val size = if (sizeCol >= 0 && !cursor.isNull(sizeCol)) cursor.getLong(sizeCol) else -1L
+                            if (!docId.isNullOrEmpty() && !name.isNullOrEmpty()) {
+                                out.add(DocItem(docId, name, mime, size))
+                            }
+                        }
+                    }
+                } catch (_: Throwable) {
+                }
+                return out
+            }
+
+            fun processItems(items: List<DocItem>, depth: Int) {
+                val subdirs = mutableListOf<DocItem>()
+                for (item in items) {
+                    if (item.mime == DocumentsContract.Document.MIME_TYPE_DIR) {
+                        subdirs.add(item)
+                        continue
+                    }
+                    val lower = item.name.lowercase(Locale.US)
+                    val fileUri = DocumentsContract.buildDocumentUriUsingTree(treeUri, item.docId)
+
+                    val isRomFile = lower.endsWith(".md") || lower.endsWith(".bin") ||
+                        lower.endsWith(".gen") || lower.endsWith(".smd")
+                    if (isRomFile && (item.size <= 0L || item.size <= 16_000_000L)) {
+                        try {
+                            val bytes = contentResolver.openInputStream(fileUri)?.use { it.readBytes() }
+                            if (bytes != null && bytes.isNotEmpty()) {
+                                val (valid, slot) = detectMegaDriveRomSlot(bytes)
+                                if (valid && slot != null && !romsImported.contains(slot)) {
+                                    savedRomFile(slot).writeBytes(bytes)
+                                    romsImported.add(slot)
+                                }
+                            }
+                        } catch (_: Throwable) {
+                        }
+                        continue
+                    }
+
+                    if (lower.endsWith(".zip")) {
+                        // 1) Comprobar si es una BSO en .zip
+                        val detectedBso = bsoPlayer.detectBestSlotForZipUri(fileUri)
+                        if (detectedBso != null) {
+                            val (slot, _) = detectedBso
+                            if (!bsoImported.containsKey(slot)) {
+                                val res = bsoPlayer.validateAndSetZipUri(
+                                    slot = slot,
+                                    zipUri = fileUri,
+                                    takePersistablePermission = false
+                                )
+                                if (res.accepted) {
+                                    bsoImported[slot] = res.matchedCount to res.totalCount
+                                }
+                            }
+                            continue
+                        }
+                        // 2) Si es un .zip pequeño (< 16 MB), comprobar si contiene una ROM Mega Drive
+                        if (item.size <= 0L || item.size <= 16_000_000L) {
+                            val romBytes = extractRomFromZipUri(fileUri)
+                            if (romBytes != null && romBytes.isNotEmpty()) {
+                                val (valid, slot) = detectMegaDriveRomSlot(romBytes)
+                                if (valid && slot != null && !romsImported.contains(slot)) {
+                                    savedRomFile(slot).writeBytes(romBytes)
+                                    romsImported.add(slot)
+                                }
+                            }
+                        }
+                    }
+                }
+
+                // Revisar subcarpetas (por si las BSO vienen en carpetas de .ogg o las ROMs en subcarpetas)
+                if (depth < 1) {
+                    for (sub in subdirs) {
+                        val detectedSubBso = bsoPlayer.detectBestSlotForSubdir(treeUri, sub.docId)
+                        if (detectedSubBso != null) {
+                            val (slot, _) = detectedSubBso
+                            if (!bsoImported.containsKey(slot)) {
+                                val res = bsoPlayer.setSubdirFromParentTree(slot, treeUri, sub.docId)
+                                if (res.accepted) {
+                                    bsoImported[slot] = res.matchedCount to res.totalCount
+                                }
+                            }
+                        } else {
+                            processItems(listChildren(sub.docId), depth + 1)
+                        }
+                    }
+                }
+            }
+
+            try {
+                val rootDocId = DocumentsContract.getTreeDocumentId(treeUri)
+                processItems(listChildren(rootDocId), depth = 0)
+            } catch (_: Throwable) {
+            }
+
+            runOnUiThread {
+                if (isFinishing || isDestroyed) return@runOnUiThread
+                try {
+                    progress.dismiss()
+                } catch (_: Throwable) {
+                }
+                refreshLauncherCards()
+
+                val lines = buildString {
+                    for (slot in GameSlot.values()) {
+                        val hasRom = romsImported.contains(slot) || savedRomFile(slot).exists()
+                        val bsoInfo = bsoImported[slot]
+                        val romTag = if (hasRom) "✓ ROM" else "✗ Sin ROM"
+                        val bsoTag = when {
+                            bsoInfo != null -> "✓ BSO (${bsoInfo.first}/${bsoInfo.second})"
+                            bsoPlayer.hasFolderConfigured(slot) -> "✓ BSO"
+                            else -> "— Sin BSO"
+                        }
+                        append("${slot.title}: $romTag · $bsoTag\n")
+                    }
+                }.trim()
+
+                val foundAnything = romsImported.isNotEmpty() || bsoImported.isNotEmpty()
+                if (!foundAnything) {
+                    GrimoireDialog.showConfirm(
+                        activity = this,
+                        title = "No se encontraron archivos",
+                        message = "No se detectaron ROMs ni BSO válidas en esa carpeta.\n\n¿Quieres elegir otra carpeta o continuar al Launcher para configurarlo manualmente?",
+                        confirmLabel = "Elegir otra",
+                        cancelLabel = "Ir al Launcher",
+                        mandatory = true,
+                        onCancel = {
+                            markInitialPackDone()
+                            checkInitialControlSetup()
+                        },
+                        onConfirm = {
+                            openInitialPackFolderPicker()
+                        }
+                    )
+                } else {
+                    markInitialPackDone()
+                    GrimoireDialog.showNotice(
+                        activity = this,
+                        title = "Importación completada",
+                        message = "$lines\n\nTodo queda asignado en su sitio. Puedes cambiar cualquier ROM o BSO después desde el Launcher.",
+                        buttonLabel = "Continuar",
+                        mandatory = true
+                    ) {
+                        checkInitialControlSetup()
+                    }
+                }
+            }
+        }, "SoleilPackImporter").start()
+    }
+
     private fun checkInitialControlSetup() {
         if (isInitialControlsMapped()) return
         GrimoireDialog.showNotice(
@@ -3685,6 +3975,60 @@ class MainActivity : Activity() {
                 ).show()
                 openBsoDialogForSlot(targetSlot)
             }
+        } else if (requestCode == REQUEST_PICK_BSO_ZIP && resultCode == RESULT_OK) {
+            val zipUri = data?.data
+            if (zipUri != null) {
+                val targetSlot = pendingBsoPickerSlot
+                val progress = GrimoireDialog.showProgress(
+                    activity = this,
+                    title = "Analizando BSO (.zip)...",
+                    message = "Comprobando las pistas .ogg de ${targetSlot.title}..."
+                )
+                Thread({
+                    val res = bsoPlayer.validateAndSetZipUri(targetSlot, zipUri)
+                    runOnUiThread {
+                        if (isFinishing || isDestroyed) return@runOnUiThread
+                        try {
+                            progress.dismiss()
+                        } catch (_: Throwable) {
+                        }
+                        if (!res.accepted) {
+                            val other = res.detectedOtherSlot
+                            val errorMsg = if (other != null) {
+                                "Has seleccionado el archivo .zip de BSO de ${other.title}, no el de ${targetSlot.title}.\n\nElige el .zip correcto con las pistas .ogg de ${targetSlot.title}."
+                            } else {
+                                "No se encontraron pistas .ogg válidas de ${targetSlot.title} dentro de ese archivo .zip."
+                            }
+                            GrimoireDialog.showNotice(
+                                activity = this,
+                                title = "Archivo BSO incorrecto",
+                                message = errorMsg,
+                                buttonLabel = "Entendido"
+                            )
+                            return@runOnUiThread
+                        }
+                        if (!isLauncherVisible && targetSlot == activeSlot) {
+                            syncBsoMuteImmediate()
+                            updateBsoButton()
+                        } else {
+                            refreshLauncherCards()
+                        }
+                        Toast.makeText(
+                            this,
+                            "BSO (.zip) de ${targetSlot.title} lista (${res.matchedCount}/${res.totalCount} pistas .ogg).",
+                            Toast.LENGTH_LONG
+                        ).show()
+                        openBsoDialogForSlot(targetSlot)
+                    }
+                }, "SoleilBsoZipValidator").start()
+            }
+        } else if (requestCode == REQUEST_PICK_PACK_FOLDER) {
+            val treeUri = if (resultCode == RESULT_OK) data?.data else null
+            if (treeUri != null) {
+                importFullPackFromTreeUri(treeUri)
+            } else if (!isInitialPackDone()) {
+                showInitialPackWelcomeDialog()
+            }
         } else if (requestCode == REQUEST_PICK_AVATAR && resultCode == RESULT_OK) {
             val uri = data?.data
             if (uri != null) {
@@ -3758,6 +4102,32 @@ class MainActivity : Activity() {
             Color.parseColor(if (activeRemastered) "#4ADE80" else TrinidadTheme.TEXT_IVORY)
         )
         bsoButton.background = TrinidadTheme.grimoireActionRowDrawable(this, selected = false)
+    }
+
+    private fun openBsoZipPicker(slot: GameSlot = activeSlot) {
+        pendingBsoPickerSlot = slot
+        val intent = Intent(Intent.ACTION_OPEN_DOCUMENT).apply {
+            addCategory(Intent.CATEGORY_OPENABLE)
+            type = "*/*"
+            putExtra(
+                Intent.EXTRA_MIME_TYPES,
+                arrayOf("application/zip", "application/x-zip-compressed", "application/octet-stream", "*/*")
+            )
+            addFlags(
+                Intent.FLAG_GRANT_READ_URI_PERMISSION or
+                    Intent.FLAG_GRANT_PERSISTABLE_URI_PERMISSION
+            )
+        }
+        try {
+            @Suppress("DEPRECATION")
+            startActivityForResult(intent, REQUEST_PICK_BSO_ZIP)
+        } catch (e: Exception) {
+            Toast.makeText(
+                this,
+                "No se pudo abrir el selector de archivos: ${e.message}",
+                Toast.LENGTH_LONG
+            ).show()
+        }
     }
 
     private fun openBsoFolderPicker(slot: GameSlot = activeSlot) {
@@ -3858,7 +4228,9 @@ class MainActivity : Activity() {
             val matched = bsoPlayer.matchedTrackCount
             val total = bsoPlayer.totalTrackCount
             val folderState = if (bsoPlayer.folderUriString.isNullOrBlank()) {
-                "Carpeta: sin seleccionar"
+                "Origen BSO: sin seleccionar (.zip o carpeta)"
+            } else if (bsoPlayer.isZipSource) {
+                "Archivo .zip activo: $matched / $total pistas .ogg detectadas"
             } else {
                 "Carpeta activa: $matched / $total pistas .ogg detectadas"
             }
@@ -3923,6 +4295,7 @@ class MainActivity : Activity() {
                 volLabel.text = "Volumen BSO: $next%  (◀ / ▶)"
             },
             hasFolder = hasFolder,
+            onPickZip = { openBsoZipPicker(slot) },
             onPickFolder = { openBsoFolderPicker(slot) },
             onClearFolder = {
                 bsoPlayer.clearFolder(slot)
@@ -5229,12 +5602,15 @@ class MainActivity : Activity() {
         private const val REQUEST_PICK_AVATAR = 1003
         private const val REQUEST_EXPORT_BACKUP = 1004
         private const val REQUEST_IMPORT_BACKUP = 1005
+        private const val REQUEST_PICK_BSO_ZIP = 1006
+        private const val REQUEST_PICK_PACK_FOLDER = 1007
         private const val PREFS_NAME = "soleil_prefs"
         private const val KEY_ASPECT_MODE_V2 = "aspect_mode_v2"
         private const val KEY_ASPECT_AUTO = "aspect_auto_v1"
         private const val KEY_LAST_SCREEN_ASPECT = "last_screen_aspect_v1"
         private const val KEY_VISUAL_FILTER = "visual_filter_v1"
         private const val KEY_HAPTIC_INTENSITY = "haptic_intensity_v1"
+        private const val KEY_INITIAL_PACK_DONE = "initial_pack_done_v1"
         private const val KEY_INITIAL_CONTROLS_MAPPED = "initial_controls_mapped_v1"
         private const val KEY_BIND_A = "bind_a"
         private const val KEY_BIND_B = "bind_b"
