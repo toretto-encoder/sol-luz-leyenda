@@ -219,34 +219,34 @@ object RetroShaders {
             vec2 uv = warped * 0.5 + 0.5;
             vec2 sampleUv = sharpUv(clamp(uv, 0.001, 0.999), uTexSize);
             vec2 dx = vec2(1.0 / uTexSize.x, 0.0);
-            vec3 cCenter = texture2D(uTexture, sampleUv).rgb;
-            vec3 cSide = 0.5 * (
+            mediump vec3 cCenter = texture2D(uTexture, sampleUv).rgb;
+            mediump vec3 cSide = 0.5 * (
                 texture2D(uTexture, clamp(sampleUv - dx, 0.001, 0.999)).rgb +
                 texture2D(uTexture, clamp(sampleUv + dx, 0.001, 0.999)).rgb
             );
-            vec3 lin = cCenter * cCenter * 0.84 + cSide * cSide * 0.16;
-            float luma = dot(lin, vec3(0.299, 0.587, 0.114));
+            mediump vec3 lin = cCenter * cCenter * 0.84 + cSide * cSide * 0.16;
+            mediump float luma = dot(lin, vec3(0.299, 0.587, 0.114));
 
             lin = mix(vec3(luma), lin, 1.07);
             lin *= vec3(1.03, 1.00, 0.96);
 
             float yFrac = fract(uv.y * uTexSize.y);
-            float beam = 0.5 - 0.5 * cos(yFrac * 6.2831853);
-            float darkFloor = mix(0.38, 0.74, sqrt(luma));
-            float scan = mix(darkFloor, 1.13, beam);
+            mediump float beam = 0.5 - 0.5 * cos(yFrac * 6.2831853);
+            mediump float darkFloor = mix(0.38, 0.74, sqrt(luma));
+            mediump float scan = mix(darkFloor, 1.13, beam);
             lin *= scan;
 
             float sub = mod(floor(gl_FragCoord.x), 3.0);
-            vec3 grille = (sub < 0.5) ? vec3(1.06, 0.97, 0.97)
-                        : (sub < 1.5) ? vec3(0.97, 1.06, 0.97)
-                                      : vec3(0.97, 0.97, 1.06);
+            mediump vec3 grille = (sub < 0.5) ? vec3(1.06, 0.97, 0.97)
+                                : (sub < 1.5) ? vec3(0.97, 1.06, 0.97)
+                                              : vec3(0.97, 0.97, 1.06);
             lin *= grille;
 
-            float vig = 1.0 - dot(warped, warped) * 0.10;
+            mediump float vig = 1.0 - dot(warped, warped) * 0.10;
             lin *= clamp(vig, 0.76, 1.0);
 
-            vec3 outCol = sqrt(clamp(lin, 0.0, 1.0));
-            float rim = smoothstep(-0.020, -0.005, dist) * (1.0 - smoothstep(-0.005, 0.003, dist));
+            mediump vec3 outCol = sqrt(clamp(lin, 0.0, 1.0));
+            mediump float rim = smoothstep(-0.020, -0.005, dist) * (1.0 - smoothstep(-0.005, 0.003, dist));
             outCol = outCol * tubeMask + vec3(0.09, 0.10, 0.12) * rim;
             gl_FragColor = vec4(outCol, 1.0);
         }
@@ -277,34 +277,34 @@ object RetroShaders {
             vec2 uv = warped * 0.5 + 0.5;
             vec2 sampleUv = sharpUv(clamp(uv, 0.001, 0.999), uTexSize);
             vec2 dx = vec2(1.0 / uTexSize.x, 0.0);
-            vec3 cCenter = texture2D(uTexture, sampleUv).rgb;
-            vec3 cSide = 0.5 * (
+            mediump vec3 cCenter = texture2D(uTexture, sampleUv).rgb;
+            mediump vec3 cSide = 0.5 * (
                 texture2D(uTexture, clamp(sampleUv - dx, 0.001, 0.999)).rgb +
                 texture2D(uTexture, clamp(sampleUv + dx, 0.001, 0.999)).rgb
             );
-            vec3 lin = cCenter * cCenter * 0.84 + cSide * cSide * 0.16;
-            float luma = dot(lin, vec3(0.299, 0.587, 0.114));
+            mediump vec3 lin = cCenter * cCenter * 0.84 + cSide * cSide * 0.16;
+            mediump float luma = dot(lin, vec3(0.299, 0.587, 0.114));
 
             lin = mix(vec3(luma), lin, 1.07);
             lin *= vec3(1.03, 1.00, 0.96);
 
             float yFrac = fract(uv.y * uTexSize.y);
-            float beam = 0.5 - 0.5 * cos(yFrac * 6.2831853);
-            float darkFloor = mix(0.38, 0.74, sqrt(luma));
-            float scan = mix(darkFloor, 1.13, beam);
+            mediump float beam = 0.5 - 0.5 * cos(yFrac * 6.2831853);
+            mediump float darkFloor = mix(0.38, 0.74, sqrt(luma));
+            mediump float scan = mix(darkFloor, 1.13, beam);
             lin *= scan;
 
             float sub = mod(floor(gl_FragCoord.x), 3.0);
-            vec3 grille = (sub < 0.5) ? vec3(1.06, 0.97, 0.97)
-                        : (sub < 1.5) ? vec3(0.97, 1.06, 0.97)
-                                      : vec3(0.97, 0.97, 1.06);
+            mediump vec3 grille = (sub < 0.5) ? vec3(1.06, 0.97, 0.97)
+                                : (sub < 1.5) ? vec3(0.97, 1.06, 0.97)
+                                              : vec3(0.97, 0.97, 1.06);
             lin *= grille;
 
-            float vig = 1.0 - dot(warped, warped) * 0.11;
+            mediump float vig = 1.0 - dot(warped, warped) * 0.11;
             lin *= clamp(vig, 0.74, 1.0);
 
-            vec3 outCol = sqrt(clamp(lin, 0.0, 1.0));
-            float rim = smoothstep(-0.020, -0.005, dist) * (1.0 - smoothstep(-0.005, 0.003, dist));
+            mediump vec3 outCol = sqrt(clamp(lin, 0.0, 1.0));
+            mediump float rim = smoothstep(-0.020, -0.005, dist) * (1.0 - smoothstep(-0.005, 0.003, dist));
             outCol = outCol * tubeMask + vec3(0.09, 0.10, 0.12) * rim;
             gl_FragColor = vec4(outCol, 1.0);
         }

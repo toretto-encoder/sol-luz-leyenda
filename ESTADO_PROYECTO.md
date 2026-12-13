@@ -1,6 +1,6 @@
 # Estado del Proyecto — Sol, Luz y Leyenda (Trilogía RPG Mega Drive para Android)
 
-> Última actualización: **Fase 9Q5 (Edición Definitiva «La Trinidad Dorada»: cierre inmediato del teclado al pulsar `Hecho`/`✓` en Perfil + botones del pie del Launcher en 2 filas a ancho completo con navegación orgánica 2D) lista para prueba final y auditoría de optimización**. Motor gráfico/audio de los 3 juegos 100 % intacto.
+> Última actualización: **Versión Final v1.0.0 (`versionCode = 151`, Fase 10 completada y verificada en consola Android: compilación Release ThinLTO + R8 + recursos WebP/MP3 optimizados, filtro Suavizado xBR-lite, validación estricta de ROM/BSO, configuración inicial de controles, Light Crusader en español sin pantalla SRAM y rendimiento 60 fps pulido al máximo)**. Motor gráfico/audio de los 3 juegos 100 % intacto.
 
 ## 1. ROMs locales analizadas (NUNCA suben a GitHub — bloqueadas en `.gitignore`)
 - **`rom_local/Soleil (Spain).md`**: `2 MB` (`GM MK-01182-00`, oct 1994), binario directo, Región `'E'` (PAL → motor a 60 Hz), 3 botones (`'J'`), SRAM `8 KB` (`0x200001–0x203FFF`), checksum `0x9878`.
@@ -1120,6 +1120,21 @@
      - Corregidos nombres y terminología oficial en castellano (*Malines* y *Tintín el Perro* en *Soleil*, eliminación de paréntesis/calcos en inglés y títulos claros para espadas/armaduras/guanteletes en *Light Crusader*).
      - Artefacto `sol-luz-leyenda-fase9q4-debug.apk` (`versionCode = 144`, `versionName = "1.0.40-fase9q4"`).
 
+- **Fase 9Q5–9Q6 (verificadas en Android):**
+  - Cierre inmediato del teclado virtual al pulsar `Hecho`/`✓` en Perfil (con campo siempre visible incluso en pantallas `1:1` como RG Rotate), pie del Launcher en 2 filas simétricas de ancho completo con navegación 2D orgánica, tarjeta de Perfil/Avatar Telegram en grande y retirada del truco de Velocidad Rápida en los 3 juegos.
+- **Fase 10 — Auditoría de optimización y pulido final (Pasadas 1 y 2, `v1.0.43`–`v1.0.0`, verificada en Android):**
+  1. **Compilación Release optimizada (`build.gradle.kts`, `proguard-rules.pro`, `CMakeLists.txt`, `android-apk.yml`):**
+     - `assembleRelease` con ThinLTO + `strip` en C++, R8 + `isShrinkResources = true` en Android/Kotlin y firma fija `debug-test.keystore` para actualizaciones limpias sin pérdida de datos.
+  2. **Optimización de motor nativo, audio, háptica y UI (`audio.cpp`, `jni_bridge.cpp`, `BsoPlayer.kt`, `HapticFeedbackManager.kt`, `TouchControlsView.kt`, `ViewportView.kt`, `RetroShaders.kt`, `AchievementHubDialog.kt`, `MainActivity.kt`):**
+     - Ring buffer PCM O(1) y copia contigua de framebuffer en C++, desbloqueo inmediato de `AudioTrack` en `BsoPlayer`, háptica asíncrona/cacheada con nivel **Media** por defecto, shaders `mediump` en CRT plano/curvo/curvo+, actualización diferencial de foco en `AchievementHubDialog`, SRAM asíncrona y validación segura de backups ZIP.
+  3. **Filtro Suavizado xBR-lite (`RetroShaders.kt`, `ViewportView.kt`):**
+     - Shader inteligente de pixel-art que suaviza diagonales y curvas a 45° sin emborronar ni alterar el dithering clásico de Mega Drive.
+  4. **Experiencia de primer arranque y validación estricta (`MainActivity.kt`, `BsoPlayer.kt`, `GrimoireDialog.kt`, `core/src/rom.cpp`, `core/src/memory_bus.cpp`, `core/src/vdp.cpp`):**
+     - Botón `B`/`Atrás` bloqueado en el Launcher (solo se sale con **Salir**), asistente inicial obligatorio de controles globales (sin Botón Mode, indicando `SELECT RECOMENDADO` en Abrir/Cerrar Menú), importación de ROM estricta por juego sin autoarranque, validación estricta de carpeta BSO con estado `"BSO lista"`, *Light Crusader* en **Español** por defecto sin pantalla `"SRAM inicializada"` en primer arranque y sin pastillas flotantes en la intro/créditos.
+  5. **Compresión de recursos del Launcher (`android/app/src/main/res/`):**
+     - Conversión de fondo, medallones e iconos a **WebP** y re-codificación optimizada de `launcher_theme.mp3` (ahorro de **4,62 MB** en recursos sin pérdida visual perceptible).
+     - Artefacto final **`sol-luz-leyenda-v1.0-release.apk`** (`versionCode = 151`, `versionName = "1.0.0"`).
+
 ## 3. Resumen del estado actual y hoja de ruta
 - **Launcher y juegos:** Pantalla **«Sol, Luz y Leyenda»** con *Soleil*, *The Story of Thor* y *Light Crusader* funcionando a 60 Hz, ROM y guardado SRAM independientes por juego (`soleil_save.srm`, `thor_save.srm`, `lightcrusader_save.srm`).
 - **Soleil (CERRADO DEFINITIVAMENTE AL 100 % — Fase 8O, commit `de1dd5a`):**
@@ -1134,7 +1149,7 @@
 - **Controles y rendimiento:** Hilo dedicado acoplado a VSync de 60 Hz, audio FM + PSG a 44.100 Hz estéreo, soporte físico y táctil de 3 y 6 botones (verificado en Retroid Pocket Classic `8:7`, Anbernic RG Rotate `1:1` y Retroid Pocket DUO `16:9`), remapeador `A/B/C` + `X/Y/Z/Mode`.
 - **Próximos pasos acordados (recta final de Fase 9 — Edición Definitiva «La Trinidad Dorada»):**
   - ✅ **Completados y verificados:** Diseño visual *La Trinidad Dorada* (Launcher adaptativo + Menú Grimorio + Controles globales y por juego + Mando Táctil Mega Drive + Pastilla flotante contextual + BSO navegable con mando, Fases 9A–9L), **Save States** con 5 ranuras/miniaturas/continuidad BSO (Fases 9M–9M2), **Música propia SUNO en el Launcher** + pastilla exacta en diálogos interactivos de *Light Crusader* (Fases 9M3–9M4), **Filtros visuales OpenGL ES 2.0 (7 modos por juego) + Vibración háptica contextual calibrada en los 3 juegos + fluidez 60 fps en Classic** (Fases 9N–9N13), **Sistema propio de logros offline** (156 logros oficiales RetroAchievements en castellano + capturas automáticas + timbre PlayStation + Perfil/Avatar Telegram + Tarjeta PNG compartible, Fases 9O–9O6) y **Backup `.sllbackup` entre consolas Android + blindaje anti-ráfaga de logros** (Fases 9P–9P2).
-  - 🚀 **Fase 9Q (en pruebas Android — Cierre Edición Definitiva «La Trinidad Dorada»):** Sección oficial **`✨ Trucos`** en el Menú Grimorio para los 3 juegos + píldora emergente `⚠ TRUCOS ACTIVOS · LOGROS DESACTIVADOS` + retirada final de `DEBUG_TOOLS_ENABLED`.
+  - ✅ **Proyecto completado — Versión Final v1.0.0 (`sol-luz-leyenda-v1.0-release.apk`):** Todas las fases (0 a 10) verificadas en hardware real (Retroid Pocket Classic `8:7`, Anbernic RG Rotate `1:1` y Retroid Pocket DUO `16:9`).
 
 ## 4. Notas técnicas
 - En este PC Windows no hay Java/C++/CMake locales; toda la compilación de APK ocurre en **GitHub Actions** (`ubuntu-latest`).

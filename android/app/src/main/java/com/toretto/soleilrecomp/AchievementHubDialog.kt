@@ -177,6 +177,19 @@ object AchievementHubDialog {
             loadedThumbs.clear()
         }
 
+        var lastFocusedRowIdx = -1
+
+        fun applyRowStyle(idx: Int, selected: Boolean) {
+            val row = rowViews.getOrNull(idx) ?: return
+            val def = displayedDefs.getOrNull(idx) ?: return
+            val unlocked = manager.isUnlocked(def.id)
+            row.background = TrinidadTheme.grimoireActionRowDrawable(
+                activity,
+                selected = selected,
+                accentHex = if (selected) TrinidadTheme.GOLD_BRIGHT else if (unlocked) def.game.accentHex else TrinidadTheme.GOLD_BORDER_IDLE
+            )
+        }
+
         fun refreshFocusVisuals() {
             // Botones superiores
             topButtons.forEachIndexed { idx, btn ->
@@ -218,19 +231,19 @@ object AchievementHubDialog {
                 )
             }
 
-            // Filas de logros
-            rowViews.forEachIndexed { idx, row ->
-                val def = displayedDefs.getOrNull(idx) ?: return@forEachIndexed
-                val unlocked = manager.isUnlocked(def.id)
-                val sel = (focusZone == 2 && listRowIdx == idx)
-                row.background = TrinidadTheme.grimoireActionRowDrawable(
-                    activity,
-                    selected = sel,
-                    accentHex = if (sel) TrinidadTheme.GOLD_BRIGHT else if (unlocked) def.game.accentHex else TrinidadTheme.GOLD_BORDER_IDLE
-                )
+            // Filas de logros (actualización diferencial: solo fila anterior y nueva)
+            val newFocusedRowIdx = if (focusZone == 2 && listRowIdx in rowViews.indices) listRowIdx else -1
+            if (lastFocusedRowIdx != newFocusedRowIdx) {
+                if (lastFocusedRowIdx in rowViews.indices) {
+                    applyRowStyle(lastFocusedRowIdx, false)
+                }
+                if (newFocusedRowIdx in rowViews.indices) {
+                    applyRowStyle(newFocusedRowIdx, true)
+                }
+                lastFocusedRowIdx = newFocusedRowIdx
             }
-            if (focusZone == 2 && listRowIdx in rowViews.indices) {
-                val target = rowViews[listRowIdx]
+            if (newFocusedRowIdx in rowViews.indices) {
+                val target = rowViews[newFocusedRowIdx]
                 target.post {
                     target.requestRectangleOnScreen(android.graphics.Rect(0, 0, target.width, target.height), false)
                 }
@@ -241,6 +254,7 @@ object AchievementHubDialog {
             recycleThumbs()
             listContainer.removeAllViews()
             rowViews.clear()
+            lastFocusedRowIdx = -1
 
             val filterGame = lockedGame ?: FILTER_TABS[currentTabIdx].second
             val rawList = if (filterGame == null) manager.getAllDefs() else manager.getDefsForGame(filterGame)
@@ -265,6 +279,11 @@ object AchievementHubDialog {
                     isFocusable = false
                     disableSystemHighlight(this)
                     alpha = if (unlocked) 1f else 0.72f
+                    background = TrinidadTheme.grimoireActionRowDrawable(
+                        activity,
+                        selected = false,
+                        accentHex = if (unlocked) def.game.accentHex else TrinidadTheme.GOLD_BORDER_IDLE
+                    )
                     setOnClickListener {
                         focusZone = 2
                         listRowIdx = idx

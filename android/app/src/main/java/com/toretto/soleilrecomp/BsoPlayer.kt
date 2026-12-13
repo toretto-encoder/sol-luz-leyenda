@@ -469,6 +469,8 @@ class BsoPlayer(private val context: Context) {
         private var targetVolume = initialVolume
         @Volatile
         private var running = false
+        @Volatile
+        private var activeAudioTrack: AudioTrack? = null
         private var thread: Thread? = null
 
         fun isAlive(): Boolean = running && !stopRequested
@@ -497,6 +499,14 @@ class BsoPlayer(private val context: Context) {
             synchronized(stateLock) {
                 stopRequested = true
                 stateLock.notifyAll()
+            }
+            val t = activeAudioTrack
+            if (t != null) {
+                try {
+                    t.pause()
+                    t.flush()
+                } catch (_: Throwable) {
+                }
             }
             thread?.interrupt()
         }
@@ -613,6 +623,7 @@ class BsoPlayer(private val context: Context) {
                 }
 
                 audioTrack = buildAudioTrack(sampleRate, channelCount)
+                activeAudioTrack = audioTrack
                 var lastAppliedVol = targetVolume
                 var trackIsPlaying = !paused
 
@@ -798,6 +809,7 @@ class BsoPlayer(private val context: Context) {
                             } catch (_: Throwable) {
                             }
                             audioTrack = buildAudioTrack(sampleRate, channelCount)
+                activeAudioTrack = audioTrack
                             lastAppliedVol = targetVolume
                             trackIsPlaying = !paused
                         }
@@ -807,6 +819,7 @@ class BsoPlayer(private val context: Context) {
                 // Si el archivo falla o se interrumpe al cambiar de sala, salir limpiamente
             } finally {
                 running = false
+                activeAudioTrack = null
                 try {
                     audioTrack?.pause()
                     audioTrack?.flush()
