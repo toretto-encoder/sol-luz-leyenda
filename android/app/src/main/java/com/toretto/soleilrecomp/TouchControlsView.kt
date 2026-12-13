@@ -12,10 +12,7 @@ import android.graphics.Shader
 import android.graphics.Typeface
 import android.view.MotionEvent
 import android.view.View
-import kotlin.math.cos
-import kotlin.math.hypot
 import kotlin.math.min
-import kotlin.math.sin
 
 /**
  * Controles táctiles inspirados en el mando oficial de 3 / 6 botones de Sega Mega Drive:
@@ -77,6 +74,24 @@ class TouchControlsView(
     private val menuHitRect = RectF()
     private var menuPressed = false
     private var currentMask = 0
+
+    // Shaders cacheados por layout para cero asignaciones en onDraw()
+    private var dpadOuterShader: RadialGradient? = null
+    private var dpadDiscShader: RadialGradient? = null
+    private var btnAShaderNormal: RadialGradient? = null
+    private var btnAShaderPressed: RadialGradient? = null
+    private var btnBShaderNormal: RadialGradient? = null
+    private var btnBShaderPressed: RadialGradient? = null
+    private var btnCShaderNormal: RadialGradient? = null
+    private var btnCShaderPressed: RadialGradient? = null
+    private var btnXShaderNormal: RadialGradient? = null
+    private var btnXShaderPressed: RadialGradient? = null
+    private var btnYShaderNormal: RadialGradient? = null
+    private var btnYShaderPressed: RadialGradient? = null
+    private var btnZShaderNormal: RadialGradient? = null
+    private var btnZShaderPressed: RadialGradient? = null
+    private var startShaderNormal: LinearGradient? = null
+    private var startShaderPressed: LinearGradient? = null
 
     fun setSixButtonMode(enabled: Boolean) {
         if (sixButtonMode == enabled) {
@@ -194,7 +209,51 @@ class TouchControlsView(
 
         labelPaint.textSize = btnRadius * 0.70f
         smallLabelPaint.textSize = (btnRadius * 0.34f).coerceIn(13f, 22f)
+
+        // Precalcular degradados para evitar asignaciones nativas en cada onDraw()
+        if (dpadRadius > 0f) {
+            dpadOuterShader = RadialGradient(
+                dpadCx, dpadCy - dpadRadius * 0.25f, dpadRadius * 1.15f,
+                DPAD_OUTER_COLORS, DPAD_OUTER_STOPS, Shader.TileMode.CLAMP
+            )
+            dpadDiscShader = RadialGradient(
+                dpadCx - dpadRadius * 0.18f, dpadCy - dpadRadius * 0.22f, dpadRadius * 0.95f,
+                DPAD_DISC_COLORS, DPAD_DISC_STOPS, Shader.TileMode.CLAMP
+            )
+        }
+        if (btnRadius > 0f) {
+            btnAShaderNormal = makeBtnShader(btnAx, btnAy, btnRadius, BTN_BOTTOM_COLORS)
+            btnAShaderPressed = makeBtnShader(btnAx, btnAy, btnRadius, BTN_PRESSED_COLORS)
+            btnBShaderNormal = makeBtnShader(btnBx, btnBy, btnRadius, BTN_BOTTOM_COLORS)
+            btnBShaderPressed = makeBtnShader(btnBx, btnBy, btnRadius, BTN_PRESSED_COLORS)
+            btnCShaderNormal = makeBtnShader(btnCx, btnCy, btnRadius, BTN_BOTTOM_COLORS)
+            btnCShaderPressed = makeBtnShader(btnCx, btnCy, btnRadius, BTN_PRESSED_COLORS)
+        }
+        if (sixButtonMode && topBtnRadius > 0f) {
+            btnXShaderNormal = makeBtnShader(btnXx, btnXy, topBtnRadius, BTN_TOP_COLORS)
+            btnXShaderPressed = makeBtnShader(btnXx, btnXy, topBtnRadius, BTN_PRESSED_COLORS)
+            btnYShaderNormal = makeBtnShader(btnYx, btnYy, topBtnRadius, BTN_TOP_COLORS)
+            btnYShaderPressed = makeBtnShader(btnYx, btnYy, topBtnRadius, BTN_PRESSED_COLORS)
+            btnZShaderNormal = makeBtnShader(btnZx, btnZy, topBtnRadius, BTN_TOP_COLORS)
+            btnZShaderPressed = makeBtnShader(btnZx, btnZy, topBtnRadius, BTN_PRESSED_COLORS)
+        }
+        if (startRect.height() > 0f) {
+            startShaderNormal = LinearGradient(
+                startRect.left, startRect.top, startRect.left, startRect.bottom,
+                START_NORMAL_COLORS, null, Shader.TileMode.CLAMP
+            )
+            startShaderPressed = LinearGradient(
+                startRect.left, startRect.top, startRect.left, startRect.bottom,
+                START_PRESSED_COLORS, null, Shader.TileMode.CLAMP
+            )
+        }
     }
+
+    private fun makeBtnShader(cx: Float, cy: Float, radius: Float, colors: IntArray): RadialGradient =
+        RadialGradient(
+            cx - radius * 0.25f, cy - radius * 0.30f, radius * 1.15f,
+            colors, BTN_STOPS, Shader.TileMode.CLAMP
+        )
 
     override fun onTouchEvent(event: MotionEvent): Boolean {
         val action = event.actionMasked
@@ -267,8 +326,10 @@ class TouchControlsView(
 
         val dx = x - dpadCx
         val dy = y - dpadCy
-        val distDpad = hypot(dx, dy)
-        if (distDpad <= dpadRadius * 1.35f && distDpad >= dpadRadius * 0.16f) {
+        val distDpadSq = dx * dx + dy * dy
+        val maxDpadR = dpadRadius * 1.35f
+        val minDpadR = dpadRadius * 0.16f
+        if (distDpadSq <= maxDpadR * maxDpadR && distDpadSq >= minDpadR * minDpadR) {
             val dead = dpadRadius * 0.26f
             if (dx < -dead) mask = mask or PadBits.LEFT
             if (dx > dead) mask = mask or PadBits.RIGHT
@@ -277,20 +338,28 @@ class TouchControlsView(
         }
 
         val hitR = btnRadius * (if (sixButtonMode) 1.15f else 1.25f)
-        if (hypot(x - btnAx, y - btnAy) <= hitR) mask = mask or PadBits.A
-        if (hypot(x - btnBx, y - btnBy) <= hitR) mask = mask or PadBits.B
-        if (hypot(x - btnCx, y - btnCy) <= hitR) mask = mask or PadBits.C
+        val hitRSq = hitR * hitR
+        if (distSq(x, y, btnAx, btnAy) <= hitRSq) mask = mask or PadBits.A
+        if (distSq(x, y, btnBx, btnBy) <= hitRSq) mask = mask or PadBits.B
+        if (distSq(x, y, btnCx, btnCy) <= hitRSq) mask = mask or PadBits.C
 
         if (sixButtonMode) {
             val topHitR = topBtnRadius * 1.22f
-            if (hypot(x - btnXx, y - btnXy) <= topHitR) mask = mask or PadBits.X
-            if (hypot(x - btnYx, y - btnYy) <= topHitR) mask = mask or PadBits.Y
-            if (hypot(x - btnZx, y - btnZy) <= topHitR) mask = mask or PadBits.Z
+            val topHitRSq = topHitR * topHitR
+            if (distSq(x, y, btnXx, btnXy) <= topHitRSq) mask = mask or PadBits.X
+            if (distSq(x, y, btnYx, btnYy) <= topHitRSq) mask = mask or PadBits.Y
+            if (distSq(x, y, btnZx, btnZy) <= topHitRSq) mask = mask or PadBits.Z
         }
 
         if (startRect.contains(x, y)) mask = mask or PadBits.START
 
         return mask
+    }
+
+    private fun distSq(x1: Float, y1: Float, x2: Float, y2: Float): Float {
+        val dx = x1 - x2
+        val dy = y1 - y2
+        return dx * dx + dy * dy
     }
 
     override fun onDraw(canvas: Canvas) {
@@ -299,15 +368,21 @@ class TouchControlsView(
         drawMegaDriveDpad(canvas)
 
         // Botones A, B, C (negro brillante con relieve 3D y letras inclinadas)
-        drawMegaDriveButton(canvas, btnAx, btnAy, btnRadius, "A", isTopRow = false, pressed = (currentMask and PadBits.A) != 0)
-        drawMegaDriveButton(canvas, btnBx, btnBy, btnRadius, "B", isTopRow = false, pressed = (currentMask and PadBits.B) != 0)
-        drawMegaDriveButton(canvas, btnCx, btnCy, btnRadius, "C", isTopRow = false, pressed = (currentMask and PadBits.C) != 0)
+        val aPressed = (currentMask and PadBits.A) != 0
+        val bPressed = (currentMask and PadBits.B) != 0
+        val cPressed = (currentMask and PadBits.C) != 0
+        drawMegaDriveButton(canvas, btnAx, btnAy, btnRadius, "A", isTopRow = false, pressed = aPressed, shader = if (aPressed) btnAShaderPressed else btnAShaderNormal)
+        drawMegaDriveButton(canvas, btnBx, btnBy, btnRadius, "B", isTopRow = false, pressed = bPressed, shader = if (bPressed) btnBShaderPressed else btnBShaderNormal)
+        drawMegaDriveButton(canvas, btnCx, btnCy, btnRadius, "C", isTopRow = false, pressed = cPressed, shader = if (cPressed) btnCShaderPressed else btnCShaderNormal)
 
         // Botones X, Y, Z (gris plata clásico Mega Drive y letras inclinadas)
         if (sixButtonMode) {
-            drawMegaDriveButton(canvas, btnXx, btnXy, topBtnRadius, "X", isTopRow = true, pressed = (currentMask and PadBits.X) != 0)
-            drawMegaDriveButton(canvas, btnYx, btnYy, topBtnRadius, "Y", isTopRow = true, pressed = (currentMask and PadBits.Y) != 0)
-            drawMegaDriveButton(canvas, btnZx, btnZy, topBtnRadius, "Z", isTopRow = true, pressed = (currentMask and PadBits.Z) != 0)
+            val xPressed = (currentMask and PadBits.X) != 0
+            val yPressed = (currentMask and PadBits.Y) != 0
+            val zPressed = (currentMask and PadBits.Z) != 0
+            drawMegaDriveButton(canvas, btnXx, btnXy, topBtnRadius, "X", isTopRow = true, pressed = xPressed, shader = if (xPressed) btnXShaderPressed else btnXShaderNormal)
+            drawMegaDriveButton(canvas, btnYx, btnYy, topBtnRadius, "Y", isTopRow = true, pressed = yPressed, shader = if (yPressed) btnYShaderPressed else btnYShaderNormal)
+            drawMegaDriveButton(canvas, btnZx, btnZy, topBtnRadius, "Z", isTopRow = true, pressed = zPressed, shader = if (zPressed) btnZShaderPressed else btnZShaderNormal)
         }
 
         // Botón START azul-lavanda icónico de Mega Drive
@@ -319,18 +394,7 @@ class TouchControlsView(
 
     private fun drawMegaDriveDpad(canvas: Canvas) {
         // Hueco cóncavo exterior negro brillante
-        fillPaint.shader = RadialGradient(
-            dpadCx,
-            dpadCy - dpadRadius * 0.25f,
-            dpadRadius * 1.15f,
-            intArrayOf(
-                Color.argb(135, 36, 40, 48),
-                Color.argb(155, 16, 18, 24),
-                Color.argb(170, 8, 10, 14)
-            ),
-            floatArrayOf(0f, 0.72f, 1f),
-            Shader.TileMode.CLAMP
-        )
+        fillPaint.shader = dpadOuterShader
         canvas.drawCircle(dpadCx, dpadCy, dpadRadius * 1.06f, fillPaint)
         fillPaint.shader = null
 
@@ -339,18 +403,7 @@ class TouchControlsView(
         canvas.drawCircle(dpadCx, dpadCy, dpadRadius * 1.06f, strokePaint)
 
         // Disco giratorio de 8 direcciones (cruceta circular Mega Drive)
-        fillPaint.shader = RadialGradient(
-            dpadCx - dpadRadius * 0.18f,
-            dpadCy - dpadRadius * 0.22f,
-            dpadRadius * 0.95f,
-            intArrayOf(
-                Color.argb(190, 72, 76, 84),
-                Color.argb(195, 42, 46, 54),
-                Color.argb(205, 24, 26, 32)
-            ),
-            floatArrayOf(0f, 0.65f, 1f),
-            Shader.TileMode.CLAMP
-        )
+        fillPaint.shader = dpadDiscShader
         canvas.drawCircle(dpadCx, dpadCy, dpadRadius * 0.88f, fillPaint)
         fillPaint.shader = null
 
@@ -379,22 +432,20 @@ class TouchControlsView(
         // 4 flechitas triangulares grabadas en las DIAGONALES (como en el mando real de Mega Drive)
         val diagDist = dpadRadius * 0.62f
         val diagSize = dpadRadius * 0.085f
-        drawDiagonalArrow(canvas, -135.0, diagDist, diagSize, upPressed && leftPressed)   // Arriba-Izquierda
-        drawDiagonalArrow(canvas, -45.0, diagDist, diagSize, upPressed && rightPressed)   // Arriba-Derecha
-        drawDiagonalArrow(canvas, 135.0, diagDist, diagSize, downPressed && leftPressed)  // Abajo-Izquierda
-        drawDiagonalArrow(canvas, 45.0, diagDist, diagSize, downPressed && rightPressed)  // Abajo-Derecha
+        drawDiagonalArrow(canvas, -INV_SQRT2, -INV_SQRT2, diagDist, diagSize, upPressed && leftPressed)   // Arriba-Izquierda
+        drawDiagonalArrow(canvas, INV_SQRT2, -INV_SQRT2, diagDist, diagSize, upPressed && rightPressed)   // Arriba-Derecha
+        drawDiagonalArrow(canvas, -INV_SQRT2, INV_SQRT2, diagDist, diagSize, downPressed && leftPressed)  // Abajo-Izquierda
+        drawDiagonalArrow(canvas, INV_SQRT2, INV_SQRT2, diagDist, diagSize, downPressed && rightPressed)  // Abajo-Derecha
     }
 
     private fun drawDiagonalArrow(
         canvas: Canvas,
-        angleDeg: Double,
+        ux: Float,
+        uy: Float,
         dist: Float,
         size: Float,
         pressed: Boolean
     ) {
-        val rad = Math.toRadians(angleDeg)
-        val ux = cos(rad).toFloat()
-        val uy = sin(rad).toFloat()
         val px = -uy
         val py = ux
 
@@ -426,38 +477,15 @@ class TouchControlsView(
         radius: Float,
         label: String,
         isTopRow: Boolean,
-        pressed: Boolean
+        pressed: Boolean,
+        shader: RadialGradient?
     ) {
         // Sombra / bisel oscuro exterior
         fillPaint.color = Color.argb(135, 6, 8, 12)
         canvas.drawCircle(cx, cy + 2f, radius * 1.08f, fillPaint)
 
         // Cuerpo convexo 3D (negro brillante para A/B/C, gris plata clásico para X/Y/Z)
-        val colors = when {
-            pressed -> intArrayOf(
-                Color.argb(225, 250, 214, 115),
-                Color.argb(215, 212, 154, 34),
-                Color.argb(220, 146, 98, 16)
-            )
-            isTopRow -> intArrayOf(
-                Color.argb(215, 196, 202, 210),
-                Color.argb(210, 146, 152, 162),
-                Color.argb(215, 104, 110, 120)
-            )
-            else -> intArrayOf(
-                Color.argb(215, 66, 72, 84),
-                Color.argb(215, 26, 30, 38),
-                Color.argb(225, 12, 14, 20)
-            )
-        }
-        fillPaint.shader = RadialGradient(
-            cx - radius * 0.25f,
-            cy - radius * 0.30f,
-            radius * 1.15f,
-            colors,
-            floatArrayOf(0f, 0.65f, 1f),
-            Shader.TileMode.CLAMP
-        )
+        fillPaint.shader = shader
         canvas.drawCircle(cx, cy, radius, fillPaint)
         fillPaint.shader = null
 
@@ -491,16 +519,7 @@ class TouchControlsView(
         canvas.drawText("START", rect.centerX(), rect.top - 7f, smallLabelPaint)
 
         val r = rect.height() * 0.48f
-        fillPaint.shader = LinearGradient(
-            rect.left, rect.top, rect.left, rect.bottom,
-            if (pressed) {
-                intArrayOf(Color.argb(230, 165, 180, 252), Color.argb(230, 99, 102, 241))
-            } else {
-                intArrayOf(Color.argb(215, 132, 148, 242), Color.argb(215, 86, 102, 212))
-            },
-            null,
-            Shader.TileMode.CLAMP
-        )
+        fillPaint.shader = if (pressed) startShaderPressed else startShaderNormal
         canvas.drawRoundRect(rect, r, r, fillPaint)
         fillPaint.shader = null
 
@@ -528,5 +547,49 @@ class TouchControlsView(
         )
         smallLabelPaint.textSize = oldSize
         smallLabelPaint.color = Color.argb(200, 215, 222, 235)
+    }
+
+    companion object {
+        private const val INV_SQRT2 = 0.70710677f
+
+        private val DPAD_OUTER_COLORS = intArrayOf(
+            Color.argb(135, 36, 40, 48),
+            Color.argb(155, 16, 18, 24),
+            Color.argb(170, 8, 10, 14)
+        )
+        private val DPAD_OUTER_STOPS = floatArrayOf(0f, 0.72f, 1f)
+
+        private val DPAD_DISC_COLORS = intArrayOf(
+            Color.argb(190, 72, 76, 84),
+            Color.argb(195, 42, 46, 54),
+            Color.argb(205, 24, 26, 32)
+        )
+        private val DPAD_DISC_STOPS = floatArrayOf(0f, 0.65f, 1f)
+
+        private val BTN_PRESSED_COLORS = intArrayOf(
+            Color.argb(225, 250, 214, 115),
+            Color.argb(215, 212, 154, 34),
+            Color.argb(220, 146, 98, 16)
+        )
+        private val BTN_TOP_COLORS = intArrayOf(
+            Color.argb(215, 196, 202, 210),
+            Color.argb(210, 146, 152, 162),
+            Color.argb(215, 104, 110, 120)
+        )
+        private val BTN_BOTTOM_COLORS = intArrayOf(
+            Color.argb(215, 66, 72, 84),
+            Color.argb(215, 26, 30, 38),
+            Color.argb(225, 12, 14, 20)
+        )
+        private val BTN_STOPS = floatArrayOf(0f, 0.65f, 1f)
+
+        private val START_PRESSED_COLORS = intArrayOf(
+            Color.argb(230, 165, 180, 252),
+            Color.argb(230, 99, 102, 241)
+        )
+        private val START_NORMAL_COLORS = intArrayOf(
+            Color.argb(215, 132, 148, 242),
+            Color.argb(215, 86, 102, 212)
+        )
     }
 }

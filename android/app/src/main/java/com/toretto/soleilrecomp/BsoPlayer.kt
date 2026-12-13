@@ -615,7 +615,7 @@ class BsoPlayer(private val context: Context) {
                         synchronized(stateLock) {
                             while (paused && !stopRequested) {
                                 try {
-                                    stateLock.wait(30L)
+                                    stateLock.wait()
                                 } catch (_: InterruptedException) {
                                     if (stopRequested) break
                                 }
@@ -957,9 +957,9 @@ class BsoPlayer(private val context: Context) {
     private fun normalizeTrackName(raw: String): String {
         var s = raw.trim().lowercase(Locale.US)
         // Quitar prefijo numerico opcional tipo "01 - ", "01. ", "01_"
-        s = s.replace(Regex("^\\d{1,2}\\s*[-._)]\\s*"), "")
+        s = s.replace(REGEX_TRACK_PREFIX, "")
         // Dejar solo letras y digitos para tolerar guiones, espacios o tildes simples
-        s = s.replace(Regex("[^a-z0-9]+"), "")
+        s = s.replace(REGEX_NON_ALNUM, "")
         return s
     }
 
@@ -977,6 +977,8 @@ class BsoPlayer(private val context: Context) {
         private const val PREFS_NAME = "soleil_prefs"
         private const val DEFAULT_VOLUME_PERCENT = 40
         private const val DEFAULT_THOR_VOLUME_PERCENT = 35
+        private val REGEX_TRACK_PREFIX = Regex("^\\d{1,2}\\s*[-._)]\\s*")
+        private val REGEX_NON_ALNUM = Regex("[^a-z0-9]+")
         private val VORBIS_ID_MAGIC = byteArrayOf(0x01, 'v'.code.toByte(), 'o'.code.toByte(), 'r'.code.toByte(), 'b'.code.toByte(), 'i'.code.toByte(), 's'.code.toByte())
         private val VORBIS_COMMENT_MAGIC = byteArrayOf(0x03, 'v'.code.toByte(), 'o'.code.toByte(), 'r'.code.toByte(), 'b'.code.toByte(), 'i'.code.toByte(), 's'.code.toByte())
 

@@ -373,8 +373,11 @@ Java_com_toretto_soleilrecomp_NativeEngine_nativeDrainUnlockedAchievements(
         return env->NewIntArray(0);
     }
     const std::vector<int> newly = engine->drainUnlockedAchievements();
+    if (newly.empty()) {
+        return nullptr;
+    }
     jintArray out = env->NewIntArray(static_cast<jsize>(newly.size()));
-    if (out != nullptr && !newly.empty()) {
+    if (out != nullptr) {
         std::vector<jint> tmp(newly.begin(), newly.end());
         env->SetIntArrayRegion(out, 0, static_cast<jsize>(tmp.size()), tmp.data());
     }
@@ -725,12 +728,16 @@ Java_com_toretto_soleilrecomp_NativeEngine_nativeCopyFramebuffer(
     auto* dstBytes = static_cast<uint8_t*>(pixels);
     const size_t rowBytes = static_cast<size_t>(frameW) * 4U;
 
-    for (int y = 0; y < frameH; ++y) {
-        std::memcpy(
-            dstBytes + static_cast<size_t>(y) * info.stride,
-            srcBytes + static_cast<size_t>(y) * rowBytes,
-            rowBytes
-        );
+    if (info.stride == rowBytes) {
+        std::memcpy(dstBytes, srcBytes, rowBytes * static_cast<size_t>(frameH));
+    } else {
+        for (int y = 0; y < frameH; ++y) {
+            std::memcpy(
+                dstBytes + static_cast<size_t>(y) * info.stride,
+                srcBytes + static_cast<size_t>(y) * rowBytes,
+                rowBytes
+            );
+        }
     }
 
     AndroidBitmap_unlockPixels(env, bitmap);

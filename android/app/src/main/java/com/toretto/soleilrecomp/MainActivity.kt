@@ -117,6 +117,9 @@ class MainActivity : Activity() {
 
     private var lastReportedNativeSaveSlot = -1
     private val sramFileLock = Any()
+    private val sramIoExecutor = java.util.concurrent.Executors.newSingleThreadExecutor { r ->
+        Thread(r, "SoleilSramIO").apply { isDaemon = true }
+    }
 
     private var touchPadMask = 0
     private var keyPadMask = 0
@@ -187,10 +190,13 @@ class MainActivity : Activity() {
             }
             frameTickCounter++
             if (frameTickCounter % 2 == 0 && hapticManager.intensity != HapticIntensity.OFF) {
-                val (telemetry, hRoomId) = viewportView.withEngineLock {
-                    engine.getHapticTelemetry() to engine.getDebugCurrentRoom()
+                var telemetry = 0L
+                var hRoomId = 0
+                viewportView.withEngineLock {
+                    telemetry = engine.getHapticTelemetry()
+                    hRoomId = engine.getDebugCurrentRoom()
                 }
-                hapticManager.onTelemetrySample(telemetry, hRoomId, viewportView.fastForwardMultiplier > 1)
+                hapticManager.onTelemetrySample(telemetry, hRoomId, false)
             }
             if (frameTickCounter % 8 == 0) {
                 val hintMode = viewportView.withEngineLock { engine.getInGameMenuHintMode() }
@@ -201,20 +207,26 @@ class MainActivity : Activity() {
                     }
                 }
             }
-            if (!isFullscreen && (frameTickCounter % 10 == 0)) {
-                val (curRoom, curBgm) = viewportView.withEngineLock {
-                    engine.getDebugCurrentRoom() to engine.getCurrentBgmId()
+            if (frameTickCounter % 10 == 0) {
+                var curRoom = lastReportedRoomId
+                var curBgm = lastReportedBgmId
+                var nativeSlot = -1
+                var newlyUnlocked: IntArray = IntArray(0)
+                viewportView.withEngineLock {
+                    if (!isFullscreen) {
+                        curRoom = engine.getDebugCurrentRoom()
+                        curBgm = engine.getCurrentBgmId()
+                    }
+                    nativeSlot = engine.getActiveNativeSaveSlot()
+                    newlyUnlocked = engine.drainUnlockedAchievements()
                 }
-                if (curRoom != lastReportedRoomId || curBgm != lastReportedBgmId) {
+                if (!isFullscreen && (curRoom != lastReportedRoomId || curBgm != lastReportedBgmId)) {
                     lastReportedRoomId = curRoom
                     lastReportedBgmId = curBgm
                     runOnUiThread {
                         updateTitleWithRoom(curRoom)
                     }
                 }
-            }
-            if (frameTickCounter % 10 == 0) {
-                val nativeSlot = viewportView.withEngineLock { engine.getActiveNativeSaveSlot() }
                 val slotIsTainted = nativeSlot in 0..3 &&
                     achievementManager.isSramSlotTainted(activeSlot, nativeSlot)
                 achievementManager.setActiveNativeSlotTainted(slotIsTainted)
@@ -231,11 +243,6 @@ class MainActivity : Activity() {
                         }
                     }
                 }
-            }
-            if (frameTickCounter % 10 == 0 && viewportView.fastForwardMultiplier == 1) {
-                val newlyUnlocked = viewportView.withEngineLock {
-                    engine.drainUnlockedAchievements()
-                }
                 if (newlyUnlocked.isNotEmpty()) {
                     val unlockedIds = achievementManager.onNativeUnlockedIds(newlyUnlocked) {
                         viewportView.captureThumbnailBitmap(maxWidth = 426)
@@ -251,7 +258,7 @@ class MainActivity : Activity() {
             }
             if (frameTickCounter >= 100) {
                 frameTickCounter = 0
-                saveSramIfDirty()
+                saveSramIfDirty(asyncDisk = true)
             }
         }
         viewportView.setOnTouchListener { _, event ->
@@ -679,7 +686,6 @@ class MainActivity : Activity() {
             confirmLabel = "Reiniciar"
         ) {
             saveSramIfDirty()
-            viewportView.fastForwardMultiplier = 1
             bsoPlayer.stopPlayback()
             lastEngineBgmMuted = false
             hapticManager.resetContext()
@@ -1582,7 +1588,6 @@ class MainActivity : Activity() {
         isLauncherVisible = visible
         launcherMusicPlayer.setLauncherVisible(visible)
         if (visible) {
-            viewportView.fastForwardMultiplier = 1
             viewportView.stopRendering()
             audioOutput.pause()
             bsoPlayer.setAppPaused(true)
@@ -1636,19 +1641,6 @@ class MainActivity : Activity() {
         setFullscreen(true)
     }
 
-    private fun confirmExitApp() {
-        keyPadMask = 0
-        syncPadState()
-        GrimoireDialog.showConfirm(
-            activity = this,
-            title = "Salir de Sol, Luz y Leyenda",
-            message = "Se guardará tu partida antes de cerrar la aplicación.",
-            confirmLabel = "Salir"
-        ) {
-            exitApp()
-        }
-    }
-
     private fun exitApp() {
         saveSramIfDirty()
         viewportView.stopRendering()
@@ -1678,7 +1670,6 @@ class MainActivity : Activity() {
 
     private fun loadAndStartSlot(slot: GameSlot, bytes: ByteArray, persistRom: Boolean) {
         saveSramIfDirty()
-        viewportView.fastForwardMultiplier = 1
         viewportView.stopRendering()
         audioOutput.pause()
 
@@ -1828,7 +1819,10 @@ class MainActivity : Activity() {
 
     override fun onDestroy() {
         viewportView.stopRendering()
+        hideBannerRunnable?.let { achievementBannerView.removeCallbacks(it) }
         saveSramIfDirty()
+        sramIoExecutor.shutdown()
+        achievementManager.shutdown()
         launcherMusicPlayer.release()
         bsoPlayer.release()
         audioOutput.release()
@@ -2820,7 +2814,7 @@ class MainActivity : Activity() {
             Triple(engine.getGameId(), engine.isDebugGodMode(), engine.getDebugCurrentRoom())
         }
         val overclockOn = viewportView.withEngineLock { engine.isOverclock68k() }
-        val ff = viewportView.fastForwardMultiplier
+        val ff = 1
         val isSoleil = (gameId == GameSlot.SOLEIL.gameId)
         val isThor = (gameId == GameSlot.STORY_OF_THOR.gameId)
         val isLightCrusader = (gameId == GameSlot.LIGHT_CRUSADER.gameId)
@@ -2855,13 +2849,7 @@ class MainActivity : Activity() {
                             ).show()
                         }
                         1 -> {
-                            val nextFf = when (ff) {
-                                1 -> 2
-                                2 -> 3
-                                else -> 1
-                            }
-                            viewportView.fastForwardMultiplier = nextFf
-                            Toast.makeText(this, "Velocidad: ${nextFf}x", Toast.LENGTH_SHORT).show()
+                            Toast.makeText(this, "Velocidad rápida desactivada", Toast.LENGTH_SHORT).show()
                         }
                     }
                 }
@@ -2957,13 +2945,7 @@ class MainActivity : Activity() {
                         ).show()
                     }
                     6 -> {
-                        val nextFf = when (ff) {
-                            1 -> 2
-                            2 -> 3
-                            else -> 1
-                        }
-                        viewportView.fastForwardMultiplier = nextFf
-                        Toast.makeText(this, "Velocidad: ${nextFf}x", Toast.LENGTH_SHORT).show()
+                        Toast.makeText(this, "Velocidad rápida desactivada", Toast.LENGTH_SHORT).show()
                     }
                     7 -> {
                         val target = if (curRoom > 0) curRoom - 1 else 0x8C
@@ -3157,13 +3139,7 @@ class MainActivity : Activity() {
                         ).show()
                     }
                     6 -> {
-                        val nextFf = when (ff) {
-                            1 -> 2
-                            2 -> 3
-                            else -> 1
-                        }
-                        viewportView.fastForwardMultiplier = nextFf
-                        Toast.makeText(this, "Velocidad: ${nextFf}x", Toast.LENGTH_SHORT).show()
+                        Toast.makeText(this, "Velocidad rápida desactivada", Toast.LENGTH_SHORT).show()
                     }
                     7 -> stepThorDebugZone(-1, closeMenu = true)
                     8 -> stepThorDebugZone(1, closeMenu = true)
@@ -3430,13 +3406,7 @@ class MainActivity : Activity() {
                         ).show()
                     }
                     10 -> {
-                        val nextFf = when (ff) {
-                            1 -> 2
-                            2 -> 3
-                            else -> 1
-                        }
-                        viewportView.fastForwardMultiplier = nextFf
-                        Toast.makeText(this, "Velocidad: ${nextFf}x", Toast.LENGTH_SHORT).show()
+                        Toast.makeText(this, "Velocidad rápida desactivada", Toast.LENGTH_SHORT).show()
                     }
                     11 -> openLightCrusaderCuratedWarpMenu()
                     12 -> stepLightCrusaderDebugRoom(-1, closeMenu = true)
@@ -3608,12 +3578,16 @@ class MainActivity : Activity() {
         } else if (requestCode == REQUEST_PICK_AVATAR && resultCode == RESULT_OK) {
             val uri = data?.data
             if (uri != null) {
-                val ok = achievementManager.saveAvatarFromUri(uri)
-                Toast.makeText(
-                    this,
-                    if (ok) "Avatar actualizado desde la Galería." else "No se pudo cargar esa imagen.",
-                    Toast.LENGTH_SHORT
-                ).show()
+                achievementManager.saveAvatarFromUriAsync(uri) { ok ->
+                    runOnUiThread {
+                        if (isFinishing || isDestroyed) return@runOnUiThread
+                        Toast.makeText(
+                            this,
+                            if (ok) "Avatar actualizado desde la Galería." else "No se pudo cargar esa imagen.",
+                            Toast.LENGTH_SHORT
+                        ).show()
+                    }
+                }
             }
         } else if (requestCode == REQUEST_EXPORT_BACKUP && resultCode == RESULT_OK) {
             val uri = data?.data
@@ -3972,7 +3946,7 @@ class MainActivity : Activity() {
         }
     }
 
-    private fun saveSramIfDirty() {
+    private fun saveSramIfDirty(asyncDisk: Boolean = false) {
         val slot = activeSlot
         var dirtySlotMask = 0
         var activeNativeSlot = -1
@@ -3982,7 +3956,11 @@ class MainActivity : Activity() {
             }
             dirtySlotMask = engine.getSramDirtySlotMask()
             activeNativeSlot = engine.getActiveNativeSaveSlot()
-            engine.exportSram()
+            val exported = engine.exportSram()
+            if (exported != null && asyncDisk) {
+                engine.clearSramDirty()
+            }
+            exported
         } ?: return
         if (achievementManager.isSessionCheatsTainted()) {
             val occupiedMask = viewportView.withEngineLock { engine.getOccupiedNativeSlotMask() }
@@ -3997,15 +3975,27 @@ class MainActivity : Activity() {
             }
         }
         pruneErasedNativeSlots(slot)
-        try {
-            synchronized(sramFileLock) {
-                savedSramFile(slot).writeBytes(data)
+        if (asyncDisk) {
+            sramIoExecutor.execute {
+                try {
+                    synchronized(sramFileLock) {
+                        savedSramFile(slot).writeBytes(data)
+                    }
+                } catch (_: Exception) {
+                    // Reintentara en el siguiente ciclo o en onPause
+                }
             }
-            viewportView.withEngineLock {
-                engine.clearSramDirty()
+        } else {
+            try {
+                synchronized(sramFileLock) {
+                    savedSramFile(slot).writeBytes(data)
+                }
+                viewportView.withEngineLock {
+                    engine.clearSramDirty()
+                }
+            } catch (_: Exception) {
+                // Reintentara en el siguiente ciclo o en onPause
             }
-        } catch (_: Exception) {
-            // Reintentara en el siguiente ciclo o en onPause
         }
     }
 
@@ -4033,7 +4023,6 @@ class MainActivity : Activity() {
     }
 
     private fun hasLiveCheatsEnabled(): Boolean {
-        if (viewportView.fastForwardMultiplier > 1) return true
         return viewportView.withEngineLock {
             engine.isDebugGodMode() ||
                 engine.isDebugOneShot() ||
@@ -4152,7 +4141,7 @@ class MainActivity : Activity() {
         }
         updateUiState()
         updateButtonStyles()
-        viewportView.invalidate()
+        viewportView.requestRender()
     }
 
     private fun setFullscreen(enabled: Boolean) {
@@ -4184,7 +4173,7 @@ class MainActivity : Activity() {
             refreshGrimoireFocusVisuals()
         }
         applySystemBarsVisibility(true)
-        viewportView.invalidate()
+        viewportView.requestRender()
     }
 
     @Suppress("DEPRECATION")
@@ -4649,7 +4638,6 @@ class MainActivity : Activity() {
         if (anyToggleActive) {
             items.add("Desactivar todos los trucos activos")
             actions.add {
-                viewportView.fastForwardMultiplier = 1
                 viewportView.withEngineLock {
                     engine.setDebugGodMode(false)
                     engine.setDebugOneShot(false)
@@ -4961,6 +4949,7 @@ class MainActivity : Activity() {
         Thread {
             val intent = ProgressBackupManager.buildShareBackupIntent(this, achievementManager)
             runOnUiThread {
+                if (isFinishing || isDestroyed) return@runOnUiThread
                 if (intent != null) {
                     try {
                         startActivity(intent)
@@ -5006,6 +4995,7 @@ class MainActivity : Activity() {
         Thread {
             val ok = ProgressBackupManager.exportToUri(this, achievementManager, uri)
             runOnUiThread {
+                if (isFinishing || isDestroyed) return@runOnUiThread
                 Toast.makeText(
                     this,
                     if (ok) "Backup .sllbackup guardado correctamente." else "Error al guardar el archivo .sllbackup.",
@@ -5019,6 +5009,7 @@ class MainActivity : Activity() {
         Thread {
             val summary = ProgressBackupManager.inspectBackupUri(this, uri)
             runOnUiThread {
+                if (isFinishing || isDestroyed) return@runOnUiThread
                 if (summary == null) {
                     Toast.makeText(
                         this,
@@ -5041,6 +5032,7 @@ class MainActivity : Activity() {
         Thread {
             val res = ProgressBackupManager.importFromUri(this, achievementManager, uri, mergeMode)
             runOnUiThread {
+                if (isFinishing || isDestroyed) return@runOnUiThread
                 if (res.ok) {
                     if (res.sramsImported > 0) {
                         // Invalida sesión suspendida en RAM para que al pulsar Jugar cargue el SRAM recién importado

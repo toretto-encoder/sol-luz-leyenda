@@ -301,11 +301,15 @@ object ProgressBackupManager {
         mergeMode: Boolean
     ): BackupImportResult {
         return try {
+            // Validar primero la integridad del ZIP antes de borrar datos locales
+            val precheck = inspectBackupUri(context, uri)
+                ?: return BackupImportResult(false, "El archivo .sllbackup no es válido o está dañado.")
+
             val achDir = File(context.filesDir, "achievements").apply { if (!exists()) mkdirs() }
             val shotsDir = File(achDir, "shots").apply { if (!exists()) mkdirs() }
             val saveStatesRoot = File(context.filesDir, "savestates").apply { if (!exists()) mkdirs() }
 
-            // En modo Restaurar todo, limpiamos antes los archivos previos para un clonado limpio
+            // En modo Restaurar todo, limpiamos los archivos previos solo tras validar el ZIP
             if (!mergeMode) {
                 for (slot in GameSlot.values()) {
                     File(context.filesDir, slot.sramFileName).delete()
@@ -450,10 +454,10 @@ object ProgressBackupManager {
     private fun isSafeEntryName(name: String): Boolean =
         name.isNotBlank() && !name.startsWith("/") && !name.contains("..") && !name.contains("\\")
 
-    private fun isAllowedSaveStateFileName(name: String): Boolean {
-        val regex = Regex("""^slot_[1-5]\.(sllstate|png|meta)$""")
-        return regex.matches(name)
-    }
+    private val saveStateFileRegex = Regex("""^slot_[1-5]\.(sllstate|png|meta)$""")
+    private val maxZipEntryBytes = 32 * 1024 * 1024 // 32 MB limite de seguridad por entrada
+
+    private fun isAllowedSaveStateFileName(name: String): Boolean = saveStateFileRegex.matches(name)
 
     private fun putTextEntry(zos: ZipOutputStream, entryName: String, content: String) {
         zos.putNextEntry(ZipEntry(entryName))
@@ -477,9 +481,14 @@ object ProgressBackupManager {
     private fun readStreamBytes(zis: ZipInputStream): ByteArray {
         val baos = ByteArrayOutputStream()
         val buf = ByteArray(8192)
+        var total = 0
         while (true) {
             val n = zis.read(buf)
             if (n <= 0) break
+            total += n
+            if (total > maxZipEntryBytes) {
+                throw IllegalStateException("Entrada ZIP demasiado grande")
+            }
             baos.write(buf, 0, n)
         }
         return baos.toByteArray()

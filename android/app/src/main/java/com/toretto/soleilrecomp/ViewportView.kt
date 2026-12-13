@@ -5,7 +5,10 @@ import android.graphics.Bitmap
 import android.opengl.GLES20
 import android.opengl.GLSurfaceView
 import android.opengl.GLUtils
+import android.os.Build
 import android.os.Process
+import android.view.Surface
+import android.view.SurfaceHolder
 import java.nio.ByteBuffer
 import java.nio.ByteOrder
 import java.nio.FloatBuffer
@@ -127,7 +130,7 @@ class ViewportView(
     private var timingResetRequested = true
 
     @Volatile
-    var fastForwardMultiplier: Int = 1
+    private var cachedNear60Hz = true
 
     private var nextEmuDeadlineNs: Long = 0L
 
@@ -147,7 +150,12 @@ class ViewportView(
             val scale = if (src.width > maxWidth) maxWidth.toFloat() / src.width.toFloat() else 1f
             val dstW = (src.width * scale).toInt().coerceAtLeast(1)
             val dstH = (src.height * scale).toInt().coerceAtLeast(1)
-            return Bitmap.createScaledBitmap(src, dstW, dstH, true)
+            // Devolver siempre una copia independiente para no competir con GLThread
+            return if (dstW == src.width && dstH == src.height) {
+                src.copy(Bitmap.Config.ARGB_8888, false)
+            } else {
+                Bitmap.createScaledBitmap(src, dstW, dstH, true)
+            }
         }
     }
 
@@ -164,19 +172,36 @@ class ViewportView(
 
     fun getVisualFilterMode(): VisualFilterMode = visualFilterMode
 
-    private fun isDisplayNear60Hz(): Boolean {
+    private fun refreshDisplayRateCache() {
         val rate = try {
             display?.refreshRate ?: 60f
         } catch (_: Throwable) {
             60f
         }
-        return rate in 57.5f..62.5f
+        cachedNear60Hz = rate in 57.5f..62.5f
+    }
+
+    override fun onAttachedToWindow() {
+        super.onAttachedToWindow()
+        refreshDisplayRateCache()
+    }
+
+    override fun surfaceChanged(holder: SurfaceHolder, format: Int, w: Int, h: Int) {
+        super.surfaceChanged(holder, format, w, h)
+        refreshDisplayRateCache()
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+            try {
+                holder.surface?.setFrameRate(60f, Surface.FRAME_RATE_COMPATIBILITY_FIXED_SOURCE)
+            } catch (_: Throwable) {
+            }
+        }
     }
 
     fun startRendering() {
         synchronized(bitmapLock) {
             isDetached = false
         }
+        refreshDisplayRateCache()
         timingResetRequested = true
         isRunning = true
         renderMode = RENDERMODE_CONTINUOUSLY
@@ -234,7 +259,7 @@ class ViewportView(
 
         var uploadedNewFrame = false
         if (isRunning) {
-            val shouldStep = if (isDisplayNear60Hz()) {
+            val shouldStep = if (cachedNear60Hz) {
                 // En pantallas de 60 Hz, eglSwapBuffers() ya esta sincronizado 1:1 con hardware VSync:
                 // exactamente 1 frame de emulacion por cada VSync, cero tirones.
                 timingResetRequested = false
@@ -258,18 +283,12 @@ class ViewportView(
                 var audioCount = 0
                 var frameW = 0
                 var copiedOk = false
-                val steps = fastForwardMultiplier.coerceIn(1, 4)
 
                 synchronized(engineLock) {
                     if (isRunning) {
                         engine.setPad1State(pendingPadMask.get())
-                        for (i in 0 until steps) {
-                            engine.stepFrame()
-                            val drained = engine.drainAudioPcm(pcmBuffer)
-                            if (steps == 1) {
-                                audioCount = drained
-                            }
-                        }
+                        engine.stepFrame()
+                        audioCount = engine.drainAudioPcm(pcmBuffer)
                         frameW = engine.getFrameWidth()
                         val frameH = engine.getFrameHeight()
                         val aspect = engine.getDisplayAspectRatio()
@@ -383,12 +402,14 @@ class ViewportView(
     }
 
     private fun getOrCompileProgram(mode: VisualFilterMode): CompiledProgram? {
-        programs[mode]?.let { return it }
+        // NONE y SMOOTH usan exactamente el mismo shader FRAG_PASSTHROUGH
+        val cacheKey = if (mode == VisualFilterMode.SMOOTH) VisualFilterMode.NONE else mode
+        programs[cacheKey]?.let { return it }
         var progId = RetroShaders.buildProgram(
             RetroShaders.VERTEX_SHADER,
-            RetroShaders.fragmentSourceFor(mode)
+            RetroShaders.fragmentSourceFor(cacheKey)
         )
-        if (progId == 0 && mode != VisualFilterMode.NONE) {
+        if (progId == 0 && cacheKey != VisualFilterMode.NONE) {
             progId = RetroShaders.buildProgram(
                 RetroShaders.VERTEX_SHADER,
                 RetroShaders.FRAG_PASSTHROUGH
@@ -405,7 +426,7 @@ class ViewportView(
             uTexSizeLoc = GLES20.glGetUniformLocation(progId, "uTexSize"),
             uOutSizeLoc = GLES20.glGetUniformLocation(progId, "uOutSize")
         )
-        programs[mode] = compiled
+        programs[cacheKey] = compiled
         return compiled
     }
 
@@ -417,6 +438,10 @@ class ViewportView(
             frameBitmap?.recycle()
             frameBitmap = null
         }
+        textureId = 0
+        uploadedTexW = -1
+        uploadedTexH = -1
+        lastAppliedGlFilter = -1
         super.onDetachedFromWindow()
     }
 

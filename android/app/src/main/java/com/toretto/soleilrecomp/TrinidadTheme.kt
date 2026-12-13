@@ -126,33 +126,6 @@ object TrinidadTheme {
         setStroke(dp(ctx, 1), Color.parseColor("#FFF4CC"))
     }
 
-    fun grimoireBarBackground(ctx: Context, borderOnBottom: Boolean): Drawable {
-        val bg = GradientDrawable(
-            GradientDrawable.Orientation.TOP_BOTTOM,
-            intArrayOf(Color.parseColor("#EA121724"), Color.parseColor("#E60A0E17"))
-        )
-        val border = GradientDrawable(
-            GradientDrawable.Orientation.LEFT_RIGHT,
-            intArrayOf(
-                Color.parseColor("#33D4AF37"),
-                Color.parseColor("#FFD4AF37"),
-                Color.parseColor("#33D4AF37")
-            )
-        )
-        val layer = LayerDrawable(arrayOf(bg, border))
-        val lineH = dp(ctx, 2)
-        if (borderOnBottom) {
-            layer.setLayerInset(1, 0, 0, 0, 0)
-            layer.setLayerGravity(1, android.view.Gravity.BOTTOM)
-            layer.setLayerHeight(1, lineH)
-        } else {
-            layer.setLayerInset(1, 0, 0, 0, 0)
-            layer.setLayerGravity(1, android.view.Gravity.TOP)
-            layer.setLayerHeight(1, lineH)
-        }
-        return layer
-    }
-
     fun ornamentDivider(ctx: Context): Drawable = GradientDrawable(
         GradientDrawable.Orientation.LEFT_RIGHT,
         intArrayOf(

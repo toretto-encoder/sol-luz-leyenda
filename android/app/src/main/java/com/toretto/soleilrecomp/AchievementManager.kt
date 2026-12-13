@@ -107,7 +107,12 @@ data class AchievementSummary(
 class AchievementManager(private val context: Context) {
 
     private val prefs = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
-    private val ioExecutor = Executors.newSingleThreadExecutor()
+    private val ioExecutor = Executors.newSingleThreadExecutor { r ->
+        Thread(r, "SoleilAchIO").apply { isDaemon = true }
+    }
+    private val thumbCache = object : android.util.LruCache<String, Bitmap>(6 * 1024) {
+        override fun sizeOf(key: String, value: Bitmap): Int = (value.byteCount / 1024).coerceAtLeast(1)
+    }
     private val lock = Any()
     private val unlockedMap = LinkedHashMap<String, Long>()
     private val taintedSramSlots = LinkedHashSet<String>()
@@ -139,6 +144,11 @@ class AchievementManager(private val context: Context) {
 
     init {
         loadProgressFromDisk()
+    }
+
+    fun shutdown() {
+        thumbCache.evictAll()
+        ioExecutor.shutdown()
     }
 
     fun setOnAchievementUnlockedListener(listener: ((AchievementDef, AchievementUnlock) -> Unit)?) {
@@ -249,15 +259,46 @@ class AchievementManager(private val context: Context) {
 
     fun saveAvatarFromUri(uri: Uri): Boolean {
         return try {
-            val raw = context.contentResolver.openInputStream(uri)?.use { stream ->
-                BitmapFactory.decodeStream(stream)
-            } ?: return false
+            val raw = decodeSampledUri(uri, 512, 512) ?: return false
             val ok = writeScaledAvatar(raw)
             raw.recycle()
             ok
         } catch (_: Throwable) {
             false
         }
+    }
+
+    fun saveAvatarFromUriAsync(uri: Uri, onDone: (Boolean) -> Unit) {
+        ioExecutor.execute {
+            val ok = saveAvatarFromUri(uri)
+            onDone(ok)
+        }
+    }
+
+    private fun decodeSampledUri(uri: Uri, reqW: Int, reqH: Int): Bitmap? {
+        val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+        context.contentResolver.openInputStream(uri)?.use { stream ->
+            BitmapFactory.decodeStream(stream, null, bounds)
+        } ?: return null
+        if (bounds.outWidth <= 0 || bounds.outHeight <= 0) return null
+        val opts = BitmapFactory.Options().apply {
+            inSampleSize = computeInSampleSize(bounds.outWidth, bounds.outHeight, reqW, reqH)
+        }
+        return context.contentResolver.openInputStream(uri)?.use { stream ->
+            BitmapFactory.decodeStream(stream, null, opts)
+        }
+    }
+
+    private fun computeInSampleSize(srcW: Int, srcH: Int, reqW: Int, reqH: Int): Int {
+        var sample = 1
+        if (srcH > reqH || srcW > reqW) {
+            val halfH = srcH / 2
+            val halfW = srcW / 2
+            while ((halfH / sample) >= reqH && (halfW / sample) >= reqW) {
+                sample *= 2
+            }
+        }
+        return sample.coerceAtLeast(1)
     }
 
     fun syncTelegramAvatarAsync(
@@ -270,30 +311,41 @@ class AchievementManager(private val context: Context) {
             return
         }
         ioExecutor.execute {
+            var conn: HttpURLConnection? = null
+            var imgConn: HttpURLConnection? = null
             try {
                 val url = URL("https://t.me/$username")
-                val conn = (url.openConnection() as HttpURLConnection).apply {
+                conn = (url.openConnection() as HttpURLConnection).apply {
                     connectTimeout = 7000
                     readTimeout = 7000
                     setRequestProperty("User-Agent", "Mozilla/5.0 (Android) SolLuzYLeyenda")
                 }
                 val htmlText = conn.inputStream.bufferedReader(Charsets.UTF_8).use { it.readText() }
                 conn.disconnect()
+                conn = null
 
-                val match = Regex("""<meta\s+property="og:image"\s+content="([^"]+)"""").find(htmlText)
+                val match = REGEX_OG_IMAGE.find(htmlText)
                 val imgUrlStr = match?.groupValues?.getOrNull(1)?.replace("&amp;", "&")
                 if (imgUrlStr.isNullOrBlank() || imgUrlStr.contains("t_logo", ignoreCase = true)) {
                     onDone(false, "Tu foto de Telegram es privada o no existe. Puedes elegir una foto de la Galería.")
                     return@execute
                 }
 
-                val imgConn = (URL(imgUrlStr).openConnection() as HttpURLConnection).apply {
+                imgConn = (URL(imgUrlStr).openConnection() as HttpURLConnection).apply {
                     connectTimeout = 7000
                     readTimeout = 7000
                     setRequestProperty("User-Agent", "Mozilla/5.0 (Android) SolLuzYLeyenda")
                 }
-                val bmp = imgConn.inputStream.use { BitmapFactory.decodeStream(it) }
+                val imgBytes = imgConn.inputStream.use { it.readBytes() }
                 imgConn.disconnect()
+                imgConn = null
+
+                val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+                BitmapFactory.decodeByteArray(imgBytes, 0, imgBytes.size, bounds)
+                val opts = BitmapFactory.Options().apply {
+                    inSampleSize = computeInSampleSize(bounds.outWidth, bounds.outHeight, 512, 512)
+                }
+                val bmp = BitmapFactory.decodeByteArray(imgBytes, 0, imgBytes.size, opts)
                 if (bmp == null) {
                     onDone(false, "No se pudo descargar el avatar de Telegram.")
                     return@execute
@@ -307,6 +359,9 @@ class AchievementManager(private val context: Context) {
                 }
             } catch (_: Throwable) {
                 onDone(false, "Sin conexión a Telegram. Perfil guardado en modo offline.")
+            } finally {
+                try { conn?.disconnect() } catch (_: Throwable) {}
+                try { imgConn?.disconnect() } catch (_: Throwable) {}
             }
         }
     }
@@ -361,6 +416,44 @@ class AchievementManager(private val context: Context) {
         } catch (_: Throwable) {
             null
         }
+    }
+
+    fun getCachedScreenshotThumbnail(id: String): Bitmap? {
+        val cached = thumbCache.get(id)
+        return if (cached != null && !cached.isRecycled) cached else null
+    }
+
+    fun loadScreenshotThumbnailAsync(id: String, reqW: Int, reqH: Int, onLoaded: (Bitmap?) -> Unit) {
+        val cached = getCachedScreenshotThumbnail(id)
+        if (cached != null) {
+            onLoaded(cached)
+            return
+        }
+        ioExecutor.execute {
+            val f = screenshotFile(id)
+            if (!f.exists() || f.length() < 64L) {
+                onLoaded(null)
+                return@execute
+            }
+            val bmp = try {
+                val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+                BitmapFactory.decodeFile(f.absolutePath, bounds)
+                val opts = BitmapFactory.Options().apply {
+                    inSampleSize = computeInSampleSize(bounds.outWidth, bounds.outHeight, reqW, reqH)
+                }
+                BitmapFactory.decodeFile(f.absolutePath, opts)
+            } catch (_: Throwable) {
+                null
+            }
+            if (bmp != null) {
+                thumbCache.put(id, bmp)
+            }
+            onLoaded(bmp)
+        }
+    }
+
+    fun clearThumbnailCache() {
+        thumbCache.evictAll()
     }
 
     fun getSummary(game: AchievementGame? = null): AchievementSummary {
@@ -498,6 +591,7 @@ class AchievementManager(private val context: Context) {
 
     fun resetGameProgress(game: AchievementGame) {
         val idsToRemove = CATALOG.filter { it.game == game }.map { it.id }.toSet()
+        idsToRemove.forEach { thumbCache.remove(it) }
         val (snapshot, taintedSnapshot) = synchronized(lock) {
             idsToRemove.forEach { unlockedMap.remove(it) }
             LinkedHashMap(unlockedMap) to LinkedHashSet(taintedSramSlots)
@@ -519,6 +613,7 @@ class AchievementManager(private val context: Context) {
     }
 
     fun resetAllProgress() {
+        thumbCache.evictAll()
         val taintedSnapshot = synchronized(lock) {
             unlockedMap.clear()
             LinkedHashSet(taintedSramSlots)
@@ -741,6 +836,7 @@ class AchievementManager(private val context: Context) {
         private const val PREFS_NAME = "soleil_achievements_profile_v1"
         private const val KEY_TELEGRAM_HANDLE = "telegram_handle"
         private const val KEY_FAVORITE_SLOT = "favorite_slot"
+        private val REGEX_OG_IMAGE = Regex("""<meta\s+property="og:image"\s+content="([^"]+)"""")
 
         // =====================================================================
         // CATÁLOGO COMPLETO RETROACHIEVEMENTS (156 LOGROS · 1.147 PUNTOS)

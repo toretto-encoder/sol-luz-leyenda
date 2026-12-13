@@ -202,9 +202,10 @@ object AchievementCardGenerator {
             c.drawRoundRect(rect, 16f, 16f, paint)
             paint.style = Paint.Style.FILL
 
-            // Medallón del juego
+            // Medallón del juego (decodificado con inSampleSize=4 para el tamaño 68x68 px)
             val medBmp = try {
-                BitmapFactory.decodeResource(context.resources, iconRes)
+                val opts = BitmapFactory.Options().apply { inSampleSize = 4 }
+                BitmapFactory.decodeResource(context.resources, iconRes, opts)
             } catch (_: Throwable) {
                 null
             }
@@ -322,24 +323,24 @@ object AchievementCardGenerator {
         return bmp
     }
 
-    fun generateShareUri(context: Context, manager: AchievementManager): Uri? {
+    fun generateShareUri(context: Context, manager: AchievementManager, preRendered: Bitmap? = null): Uri? {
         return try {
-            val bmp = renderCardBitmap(context, manager)
+            val bmp = preRendered ?: renderCardBitmap(context, manager)
             val dir = File(context.filesDir, "cards").apply { if (!exists()) mkdirs() }
             val fileName = "tarjeta_trinidad.png"
             val target = File(dir, fileName)
             FileOutputStream(target).use { fos ->
                 bmp.compress(Bitmap.CompressFormat.PNG, 95, fos)
             }
-            bmp.recycle()
+            if (preRendered == null) bmp.recycle()
             ShareCardProvider.uriForCardFile(fileName)
         } catch (_: Throwable) {
             null
         }
     }
 
-    fun buildShareIntent(context: Context, manager: AchievementManager): Intent? {
-        val uri = generateShareUri(context, manager) ?: return null
+    fun buildShareIntent(context: Context, manager: AchievementManager, preRendered: Bitmap? = null): Intent? {
+        val uri = generateShareUri(context, manager, preRendered) ?: return null
         val summary = manager.getSummary(null)
         val handle = manager.getProfile().displayHandle()
         val caption = "🏆 $handle en Sol, Luz y Leyenda (La Trinidad Dorada): " +
@@ -353,9 +354,9 @@ object AchievementCardGenerator {
         return Intent.createChooser(sendIntent, "Compartir tarjeta PNG de logros")
     }
 
-    fun saveCardToGallery(context: Context, manager: AchievementManager): String? {
+    fun saveCardToGallery(context: Context, manager: AchievementManager, preRendered: Bitmap? = null): String? {
         return try {
-            val bmp = renderCardBitmap(context, manager)
+            val bmp = preRendered ?: renderCardBitmap(context, manager)
             val stamp = SimpleDateFormat("yyyyMMdd_HHmmss", Locale.US).format(Date())
             val displayName = "SolLuzYLeyenda_$stamp.png"
 
@@ -375,7 +376,7 @@ object AchievementCardGenerator {
                     values.clear()
                     values.put(MediaStore.Images.Media.IS_PENDING, 0)
                     resolver.update(uri, values, null, null)
-                    bmp.recycle()
+                    if (preRendered == null) bmp.recycle()
                     return "Pictures/SolLuzYLeyenda/$displayName"
                 }
             }
@@ -387,7 +388,7 @@ object AchievementCardGenerator {
             FileOutputStream(out).use { fos ->
                 bmp.compress(Bitmap.CompressFormat.PNG, 95, fos)
             }
-            bmp.recycle()
+            if (preRendered == null) bmp.recycle()
             out.absolutePath
         } catch (_: Throwable) {
             null

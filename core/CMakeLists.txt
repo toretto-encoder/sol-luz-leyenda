@@ -16,31 +16,25 @@ if(NOT EXISTS "${YMFM_DIR}/src/ymfm_opn.cpp")
     message(FATAL_ERROR "No se encontro third_party/ymfm/src/ymfm_opn.cpp.")
 endif()
 
-# 1) Nucleo Motorola 68000 (Musashi - MIT)
+# 1) Nucleo Motorola 68000 (Musashi - MIT; Mega Drive usa 68000 puro sin FPU)
 set(MUSASHI_SOURCES
     "${MUSASHI_DIR}/m68kcpu.c"
     "${MUSASHI_DIR}/m68kops.c"
 )
-if(EXISTS "${MUSASHI_DIR}/softfloat/softfloat.c")
-    list(APPEND MUSASHI_SOURCES "${MUSASHI_DIR}/softfloat/softfloat.c")
-endif()
-if(EXISTS "${MUSASHI_DIR}/softfloat/softfloat_fpsp.c")
-    list(APPEND MUSASHI_SOURCES "${MUSASHI_DIR}/softfloat/softfloat_fpsp.c")
-endif()
 
 add_library(musashi STATIC ${MUSASHI_SOURCES})
 target_include_directories(musashi PUBLIC "${MUSASHI_DIR}")
 if(EXISTS "${MUSASHI_DIR}/softfloat")
     target_include_directories(musashi PRIVATE "${MUSASHI_DIR}/softfloat")
 endif()
-target_compile_options(musashi PRIVATE -O3 -Wno-everything)
+target_compile_options(musashi PRIVATE -O3 -DNDEBUG -flto=thin -fvisibility=hidden -ffunction-sections -fdata-sections -Wno-everything)
 
 # 2) Nucleo Zilog Z80 (superzazu/z80 - MIT)
 add_library(z80_core STATIC
     "${Z80_DIR}/z80.c"
 )
 target_include_directories(z80_core PUBLIC "${Z80_DIR}")
-target_compile_options(z80_core PRIVATE -O3 -Wno-everything)
+target_compile_options(z80_core PRIVATE -O3 -DNDEBUG -flto=thin -fvisibility=hidden -ffunction-sections -fdata-sections -Wno-everything)
 
 # 3) Sintetizador FM Yamaha YM2612 (aaronsgiles/ymfm - BSD-3-Clause)
 set(YMFM_SOURCES
@@ -55,7 +49,7 @@ endif()
 add_library(ymfm_core STATIC ${YMFM_SOURCES})
 target_compile_features(ymfm_core PUBLIC cxx_std_17)
 target_include_directories(ymfm_core PUBLIC "${YMFM_DIR}/src")
-target_compile_options(ymfm_core PRIVATE -O3 -Wno-everything)
+target_compile_options(ymfm_core PRIVATE -O3 -DNDEBUG -flto=thin -fvisibility=hidden -ffunction-sections -fdata-sections -Wno-everything)
 
 # 4) Motor principal Soleil Recomp
 add_library(soleil_core STATIC
@@ -71,7 +65,7 @@ add_library(soleil_core STATIC
 )
 
 target_compile_features(soleil_core PUBLIC cxx_std_20)
-target_compile_options(soleil_core PRIVATE -O3)
+target_compile_options(soleil_core PRIVATE -O3 -DNDEBUG -flto=thin -fvisibility=hidden -ffunction-sections -fdata-sections)
 
 target_include_directories(soleil_core PUBLIC
     ${CMAKE_CURRENT_SOURCE_DIR}/include

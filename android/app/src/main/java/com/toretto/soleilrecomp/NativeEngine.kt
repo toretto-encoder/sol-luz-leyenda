@@ -271,7 +271,7 @@ class NativeEngine {
     }
 
     fun drainUnlockedAchievements(): IntArray =
-        if (nativeHandle != 0L) nativeDrainUnlockedAchievements(nativeHandle) else IntArray(0)
+        if (nativeHandle != 0L) nativeDrainUnlockedAchievements(nativeHandle) ?: EMPTY_INT_ARRAY else EMPTY_INT_ARRAY
 
     fun debugTriggerBgm(trackId: Int) {
         if (nativeHandle != 0L) {
@@ -366,7 +366,7 @@ class NativeEngine {
     private external fun nativeMarkAchievementsCheatsTainted(handle: Long)
     private external fun nativeSetTaintedSramSlotMask(handle: Long, mask: Int)
     private external fun nativeSetUnlockedAchievementIds(handle: Long, ids: IntArray)
-    private external fun nativeDrainUnlockedAchievements(handle: Long): IntArray
+    private external fun nativeDrainUnlockedAchievements(handle: Long): IntArray?
     private external fun nativeDebugTriggerBgm(handle: Long, trackId: Int)
     private external fun nativeSetAspectRatio(handle: Long, mode: Int)
     private external fun nativeGetFrameWidth(handle: Long): Int
@@ -382,6 +382,8 @@ class NativeEngine {
     ): IntArray
 
     companion object {
+        private val EMPTY_INT_ARRAY = IntArray(0)
+
         init {
             System.loadLibrary("soleil_android")
         }

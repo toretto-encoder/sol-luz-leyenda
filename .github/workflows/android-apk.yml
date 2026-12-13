@@ -132,23 +132,23 @@ jobs:
         with:
           gradle-version: '8.9'
 
-      - name: Compilar APK Debug (68000 + VDP + Z80 + YM2612 + PSG)
+      - name: Compilar APK Release optimizada (ThinLTO + R8 + strip)
         working-directory: android
         run: |
           keytool -list -keystore app/debug-test.keystore -storepass android
-          gradle assembleDebug --stacktrace
+          gradle assembleRelease --stacktrace
 
       - name: Preparar APK generada
         shell: bash
         run: |
           set -euo pipefail
           mkdir -p dist
-          cp android/app/build/outputs/apk/debug/app-debug.apk dist/sol-luz-leyenda-fase9q6-debug.apk
-          ls -lh dist/sol-luz-leyenda-fase9q6-debug.apk
+          cp android/app/build/outputs/apk/release/app-release.apk dist/sol-luz-leyenda-fase10-opt1-release.apk
+          ls -lh dist/sol-luz-leyenda-fase10-opt1-release.apk
 
       - name: Subir APK como artefacto descargable
         uses: actions/upload-artifact@v4
         with:
-          name: sol-luz-leyenda-fase9q6-debug-apk
-          path: dist/sol-luz-leyenda-fase9q6-debug.apk
+          name: sol-luz-leyenda-fase10-opt1-release-apk
+          path: dist/sol-luz-leyenda-fase10-opt1-release.apk
           retention-days: 30

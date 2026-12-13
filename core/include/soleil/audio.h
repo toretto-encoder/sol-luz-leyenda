@@ -132,7 +132,12 @@ private:
     uint32_t soleilLightSfxSeq_{0};
     uint32_t soleilChargeSeq_{0};
 
-    std::vector<int16_t> pcmQueue_;
+    static constexpr size_t kPcmRingCapacity = 16384U;
+    static constexpr size_t kPcmRingMask = kPcmRingCapacity - 1U;
+    std::array<int16_t, kPcmRingCapacity> pcmRing_{};
+    size_t pcmReadPos_{0};
+    size_t pcmWritePos_{0};
+    size_t pcmCount_{0};
 };
 
 } // namespace soleil

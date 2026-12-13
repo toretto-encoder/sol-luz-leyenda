@@ -87,7 +87,6 @@ struct AudioSubsystem::Impl {
 };
 
 AudioSubsystem::AudioSubsystem() : impl_(std::make_unique<Impl>()) {
-    pcmQueue_.reserve(8192);
     reset(true);
 }
 
@@ -148,7 +147,7 @@ void AudioSubsystem::reset(bool isPal) {
     impl_->ymIntf.resetTimers();
     impl_->ym2612.reset();
     psg_.reset(z80ClockHz_);
-    pcmQueue_.clear();
+    clearPcmBuffer();
 }
 
 void AudioSubsystem::setZ80BusRequest(bool requested) {
@@ -761,9 +760,12 @@ void AudioSubsystem::generateYmAndMixSample() {
         const int32_t mixR = std::clamp((ymR * 3) / 4 + psgSample, -32768, 32767);
 
         // Limite de seguridad para no acumular latencia infinita si Android pausa
-        if (pcmQueue_.size() < 16384U) {
-            pcmQueue_.push_back(static_cast<int16_t>(mixL));
-            pcmQueue_.push_back(static_cast<int16_t>(mixR));
+        if (pcmCount_ + 2U <= kPcmRingCapacity) {
+            pcmRing_[pcmWritePos_] = static_cast<int16_t>(mixL);
+            pcmWritePos_ = (pcmWritePos_ + 1U) & kPcmRingMask;
+            pcmRing_[pcmWritePos_] = static_cast<int16_t>(mixR);
+            pcmWritePos_ = (pcmWritePos_ + 1U) & kPcmRingMask;
+            pcmCount_ += 2U;
         }
     }
 }
@@ -789,28 +791,32 @@ void AudioSubsystem::stepScanline(int z80Cycles) {
 }
 
 size_t AudioSubsystem::drainPcm(int16_t* outSamples, size_t maxSamples) {
-    if (outSamples == nullptr || maxSamples == 0 || pcmQueue_.empty()) {
+    if (outSamples == nullptr || maxSamples == 0 || pcmCount_ == 0) {
         return 0;
     }
-    // Copiar siempre en pares estereo (L, R)
-    const size_t availablePairs = pcmQueue_.size() / 2U;
+    // Copiar siempre en pares estereo (L, R) en O(1) sin desplazamientos de memoria
+    const size_t availablePairs = pcmCount_ / 2U;
     const size_t maxPairs = maxSamples / 2U;
     const size_t copySamples = std::min(availablePairs, maxPairs) * 2U;
     if (copySamples == 0) {
         return 0;
     }
 
-    std::memcpy(outSamples, pcmQueue_.data(), copySamples * sizeof(int16_t));
-    if (copySamples >= pcmQueue_.size()) {
-        pcmQueue_.clear();
-    } else {
-        pcmQueue_.erase(pcmQueue_.begin(), pcmQueue_.begin() + static_cast<std::ptrdiff_t>(copySamples));
+    const size_t firstChunk = std::min(copySamples, kPcmRingCapacity - pcmReadPos_);
+    std::memcpy(outSamples, pcmRing_.data() + pcmReadPos_, firstChunk * sizeof(int16_t));
+    const size_t secondChunk = copySamples - firstChunk;
+    if (secondChunk > 0) {
+        std::memcpy(outSamples + firstChunk, pcmRing_.data(), secondChunk * sizeof(int16_t));
     }
+    pcmReadPos_ = (pcmReadPos_ + copySamples) & kPcmRingMask;
+    pcmCount_ -= copySamples;
     return copySamples;
 }
 
 void AudioSubsystem::clearPcmBuffer() {
-    pcmQueue_.clear();
+    pcmReadPos_ = 0;
+    pcmWritePos_ = 0;
+    pcmCount_ = 0;
 }
 
 void AudioSubsystem::saveState(StateWriter& w) const {
@@ -922,7 +928,7 @@ bool AudioSubsystem::loadState(StateReader& r) {
         return false;
     }
 
-    pcmQueue_.clear();
+    clearPcmBuffer();
     ++bgmChangeSeq_;
     // Re-aplicar preferencia actual de BSO remasterizada/original del usuario
     muteBgmChannels_ = !keepMuteBgm;

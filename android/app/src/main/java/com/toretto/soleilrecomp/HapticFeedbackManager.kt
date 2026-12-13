@@ -9,6 +9,7 @@ import android.os.VibrationEffect
 import android.os.Vibrator
 import android.os.VibratorManager
 import android.view.InputDevice
+import java.util.concurrent.Executors
 import kotlin.math.roundToInt
 
 enum class HapticIntensity(
@@ -62,6 +63,24 @@ class HapticFeedbackManager(context: Context) {
         .setUsage(AudioAttributes.USAGE_GAME)
         .setContentType(AudioAttributes.CONTENT_TYPE_SONIFICATION)
         .build()
+
+    private val vibrationAttributesApi33: VibrationAttributes? =
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+            VibrationAttributes.Builder()
+                .setUsage(VibrationAttributes.USAGE_MEDIA)
+                .build()
+        } else {
+            null
+        }
+
+    // Hilo ligero para despachar IPC de vibracion fuera de GLThread y UI
+    private val hapticExecutor = Executors.newSingleThreadExecutor { r ->
+        Thread(r, "SoleilHaptics").apply { isDaemon = true }
+    }
+    @Volatile
+    private var cachedVibrators: List<Vibrator> = emptyList()
+    @Volatile
+    private var cachedVibratorsMs: Long = 0L
 
     @Volatile
     var intensity: HapticIntensity = HapticIntensity.OFF
@@ -278,17 +297,19 @@ class HapticFeedbackManager(context: Context) {
         val amp2 = (255f * level.scale).roundToInt().coerceIn(135, 255)
         val timings = longArrayOf(0L, 75L, 55L, 145L)
         val amps = intArrayOf(0, amp1, 0, amp2)
-        for (vib in collectTargetVibrators()) {
-            try {
-                val hasAmp = try { vib.hasAmplitudeControl() } catch (_: Throwable) { false }
-                val effect = if (hasAmp) {
-                    VibrationEffect.createWaveform(timings, amps, -1)
-                } else {
-                    VibrationEffect.createWaveform(timings, -1)
+        hapticExecutor.execute {
+            for (vib in getCachedTargetVibrators()) {
+                try {
+                    val hasAmp = try { vib.hasAmplitudeControl() } catch (_: Throwable) { false }
+                    val effect = if (hasAmp) {
+                        VibrationEffect.createWaveform(timings, amps, -1)
+                    } else {
+                        VibrationEffect.createWaveform(timings, -1)
+                    }
+                    dispatchVibration(vib, effect)
+                } catch (_: Throwable) {
+                    // Continuar con el siguiente motor disponible
                 }
-                dispatchVibration(vib, effect)
-            } catch (_: Throwable) {
-                // Continuar con el siguiente motor disponible
             }
         }
     }
@@ -296,30 +317,38 @@ class HapticFeedbackManager(context: Context) {
     private fun vibrateOneShot(durationMs: Long, amplitude: Int) {
         val safeDur = durationMs.coerceAtLeast(16L)
         val safeAmp = amplitude.coerceIn(1, 255)
-        for (vib in collectTargetVibrators()) {
-            try {
-                val hasAmp = try { vib.hasAmplitudeControl() } catch (_: Throwable) { false }
-                val effect = VibrationEffect.createOneShot(
-                    safeDur,
-                    if (hasAmp) safeAmp else VibrationEffect.DEFAULT_AMPLITUDE
-                )
-                dispatchVibration(vib, effect)
-            } catch (_: Throwable) {
-                // Continuar con el siguiente motor disponible
+        hapticExecutor.execute {
+            for (vib in getCachedTargetVibrators()) {
+                try {
+                    val hasAmp = try { vib.hasAmplitudeControl() } catch (_: Throwable) { false }
+                    val effect = VibrationEffect.createOneShot(
+                        safeDur,
+                        if (hasAmp) safeAmp else VibrationEffect.DEFAULT_AMPLITUDE
+                    )
+                    dispatchVibration(vib, effect)
+                } catch (_: Throwable) {
+                    // Continuar con el siguiente motor disponible
+                }
             }
         }
     }
 
     @Suppress("DEPRECATION")
     private fun dispatchVibration(vib: Vibrator, effect: VibrationEffect) {
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
-            val attrs = VibrationAttributes.Builder()
-                .setUsage(VibrationAttributes.USAGE_MEDIA)
-                .build()
-            vib.vibrate(effect, attrs)
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU && vibrationAttributesApi33 != null) {
+            vib.vibrate(effect, vibrationAttributesApi33)
         } else {
             vib.vibrate(effect, gameAudioAttributes)
         }
+    }
+
+    private fun getCachedTargetVibrators(): List<Vibrator> {
+        val now = SystemClock.uptimeMillis()
+        if (now - cachedVibratorsMs > 5000L || cachedVibrators.isEmpty()) {
+            cachedVibrators = collectTargetVibrators()
+            cachedVibratorsMs = now
+        }
+        return cachedVibrators
     }
 
     @Suppress("DEPRECATION")

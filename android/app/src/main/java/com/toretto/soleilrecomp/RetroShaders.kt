@@ -49,14 +49,14 @@ object RetroShaders {
         $SHARP_UV_HELPER
         void main() {
             vec2 uv = sharpUv(vTexCoord, uTexSize);
-            vec3 col = texture2D(uTexture, uv).rgb;
-            vec3 lin = col * col;
-            float luma = dot(lin, vec3(0.299, 0.587, 0.114));
+            mediump vec3 col = texture2D(uTexture, uv).rgb;
+            mediump vec3 lin = col * col;
+            mediump float luma = dot(lin, vec3(0.299, 0.587, 0.114));
 
             float yFrac = fract(vTexCoord.y * uTexSize.y);
-            float beam = 0.5 - 0.5 * cos(yFrac * 6.2831853);
-            float darkFloor = mix(0.46, 0.78, sqrt(luma));
-            float scan = mix(darkFloor, 1.08, beam);
+            mediump float beam = 0.5 - 0.5 * cos(yFrac * 6.2831853);
+            mediump float darkFloor = mix(0.46, 0.78, sqrt(luma));
+            mediump float scan = mix(darkFloor, 1.08, beam);
             lin *= scan;
 
             gl_FragColor = vec4(sqrt(clamp(lin, 0.0, 1.0)), 1.0);
@@ -96,32 +96,32 @@ object RetroShaders {
         void main() {
             vec2 uv = sharpUv(vTexCoord, uTexSize);
             vec2 dx = vec2(1.0 / uTexSize.x, 0.0);
-            vec3 cCenter = texture2D(uTexture, uv).rgb;
-            vec3 cSide = 0.5 * (
+            mediump vec3 cCenter = texture2D(uTexture, uv).rgb;
+            mediump vec3 cSide = 0.5 * (
                 texture2D(uTexture, clamp(uv - dx, 0.001, 0.999)).rgb +
                 texture2D(uTexture, clamp(uv + dx, 0.001, 0.999)).rgb
             );
-            vec3 lin = cCenter * cCenter * 0.84 + cSide * cSide * 0.16;
-            float luma = dot(lin, vec3(0.299, 0.587, 0.114));
+            mediump vec3 lin = cCenter * cCenter * 0.84 + cSide * cSide * 0.16;
+            mediump float luma = dot(lin, vec3(0.299, 0.587, 0.114));
 
             // Calidez y riqueza de fosforo CRT Trinitron
             lin = mix(vec3(luma), lin, 1.07);
             lin *= vec3(1.03, 1.00, 0.96);
 
             float yFrac = fract(vTexCoord.y * uTexSize.y);
-            float beam = 0.5 - 0.5 * cos(yFrac * 6.2831853);
-            float darkFloor = mix(0.38, 0.74, sqrt(luma));
-            float scan = mix(darkFloor, 1.13, beam);
+            mediump float beam = 0.5 - 0.5 * cos(yFrac * 6.2831853);
+            mediump float darkFloor = mix(0.38, 0.74, sqrt(luma));
+            mediump float scan = mix(darkFloor, 1.13, beam);
             lin *= scan;
 
             float sub = mod(floor(gl_FragCoord.x), 3.0);
-            vec3 grille = (sub < 0.5) ? vec3(1.06, 0.97, 0.97)
-                        : (sub < 1.5) ? vec3(0.97, 1.06, 0.97)
-                                      : vec3(0.97, 0.97, 1.06);
+            mediump vec3 grille = (sub < 0.5) ? vec3(1.06, 0.97, 0.97)
+                                : (sub < 1.5) ? vec3(0.97, 1.06, 0.97)
+                                              : vec3(0.97, 0.97, 1.06);
             lin *= grille;
 
-            vec2 vigUv = vTexCoord * 2.0 - 1.0;
-            float vig = 1.0 - dot(vigUv, vigUv) * 0.08;
+            mediump vec2 vigUv = vTexCoord * 2.0 - 1.0;
+            mediump float vig = 1.0 - dot(vigUv, vigUv) * 0.08;
             lin *= clamp(vig, 0.80, 1.0);
 
             gl_FragColor = vec4(sqrt(clamp(lin, 0.0, 1.0)), 1.0);
