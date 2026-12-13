@@ -9,8 +9,8 @@ on:
   workflow_dispatch:
 
 jobs:
-  build-debug-apk:
-    name: Compilar APK de prueba (Debug)
+  build-release-apk:
+    name: Compilar APK Release (v1.0.0)
     runs-on: ubuntu-latest
 
     steps:
