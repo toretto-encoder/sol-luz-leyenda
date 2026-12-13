@@ -59,7 +59,16 @@ void MemoryBus::reset(bool clearSram) {
     refreshRomCache();
     workRam_.fill(0);
     if (clearSram) {
-        sram_.fill(0xFF);
+        if (romGameId_ == GameId::LightCrusader) {
+            // Pre-inicializar SRAM limpia valida de Light Crusader (ceros + firma "TREASURE" + idioma Español)
+            // para evitar la pantalla nativa "SRAM inicializada. PULSA START" en el primer arranque.
+            sram_.fill(0x00);
+            static constexpr char kLcSig[8] = {'T', 'R', 'E', 'A', 'S', 'U', 'R', 'E'};
+            std::copy_n(kLcSig, 8U, sram_.begin() + 0x0FC1U);
+            sram_[0x0FC9U] = 0x03U; // 3 = ESPANOL
+        } else {
+            sram_.fill(0xFF);
+        }
         sramDirty_ = false;
         sramDirtySlotMask_ = 0;
     }

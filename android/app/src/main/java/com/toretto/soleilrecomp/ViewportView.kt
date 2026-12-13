@@ -402,8 +402,7 @@ class ViewportView(
     }
 
     private fun getOrCompileProgram(mode: VisualFilterMode): CompiledProgram? {
-        // NONE y SMOOTH usan exactamente el mismo shader FRAG_PASSTHROUGH
-        val cacheKey = if (mode == VisualFilterMode.SMOOTH) VisualFilterMode.NONE else mode
+        val cacheKey = mode
         programs[cacheKey]?.let { return it }
         var progId = RetroShaders.buildProgram(
             RetroShaders.VERTEX_SHADER,

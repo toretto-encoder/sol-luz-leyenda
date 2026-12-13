@@ -29,13 +29,32 @@ object RetroShaders {
         }
     """
 
-    // 1) NÍTIDO (GL_NEAREST) y 2) SUAVIZADO (GL_LINEAR)
+    // 1) NÍTIDO (GL_NEAREST)
     const val FRAG_PASSTHROUGH = """
         precision highp float;
         uniform sampler2D uTexture;
         varying vec2 vTexCoord;
         void main() {
             gl_FragColor = texture2D(uTexture, vTexCoord);
+        }
+    """
+
+    // 2) SUAVIZADO (Sharp Bilinear: píxeles definidos con bordes suavizados sin emborronar)
+    const val FRAG_SMOOTH = """
+        precision highp float;
+        uniform sampler2D uTexture;
+        uniform vec2 uTexSize;
+        uniform vec2 uOutSize;
+        varying vec2 vTexCoord;
+        void main() {
+            vec2 p = vTexCoord * uTexSize - 0.5;
+            vec2 fl = floor(p);
+            vec2 fr = p - fl;
+            vec2 scale = max(uOutSize / uTexSize, vec2(1.0));
+            vec2 sharpness = max(scale * 0.72, vec2(1.85));
+            vec2 aa = clamp((fr - 0.5) * sharpness + 0.5, 0.0, 1.0);
+            vec2 uv = (fl + aa + 0.5) / uTexSize;
+            gl_FragColor = texture2D(uTexture, uv);
         }
     """
 
@@ -245,7 +264,8 @@ object RetroShaders {
     """
 
     fun fragmentSourceFor(mode: VisualFilterMode): String = when (mode) {
-        VisualFilterMode.NONE, VisualFilterMode.SMOOTH -> FRAG_PASSTHROUGH
+        VisualFilterMode.NONE -> FRAG_PASSTHROUGH
+        VisualFilterMode.SMOOTH -> FRAG_SMOOTH
         VisualFilterMode.SCANLINES -> FRAG_SCANLINES
         VisualFilterMode.LCD -> FRAG_LCD
         VisualFilterMode.CRT -> FRAG_CRT_FLAT

@@ -2712,9 +2712,8 @@ class MainActivity : Activity() {
             "Botón X  ·  ${keyLabel(customKeyX, "Auto")}",
             "Botón Y  ·  ${keyLabel(customKeyY, "Auto")}",
             "Botón Z  ·  ${keyLabel(customKeyZ, "Auto")}",
-            "Botón Mode  ·  ${keyLabel(customKeyMode, "Auto")}",
             "Botón Start  ·  ${keyLabel(customKeyStart, "START")}",
-            "Abrir / Cerrar Menú  ·  ${keyLabel(customKeyMenu, "SELECT")}",
+            "Abrir / Cerrar Menú (Select recomendado)  ·  ${keyLabel(customKeyMenu, "SELECT")}",
             "Restablecer botones globales"
         )
 
@@ -2733,10 +2732,9 @@ class MainActivity : Activity() {
                 4 -> captureSingleButton("Botón X (6 botones)") { assignCustomKey(SLOT_X, it); openButtonRemapMenu(5) }
                 5 -> captureSingleButton("Botón Y (6 botones)") { assignCustomKey(SLOT_Y, it); openButtonRemapMenu(6) }
                 6 -> captureSingleButton("Botón Z (6 botones)") { assignCustomKey(SLOT_Z, it); openButtonRemapMenu(7) }
-                7 -> captureSingleButton("Botón Mode (6 botones)") { assignCustomKey(SLOT_MODE, it); openButtonRemapMenu(8) }
-                8 -> captureSingleButton("Botón Start") { assignCustomKey(SLOT_START, it); openButtonRemapMenu(9) }
-                9 -> captureSingleButton("Abrir / Cerrar Menú") { assignCustomKey(SLOT_MENU, it); openButtonRemapMenu(9) }
-                10 -> {
+                7 -> captureSingleButton("Botón Start") { assignCustomKey(SLOT_START, it); openButtonRemapMenu(8) }
+                8 -> captureSingleButton("Abrir / Cerrar Menú (Select recomendado)") { assignCustomKey(SLOT_MENU, it); openButtonRemapMenu(8) }
+                9 -> {
                     customKeyA = KEY_UNSET
                     customKeyB = KEY_UNSET
                     customKeyC = KEY_UNSET
@@ -2806,12 +2804,15 @@ class MainActivity : Activity() {
             return
         }
         val (slotId, title, optional) = steps[step]
-        val hint = if (optional) {
-            "Pulsa el botón físico de tu consola.\nSi no tienes este botón, pulsa «Omitir»."
-        } else if (step > 0) {
-            "Pulsa el botón físico de tu consola.\n(Atrás para volver al paso anterior)"
-        } else {
-            "Pulsa ahora el botón físico de tu consola."
+        val hint = when {
+            slotId == SLOT_MENU ->
+                "Pulsa el botón físico de tu consola (SELECT RECOMENDADO).\n(Atrás para volver al paso anterior)"
+            optional ->
+                "Pulsa el botón físico de tu consola.\nSi no tienes este botón, pulsa «Omitir»."
+            step > 0 ->
+                "Pulsa el botón físico de tu consola.\n(Atrás para volver al paso anterior)"
+            else ->
+                "Pulsa ahora el botón físico de tu consola."
         }
         GrimoireDialog.showCaptureButton(
             activity = this,
@@ -4146,14 +4147,26 @@ class MainActivity : Activity() {
         if (bytes.size < 0x200) return false to null
         // Soportar ROM binaria estándar (.md/.bin/.gen) o interleaved (.smd de 512 bytes de cabecera)
         val hasSegaDirect = String(bytes, 0x100, 16, Charsets.ISO_8859_1).contains("SEGA", ignoreCase = true)
-        val isSmd = !hasSegaDirect && bytes.size > 0x200 && ((bytes.size - 0x200) % 0x4000 == 0) &&
-            (bytes[8].toInt() and 0xFF) == 0xAA && (bytes[9].toInt() and 0xFF) == 0xBB
-        if (!hasSegaDirect && !isSmd) return false to null
-        if (!hasSegaDirect) return true to null
-        val titles = String(bytes, 0x120, 96, Charsets.ISO_8859_1).uppercase()
+        val headerBytes = if (hasSegaDirect) {
+            bytes
+        } else {
+            val isSmd = bytes.size >= 512 + 16384 && ((bytes.size - 512) % 16384 == 0) &&
+                (bytes[8].toInt() and 0xFF) == 0xAA && (bytes[9].toInt() and 0xFF) == 0xBB
+            if (!isSmd) return false to null
+            val block = ByteArray(16384)
+            for (i in 0 until 8192) {
+                block[i * 2] = bytes[512 + 8192 + i]
+                block[i * 2 + 1] = bytes[512 + i]
+            }
+            if (!String(block, 0x100, 16, Charsets.ISO_8859_1).contains("SEGA", ignoreCase = true)) {
+                return false to null
+            }
+            block
+        }
+        val titles = String(headerBytes, 0x120, 96, Charsets.ISO_8859_1).uppercase()
         val detected = when {
-            titles.contains("SOLEIL") || titles.contains("CRUSADER OF CENTY") || titles.contains("RAGNA") -> GameSlot.SOLEIL
-            titles.contains("STORY OF THOR") || titles.contains("BEYOND OASIS") -> GameSlot.STORY_OF_THOR
+            titles.contains("SOLEIL") || titles.contains("CENTY") || titles.contains("RAGNA") -> GameSlot.SOLEIL
+            titles.contains("STORY OF THOR") || titles.contains("BEYOND OASIS") || titles.contains("THOR") -> GameSlot.STORY_OF_THOR
             titles.contains("LIGHT CRUSADER") -> GameSlot.LIGHT_CRUSADER
             else -> null
         }
@@ -4169,31 +4182,36 @@ class MainActivity : Activity() {
                 Toast.makeText(this, "No se pudo leer el archivo elegido.", Toast.LENGTH_LONG).show()
                 return
             }
-            if (isLauncherVisible) {
-                val (valid, detectedSlot) = detectMegaDriveRomSlot(bytes)
-                if (!valid) {
-                    Toast.makeText(
-                        this,
-                        "El archivo elegido no parece una ROM válida de Mega Drive.",
-                        Toast.LENGTH_LONG
-                    ).show()
-                    return
+            val (valid, detectedSlot) = detectMegaDriveRomSlot(bytes)
+            if (!valid) {
+                GrimoireDialog.showNotice(
+                    activity = this,
+                    title = "Archivo no válido",
+                    message = "El archivo elegido no es una ROM válida de Sega Mega Drive (.md, .bin, .gen o .smd)."
+                )
+                return
+            }
+            if (detectedSlot != slot) {
+                val msg = if (detectedSlot != null) {
+                    "La ROM elegida pertenece a ${detectedSlot.title}, no a ${slot.title}.\n\nCada sección solo acepta su propia ROM."
+                } else {
+                    "La ROM de Mega Drive elegida no corresponde a ${slot.title}.\n\nCada sección solo acepta su propia ROM."
                 }
+                GrimoireDialog.showNotice(
+                    activity = this,
+                    title = "ROM incorrecta",
+                    message = msg
+                )
+                return
+            }
+            if (isLauncherVisible) {
                 savedRomFile(slot).writeBytes(bytes)
                 refreshLauncherCards()
-                if (detectedSlot != null && detectedSlot != slot) {
-                    Toast.makeText(
-                        this,
-                        "Aviso: esta ROM parece ser ${detectedSlot.title} (guardada en ${slot.title}).",
-                        Toast.LENGTH_LONG
-                    ).show()
-                } else {
-                    Toast.makeText(
-                        this,
-                        "ROM de ${slot.title} lista.",
-                        Toast.LENGTH_SHORT
-                    ).show()
-                }
+                Toast.makeText(
+                    this,
+                    "ROM de ${slot.title} lista.",
+                    Toast.LENGTH_SHORT
+                ).show()
                 return
             }
             loadAndStartSlot(slot, bytes, persistRom = true)
