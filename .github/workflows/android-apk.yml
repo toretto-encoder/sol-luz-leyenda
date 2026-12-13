@@ -15,7 +15,7 @@ permissions:
 
 jobs:
   build-release-apk:
-    name: Compilar APK Release (v1.0.1)
+    name: Compilar APK Release (v1.0.2)
     runs-on: ubuntu-latest
 
     steps:
@@ -148,14 +148,14 @@ jobs:
         run: |
           set -euo pipefail
           mkdir -p dist
-          cp android/app/build/outputs/apk/release/app-release.apk dist/sol-luz-leyenda-v1.0.1-release.apk
-          ls -lh dist/sol-luz-leyenda-v1.0.1-release.apk
+          cp android/app/build/outputs/apk/release/app-release.apk dist/sol-luz-leyenda-v1.0.2-release.apk
+          ls -lh dist/sol-luz-leyenda-v1.0.2-release.apk
 
       - name: Subir APK como artefacto descargable
         uses: actions/upload-artifact@v4
         with:
-          name: sol-luz-leyenda-v1.0.1-release-apk
-          path: dist/sol-luz-leyenda-v1.0.1-release.apk
+          name: sol-luz-leyenda-v1.0.2-release-apk
+          path: dist/sol-luz-leyenda-v1.0.2-release.apk
           retention-days: 30
 
       - name: Publicar GitHub Release automatica (tags v*)
@@ -167,17 +167,16 @@ jobs:
           set -euo pipefail
           TAG="${GITHUB_REF_NAME}"
           cat <<'EOF' > dist/release-notes.md
-          Lanzamiento **v1.0.1** de **Sol, Luz y Leyenda (La Trinidad Dorada)** para Android:
-          - Corrección del audio del Launcher en consolas Android 13/14+ (como Anbernic RG 477M).
-          - Soporte nativo para bandas sonoras remasterizadas comprimidas en `.zip` (además de carpetas con `.ogg` sueltos).
-          - Pantalla de bienvenida en el primer arranque con importación automática desde una única carpeta (detecta y asigna las 3 ROMs y las 3 BSO `.zip` o carpetas de golpe).
+          Lanzamiento **v1.0.2** de **Sol, Luz y Leyenda (La Trinidad Dorada)** para Android:
+          - Motor de música del Launcher migrado a `MediaExtractor + MediaCodec + AudioTrack` (el mismo motor PCM que las BSO remasterizadas), solucionando definitivamente la falta de sonido del Launcher en consolas MediaTek/Android 14+ como la Anbernic RG 477M.
+          - Incluye soporte de BSO comprimidas en `.zip` y pantalla de bienvenida con importación automática de carpeta en el primer arranque.
 
-          **Instalación:** Descarga e instala `sol-luz-leyenda-v1.0.1-release.apk`, elige tu carpeta con las ROMs y BSO (o configúralas manualmente) y completa el mapeo inicial de controles.
+          **Instalación:** Descarga e instala `sol-luz-leyenda-v1.0.2-release.apk` (actualiza directamente sobre versiones anteriores conservando tus partidas, logros y BSO).
           EOF
           if gh release view "${TAG}" >/dev/null 2>&1; then
-            gh release upload "${TAG}" dist/sol-luz-leyenda-v1.0.1-release.apk --clobber
+            gh release upload "${TAG}" dist/sol-luz-leyenda-v1.0.2-release.apk --clobber
           else
-            gh release create "${TAG}" dist/sol-luz-leyenda-v1.0.1-release.apk \
+            gh release create "${TAG}" dist/sol-luz-leyenda-v1.0.2-release.apk \
               --title "Sol, Luz y Leyenda ${TAG} — La Trinidad Dorada" \
               --notes-file dist/release-notes.md
           fi
