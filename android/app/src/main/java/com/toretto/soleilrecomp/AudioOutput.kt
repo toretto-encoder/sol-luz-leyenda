@@ -134,7 +134,6 @@ class AudioOutput(sampleRateHz: Int = 44100) {
                 t.release()
             }
             track = null
-            resetTrackingLocked()
         }
     }
 }
