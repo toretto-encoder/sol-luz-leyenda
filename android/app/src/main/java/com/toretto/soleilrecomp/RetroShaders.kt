@@ -39,22 +39,69 @@ object RetroShaders {
         }
     """
 
-    // 2) SUAVIZADO (Sharp Bilinear: píxeles definidos con bordes suavizados sin emborronar)
+    // 2) SUAVIZADO (Edge-aware xBR-lite: suaviza diagonales y curvas sin emborronar ni romper dithering)
     const val FRAG_SMOOTH = """
         precision highp float;
         uniform sampler2D uTexture;
         uniform vec2 uTexSize;
         uniform vec2 uOutSize;
         varying vec2 vTexCoord;
+
+        mediump float colorDist(mediump vec3 a, mediump vec3 b) {
+            mediump vec3 d = abs(a - b);
+            mediump float y = dot(d, vec3(0.299, 0.587, 0.114));
+            mediump float u = abs((a.b - a.g) - (b.b - b.g));
+            mediump float v = abs((a.r - a.g) - (b.r - b.g));
+            return y * 48.0 + u * 7.0 + v * 6.0;
+        }
+
         void main() {
-            vec2 p = vTexCoord * uTexSize - 0.5;
+            vec2 texPos = vTexCoord * uTexSize;
+            vec2 cell = floor(texPos);
+            vec2 fp = fract(texPos) - 0.5;
+            vec2 tc = (cell + 0.5) / uTexSize;
+            vec2 invSize = 1.0 / uTexSize;
+
+            float hx = (fp.x >= 0.0) ? invSize.x : -invSize.x;
+            float hy = (fp.y >= 0.0) ? invSize.y : -invSize.y;
+
+            mediump vec3 E      = texture2D(uTexture, tc).rgb;
+            mediump vec3 N1     = texture2D(uTexture, tc + vec2(hx, 0.0)).rgb;
+            mediump vec3 N2     = texture2D(uTexture, tc + vec2(0.0, hy)).rgb;
+            mediump vec3 Din    = texture2D(uTexture, tc + vec2(hx, hy)).rgb;
+            mediump vec3 N1opp  = texture2D(uTexture, tc + vec2(-hx, 0.0)).rgb;
+            mediump vec3 N2opp  = texture2D(uTexture, tc + vec2(0.0, -hy)).rgb;
+
+            // Suavizado sutil en bordes rectos (sin emborronar el interior del pixel)
+            vec2 p = texPos - 0.5;
             vec2 fl = floor(p);
             vec2 fr = p - fl;
             vec2 scale = max(uOutSize / uTexSize, vec2(1.0));
-            vec2 sharpness = max(scale * 0.72, vec2(1.85));
-            vec2 aa = clamp((fr - 0.5) * sharpness + 0.5, 0.0, 1.0);
-            vec2 uv = (fl + aa + 0.5) / uTexSize;
-            gl_FragColor = texture2D(uTexture, uv);
+            vec2 sharpness = max(scale * 0.42, vec2(1.45));
+            vec2 aaUv = (fl + clamp((fr - 0.5) * sharpness + 0.5, 0.0, 1.0) + 0.5) * invSize;
+            mediump vec3 softCol = texture2D(uTexture, aaUv).rgb;
+            mediump vec3 baseCol = mix(E, softCol, 0.55);
+
+            // Suavizado diagonal xBR-lite en esquinas (preserva dithering y lineas finas)
+            mediump float dN1N2 = colorDist(N1, N2);
+            mediump float dEN1  = colorDist(E, N1);
+            mediump float dEN2  = colorDist(E, N2);
+            mediump float dED   = colorDist(E, Din);
+            mediump float dEOpp = min(colorDist(E, N1opp), colorDist(E, N2opp));
+
+            bool cornerMatch  = (dN1N2 < 4.5) && (dEN1 > dN1N2 + 2.0) && (dEN2 > dN1N2 + 2.0);
+            bool keepDiagonal = (dED <= dN1N2 + 1.5) && (dEOpp > 4.5);
+
+            mediump vec3 outCol = baseCol;
+            if (cornerMatch && !keepDiagonal) {
+                float edge = abs(fp.x) + abs(fp.y);
+                float aaW = clamp(1.15 / max(scale.x, 1.0), 0.06, 0.24);
+                mediump float bevel = smoothstep(0.5 - aaW, 0.5 + aaW, edge);
+                mediump vec3 cornerCol = 0.5 * (N1 + N2);
+                outCol = mix(baseCol, cornerCol, bevel);
+            }
+
+            gl_FragColor = vec4(outCol, 1.0);
         }
     """
 
