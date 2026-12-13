@@ -160,8 +160,9 @@ int Vdp::getInGameMenuHintMode() const {
     if (gid == GameId::LightCrusader) {
         const uint16_t mainMode = readWramWord(0xEA04U);
         const uint8_t ea06 = static_cast<uint8_t>(readWramWord(0xEA06U) & 0xFFU);
-        // Selector INICIO/SELECCIONAR (0x10..0x18) y pausa (0x20); omitir 0x0C (pantalla de título)
-        if (mainMode == 0x0010U || mainMode == 0x0014U || mainMode == 0x0018U || mainMode == 0x0020U) {
+        // Selector de partida (0x10 = EMPEZAR/COPIAR/BORRAR, 0x14 = submenús de archivo);
+        // omitir 0x0C (título), 0x18 (cinemática/créditos de intro) y 0x20 (secuencias en motor).
+        if (mainMode == 0x0010U || mainMode == 0x0014U) {
             return 2;
         }
         if (mainMode == 0x001CU) {

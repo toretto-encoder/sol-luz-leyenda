@@ -50,7 +50,7 @@ enum class HapticIntensity(
 
     companion object {
         fun fromId(id: String?): HapticIntensity =
-            values().firstOrNull { it.id == id } ?: OFF
+            values().firstOrNull { it.id == id } ?: MEDIUM
     }
 }
 
@@ -83,7 +83,7 @@ class HapticFeedbackManager(context: Context) {
     private var cachedVibratorsMs: Long = 0L
 
     @Volatile
-    var intensity: HapticIntensity = HapticIntensity.OFF
+    var intensity: HapticIntensity = HapticIntensity.MEDIUM
 
     private var lastHp = -1
     private var lastMaxHp = -1

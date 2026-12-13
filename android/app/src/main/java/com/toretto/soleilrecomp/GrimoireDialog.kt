@@ -221,9 +221,16 @@ object GrimoireDialog {
         activity: Activity,
         title: String,
         message: String,
+        cancelLabel: String? = "Cancelar",
+        mandatory: Boolean = false,
+        onBackOrCancel: (() -> Unit)? = null,
         onCaptured: (Int) -> Unit
     ): Dialog {
         val dialog = createBaseDialog(activity)
+        if (mandatory) {
+            dialog.setCancelable(false)
+            dialog.setCanceledOnTouchOutside(false)
+        }
         val card = buildCardContainer(activity)
         addHeader(activity, card, title, null)
 
@@ -236,19 +243,24 @@ object GrimoireDialog {
         }
         card.addView(msgView)
 
-        val cancelBtn = Button(activity).apply {
-            text = "Cancelar"
-            isAllCaps = false
-            setTextColor(Color.parseColor(TrinidadTheme.GOLD_MUTED))
-            setTextSize(TypedValue.COMPLEX_UNIT_SP, 12.5f)
-            setTypeface(typeface, Typeface.BOLD)
-            background = TrinidadTheme.stoneButtonDrawable(activity, radiusDp = 10f)
-            setOnClickListener { dialog.dismiss() }
+        if (cancelLabel != null) {
+            val cancelBtn = Button(activity).apply {
+                text = cancelLabel
+                isAllCaps = false
+                setTextColor(Color.parseColor(TrinidadTheme.GOLD_MUTED))
+                setTextSize(TypedValue.COMPLEX_UNIT_SP, 12.5f)
+                setTypeface(typeface, Typeface.BOLD)
+                background = TrinidadTheme.stoneButtonDrawable(activity, radiusDp = 10f)
+                setOnClickListener {
+                    dialog.dismiss()
+                    onBackOrCancel?.invoke()
+                }
+            }
+            card.addView(
+                cancelBtn,
+                LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, dp(activity, 36))
+            )
         }
-        card.addView(
-            cancelBtn,
-            LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, dp(activity, 36))
-        )
 
         dialog.setContentView(wrapCard(activity, card))
         dialog.setOnKeyListener { dlg, keyCode, event ->
@@ -256,7 +268,11 @@ object GrimoireDialog {
                 return@setOnKeyListener false
             }
             if (keyCode == KeyEvent.KEYCODE_BACK) {
+                if (mandatory && onBackOrCancel == null) {
+                    return@setOnKeyListener true
+                }
                 dlg.dismiss()
+                onBackOrCancel?.invoke()
                 return@setOnKeyListener true
             }
             if (keyCode == KeyEvent.KEYCODE_DPAD_UP ||
@@ -271,6 +287,77 @@ object GrimoireDialog {
             dlg.dismiss()
             onCaptured(keyCode)
             true
+        }
+
+        showImmersive(dialog)
+        return dialog
+    }
+
+    fun showNotice(
+        activity: Activity,
+        title: String,
+        message: String,
+        buttonLabel: String = "Aceptar",
+        mandatory: Boolean = false,
+        onAccept: (() -> Unit)? = null
+    ): Dialog {
+        val dialog = createBaseDialog(activity)
+        if (mandatory) {
+            dialog.setCancelable(false)
+            dialog.setCanceledOnTouchOutside(false)
+        }
+        val card = buildCardContainer(activity)
+        addHeader(activity, card, title, null)
+
+        val msgView = TextView(activity).apply {
+            text = message
+            gravity = Gravity.CENTER
+            setTextColor(Color.parseColor(TrinidadTheme.TEXT_IVORY))
+            setTextSize(TypedValue.COMPLEX_UNIT_SP, 13f)
+            setPadding(dp(activity, 6), dp(activity, 8), dp(activity, 6), dp(activity, 14))
+        }
+        card.addView(msgView)
+
+        val okBtn = Button(activity).apply {
+            text = buttonLabel
+            isAllCaps = false
+            setTextColor(Color.parseColor("#1A1205"))
+            setTextSize(TypedValue.COMPLEX_UNIT_SP, 13f)
+            setTypeface(typeface, Typeface.BOLD)
+            background = TrinidadTheme.goldSelectedButtonDrawable(activity, radiusDp = 10f)
+            setOnClickListener {
+                dialog.dismiss()
+                onAccept?.invoke()
+            }
+        }
+        card.addView(
+            okBtn,
+            LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, dp(activity, 40))
+        )
+
+        dialog.setContentView(wrapCard(activity, card))
+        dialog.setOnKeyListener { dlg, keyCode, event ->
+            if (event.action != KeyEvent.ACTION_DOWN || event.repeatCount != 0) {
+                return@setOnKeyListener false
+            }
+            when (keyCode) {
+                KeyEvent.KEYCODE_BUTTON_A,
+                KeyEvent.KEYCODE_BUTTON_START,
+                KeyEvent.KEYCODE_ENTER,
+                KeyEvent.KEYCODE_DPAD_CENTER -> {
+                    dlg.dismiss()
+                    onAccept?.invoke()
+                    true
+                }
+                KeyEvent.KEYCODE_BUTTON_B, KeyEvent.KEYCODE_BACK -> {
+                    if (!mandatory) {
+                        dlg.dismiss()
+                        onAccept?.invoke()
+                    }
+                    true
+                }
+                else -> false
+            }
         }
 
         showImmersive(dialog)

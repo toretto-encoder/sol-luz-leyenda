@@ -89,6 +89,13 @@ class BsoPlayer(private val context: Context) {
     private var pendingRestoreTrackId: Int = 0
     private var pendingRestoreElapsedMs: Long = 0L
 
+    data class FolderSelectionResult(
+        val accepted: Boolean,
+        val matchedCount: Int,
+        val totalCount: Int,
+        val detectedOtherSlot: GameSlot? = null
+    )
+
     fun isSlotSupported(slot: GameSlot): Boolean =
         slot == GameSlot.SOLEIL || slot == GameSlot.STORY_OF_THOR || slot == GameSlot.LIGHT_CRUSADER
 
@@ -98,13 +105,15 @@ class BsoPlayer(private val context: Context) {
     fun isRemasteredEnabledFor(slot: GameSlot): Boolean =
         hasFolderConfigured(slot) && prefs.getBoolean(prefKeyEnabled(slot), false)
 
+    fun totalTracksFor(slot: GameSlot): Int = when (slot) {
+        GameSlot.SOLEIL -> SOLEIL_TRACKS.size
+        GameSlot.STORY_OF_THOR -> THOR_TRACKS.size
+        GameSlot.LIGHT_CRUSADER -> LIGHT_CRUSADER_TRACKS.size
+    }
+
     fun loadForSlot(slot: GameSlot) {
         activeSlot = slot
-        totalTrackCount = when (slot) {
-            GameSlot.SOLEIL -> SOLEIL_TRACKS.size
-            GameSlot.STORY_OF_THOR -> THOR_TRACKS.size
-            GameSlot.LIGHT_CRUSADER -> LIGHT_CRUSADER_TRACKS.size
-        }
+        totalTrackCount = totalTracksFor(slot)
         remasteredEnabled = prefs.getBoolean(prefKeyEnabled(slot), false)
         volumePercent = prefs.getInt(prefKeyVolume(slot), defaultVolumeFor(slot)).coerceIn(0, 100)
         folderUriString = prefs.getString(prefKeyFolder(slot), null)
@@ -126,7 +135,38 @@ class BsoPlayer(private val context: Context) {
         stopActiveStream()
     }
 
-    fun setFolderUri(slot: GameSlot, treeUri: Uri): Int {
+    fun validateAndSetFolderUri(slot: GameSlot, treeUri: Uri): FolderSelectionResult {
+        val total = totalTracksFor(slot)
+        val foundFiles = mutableMapOf<String, Uri>()
+        try {
+            val rootDocId = DocumentsContract.getTreeDocumentId(treeUri)
+            scanDirectoryDocuments(treeUri, rootDocId, foundFiles, allowSubdirs = true)
+        } catch (_: Throwable) {
+            return FolderSelectionResult(accepted = false, matchedCount = 0, totalCount = total)
+        }
+
+        val targetMatches = countMatchesForSlot(slot, foundFiles)
+        var bestOtherSlot: GameSlot? = null
+        var bestOtherMatches = 0
+        for (other in GameSlot.values()) {
+            if (other == slot) continue
+            val m = countMatchesForSlot(other, foundFiles)
+            if (m > bestOtherMatches) {
+                bestOtherMatches = m
+                bestOtherSlot = other
+            }
+        }
+
+        // Rechazar si no hay pistas válidas del juego elegido o si claramente pertenece a otro juego de la trilogía
+        if (targetMatches == 0 || (bestOtherMatches > targetMatches && bestOtherMatches >= 2)) {
+            return FolderSelectionResult(
+                accepted = false,
+                matchedCount = targetMatches,
+                totalCount = total,
+                detectedOtherSlot = if (bestOtherMatches >= 2) bestOtherSlot else null
+            )
+        }
+
         try {
             val flags = Intent.FLAG_GRANT_READ_URI_PERMISSION
             context.contentResolver.takePersistableUriPermission(treeUri, flags)
@@ -136,19 +176,17 @@ class BsoPlayer(private val context: Context) {
         val uriStr = treeUri.toString()
         prefs.edit()
             .putString(prefKeyFolder(slot), uriStr)
+            .putBoolean(prefKeyEnabled(slot), true)
             .apply()
 
         if (slot == activeSlot) {
             folderUriString = uriStr
-            val count = rescanFolderSync(slot, treeUri)
-            if (count > 0 && !remasteredEnabled) {
-                setRemasteredEnabled(true)
-            } else {
-                refreshPlaybackState()
-            }
-            return count
+            val count = populateMatchesForSlot(slot, foundFiles)
+            remasteredEnabled = true
+            refreshPlaybackState()
+            return FolderSelectionResult(accepted = true, matchedCount = count, totalCount = total)
         }
-        return 0
+        return FolderSelectionResult(accepted = true, matchedCount = targetMatches, totalCount = total)
     }
 
     fun clearFolder(slot: GameSlot) {
@@ -872,25 +910,31 @@ class BsoPlayer(private val context: Context) {
         }
     }
 
-    private fun rescanFolderSync(slot: GameSlot, treeUri: Uri): Int {
-        matchedUris.clear()
-        matchedTrackCount = 0
-        val specs = when (slot) {
-            GameSlot.SOLEIL -> SOLEIL_TRACKS
-            GameSlot.STORY_OF_THOR -> THOR_TRACKS
-            GameSlot.LIGHT_CRUSADER -> LIGHT_CRUSADER_TRACKS
-        }
+    private fun specsForSlot(slot: GameSlot): List<TrackSpec> = when (slot) {
+        GameSlot.SOLEIL -> SOLEIL_TRACKS
+        GameSlot.STORY_OF_THOR -> THOR_TRACKS
+        GameSlot.LIGHT_CRUSADER -> LIGHT_CRUSADER_TRACKS
+    }
 
-        val foundFiles = mutableMapOf<String, Uri>()
-        try {
-            val rootDocId = DocumentsContract.getTreeDocumentId(treeUri)
-            scanDirectoryDocuments(treeUri, rootDocId, foundFiles, allowSubdirs = true)
-        } catch (_: Throwable) {
-            return 0
-        }
-
+    private fun countMatchesForSlot(slot: GameSlot, foundFiles: Map<String, Uri>): Int {
         var count = 0
-        for (spec in specs) {
+        for (spec in specsForSlot(slot)) {
+            var uri = foundFiles[normalizeTrackName(spec.canonicalName)]
+            if (uri == null) {
+                for (alias in spec.aliases) {
+                    uri = foundFiles[normalizeTrackName(alias)]
+                    if (uri != null) break
+                }
+            }
+            if (uri != null) count++
+        }
+        return count
+    }
+
+    private fun populateMatchesForSlot(slot: GameSlot, foundFiles: Map<String, Uri>): Int {
+        matchedUris.clear()
+        var count = 0
+        for (spec in specsForSlot(slot)) {
             var uri = foundFiles[normalizeTrackName(spec.canonicalName)]
             if (uri == null) {
                 for (alias in spec.aliases) {
@@ -905,6 +949,21 @@ class BsoPlayer(private val context: Context) {
         }
         matchedTrackCount = count
         return count
+    }
+
+    private fun rescanFolderSync(slot: GameSlot, treeUri: Uri): Int {
+        matchedUris.clear()
+        matchedTrackCount = 0
+
+        val foundFiles = mutableMapOf<String, Uri>()
+        try {
+            val rootDocId = DocumentsContract.getTreeDocumentId(treeUri)
+            scanDirectoryDocuments(treeUri, rootDocId, foundFiles, allowSubdirs = true)
+        } catch (_: Throwable) {
+            return 0
+        }
+
+        return populateMatchesForSlot(slot, foundFiles)
     }
 
     private fun scanDirectoryDocuments(

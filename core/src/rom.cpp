@@ -1187,6 +1187,16 @@ void RomImage::applyLightCrusaderRuntimePatches() {
         patchWord16(0x0003AEU, 0x4E71U); // nop
     }
 
+    // 0b) Idioma por defecto en Español (lang 3 = ESPANOL) cuando la SRAM es nueva:
+    //     En 0x000342 la ROM europea inicializa $FFFFF0 = 0x0001 (ENGLISH); cambiándolo a 0x0003
+    //     (ESPANOL), si la SRAM aún no tiene idioma guardado (0xFF), arranca directamente en español.
+    //     Si el jugador cambia el idioma en el menú IDIOMA, su elección en SRAM se respeta.
+    if (read16(0x000342U) == 0x31FCU &&
+        read16(0x000344U) == 0x0001U &&
+        read16(0x000346U) == 0xFFF0U) {
+        patchWord16(0x000344U, 0x0003U);
+    }
+
     // Verificar espacio libre en cola de ROM (0x1FFD00..0x1FFD80) para helpers seguros de Fase 7B.
     bool tailFree = (data_.size() >= 0x200000U);
     if (tailFree) {

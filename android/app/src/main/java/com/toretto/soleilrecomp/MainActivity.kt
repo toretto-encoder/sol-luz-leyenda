@@ -94,7 +94,7 @@ class MainActivity : Activity() {
     private var activeMode: AspectMode = AspectMode.RATIO_4_3
     private var aspectAutoMode: Boolean = true
     private var activeVisualFilter: VisualFilterMode = VisualFilterMode.NONE
-    private var activeHapticIntensity: HapticIntensity = HapticIntensity.OFF
+    private var activeHapticIntensity: HapticIntensity = HapticIntensity.MEDIUM
     private var showTouchControls = true
     @Volatile
     private var isFullscreen = false
@@ -319,6 +319,11 @@ class MainActivity : Activity() {
         updateControlsVisibility()
         showLauncher(true)
         applySystemBarsVisibility(true)
+        rootFrame.post {
+            if (!isFinishing && !isDestroyed) {
+                checkInitialControlSetup()
+            }
+        }
     }
 
     private fun disableSystemHighlight(view: View) {
@@ -545,7 +550,7 @@ class MainActivity : Activity() {
         filterMenuButton = createGrimoireButton("Filtro: Nítido", "#FDE68A") {
             openVisualFilterMenu()
         }
-        hapticMenuButton = createGrimoireButton("Vibración: Off", "#A5F3FC") {
+        hapticMenuButton = createGrimoireButton("Vibración: Media", "#A5F3FC") {
             openHapticMenu()
         }
         val row2b = LinearLayout(this).apply {
@@ -1555,6 +1560,7 @@ class MainActivity : Activity() {
             views.medallionView.scaleY = targetScale
             views.medallionView.alpha = if (isSelected) 1.0f else 0.88f
 
+            val hasBsoFolder = bsoPlayer.hasFolderConfigured(slot)
             val hasBsoRemastered = bsoPlayer.isRemasteredEnabledFor(slot)
             views.bsoButton.text = if (hasBsoRemastered) "BSO♪" else "BSO"
             views.bsoButton.setTextColor(
@@ -1564,7 +1570,9 @@ class MainActivity : Activity() {
 
             if (romExists) {
                 views.statusView.text = when {
-                    isSuspendedHere -> "Partida en pausa"
+                    isSuspendedHere -> if (hasBsoFolder) "Partida en pausa · BSO lista" else "Partida en pausa"
+                    hasBsoFolder && sramExists -> "ROM y BSO listas · Guardada"
+                    hasBsoFolder -> "ROM lista · BSO lista"
                     sramExists -> "ROM lista · Partida guardada"
                     else -> "ROM lista"
                 }
@@ -1575,7 +1583,7 @@ class MainActivity : Activity() {
                 views.playButton.setTextColor(TrinidadTheme.gemButtonTextColor(slot))
                 views.playButton.background = TrinidadTheme.playButtonDrawable(this, slot, romReady = true)
             } else {
-                views.statusView.text = "Sin ROM"
+                views.statusView.text = if (hasBsoFolder) "Sin ROM · BSO lista" else "Sin ROM"
                 views.statusView.setTextColor(Color.parseColor(TrinidadTheme.TEXT_MUTED))
                 views.playButton.text = "Elegir"
                 views.playButton.setTextColor(Color.parseColor(TrinidadTheme.TEXT_IVORY))
@@ -1785,11 +1793,7 @@ class MainActivity : Activity() {
             }
             return
         }
-        if (suspendedSessionSlot != null && viewportView.withEngineLock { engine.isRomLoaded() }) {
-            resumeSuspendedSession()
-            return
-        }
-        super.onBackPressed()
+        // En el Launcher no se sale de la app con Atrás / B; solo mediante el botón Salir.
     }
 
     override fun onResume() {
@@ -2069,7 +2073,15 @@ class MainActivity : Activity() {
                             return true
                         }
                     }
+                    KeyEvent.KEYCODE_BUTTON_B, KeyEvent.KEYCODE_BACK -> {
+                        // Nunca salir del Launcher al pulsar B o Atrás (solo botón Salir).
+                        return true
+                    }
                 }
+            } else if (event.action == KeyEvent.ACTION_UP &&
+                (event.keyCode == KeyEvent.KEYCODE_BUTTON_B || event.keyCode == KeyEvent.KEYCODE_BACK)
+            ) {
+                return true
             }
             return super.dispatchKeyEvent(event)
         }
@@ -2740,6 +2752,89 @@ class MainActivity : Activity() {
                     openButtonRemapMenu(0)
                 }
             }
+        }
+    }
+
+    private fun isInitialControlsMapped(): Boolean {
+        val prefs = getSharedPreferences(PREFS_NAME, MODE_PRIVATE)
+        if (prefs.getBoolean(KEY_INITIAL_CONTROLS_MAPPED, false)) {
+            return true
+        }
+        // Si ya hay botones personalizados de una instalación previa, marcar como completado.
+        if (customKeyA != KEY_UNSET || customKeyB != KEY_UNSET || customKeyC != KEY_UNSET) {
+            prefs.edit().putBoolean(KEY_INITIAL_CONTROLS_MAPPED, true).apply()
+            return true
+        }
+        return false
+    }
+
+    private fun markInitialControlsMapped() {
+        getSharedPreferences(PREFS_NAME, MODE_PRIVATE)
+            .edit()
+            .putBoolean(KEY_INITIAL_CONTROLS_MAPPED, true)
+            .apply()
+    }
+
+    private fun checkInitialControlSetup() {
+        if (isInitialControlsMapped()) return
+        GrimoireDialog.showNotice(
+            activity = this,
+            title = "Configuración inicial de controles",
+            message = "Antes de empezar, configura los botones de tu consola (A, B, C, X, Y, Z, Start y Menú).\n\nEsta configuración será global para Soleil, The Story of Thor y Light Crusader.",
+            buttonLabel = "Configurar controles",
+            mandatory = true
+        ) {
+            runMandatoryInitialControlWizard(0)
+        }
+    }
+
+    private fun runMandatoryInitialControlWizard(step: Int) {
+        val steps = arrayOf(
+            Triple(SLOT_A, "Paso 1/8 · Botón A (Mega Drive)", false),
+            Triple(SLOT_B, "Paso 2/8 · Botón B (Mega Drive)", false),
+            Triple(SLOT_C, "Paso 3/8 · Botón C (Mega Drive)", false),
+            Triple(SLOT_X, "Paso 4/8 · Botón X (6 botones)", true),
+            Triple(SLOT_Y, "Paso 5/8 · Botón Y (6 botones)", true),
+            Triple(SLOT_Z, "Paso 6/8 · Botón Z (6 botones)", true),
+            Triple(SLOT_START, "Paso 7/8 · Botón Start", false),
+            Triple(SLOT_MENU, "Paso 8/8 · Abrir / Cerrar Menú", false)
+        )
+        if (step !in steps.indices) {
+            clearAllGameActionOverrides()
+            markInitialControlsMapped()
+            Toast.makeText(this, "¡Controles globales configurados!", Toast.LENGTH_SHORT).show()
+            return
+        }
+        val (slotId, title, optional) = steps[step]
+        val hint = if (optional) {
+            "Pulsa el botón físico de tu consola.\nSi no tienes este botón, pulsa «Omitir»."
+        } else if (step > 0) {
+            "Pulsa el botón físico de tu consola.\n(Atrás para volver al paso anterior)"
+        } else {
+            "Pulsa ahora el botón físico de tu consola."
+        }
+        GrimoireDialog.showCaptureButton(
+            activity = this,
+            title = title,
+            message = hint,
+            cancelLabel = when {
+                optional -> "Omitir este botón"
+                step > 0 -> "Paso anterior"
+                else -> null
+            },
+            mandatory = true,
+            onBackOrCancel = when {
+                optional -> {
+                    { runMandatoryInitialControlWizard(step + 1) }
+                }
+                step > 0 -> {
+                    { runMandatoryInitialControlWizard(step - 1) }
+                }
+                else -> null
+            }
+        ) { code ->
+            assignCustomKey(slotId, code, showToast = false)
+            runMandatoryInitialControlWizard(step + 1)
         }
     }
 
@@ -3560,19 +3655,33 @@ class MainActivity : Activity() {
             val treeUri = data?.data
             if (treeUri != null) {
                 val targetSlot = pendingBsoPickerSlot
-                val matched = bsoPlayer.setFolderUri(targetSlot, treeUri)
+                val res = bsoPlayer.validateAndSetFolderUri(targetSlot, treeUri)
+                if (!res.accepted) {
+                    val other = res.detectedOtherSlot
+                    val errorMsg = if (other != null) {
+                        "Has seleccionado la carpeta de BSO de ${other.title}, no la de ${targetSlot.title}.\n\nElige la carpeta correcta con las pistas .ogg de ${targetSlot.title}."
+                    } else {
+                        "No se encontraron pistas .ogg válidas de ${targetSlot.title} en esa carpeta.\n\nComprueba que has seleccionado la carpeta correcta."
+                    }
+                    GrimoireDialog.showNotice(
+                        activity = this,
+                        title = "Carpeta de BSO incorrecta",
+                        message = errorMsg,
+                        buttonLabel = "Entendido"
+                    )
+                    return
+                }
                 if (!isLauncherVisible && targetSlot == activeSlot) {
                     syncBsoMuteImmediate()
                     updateBsoButton()
                 } else {
                     refreshLauncherCards()
                 }
-                val msg = if (matched > 0) {
-                    "Carpeta BSO guardada: $matched/${bsoPlayer.totalTrackCount} pistas .ogg detectadas."
-                } else {
-                    "Carpeta guardada, pero no se encontraron pistas .ogg de ${targetSlot.title}."
-                }
-                Toast.makeText(this, msg, Toast.LENGTH_LONG).show()
+                Toast.makeText(
+                    this,
+                    "BSO de ${targetSlot.title} lista (${res.matchedCount}/${res.totalCount} pistas .ogg).",
+                    Toast.LENGTH_LONG
+                ).show()
                 openBsoDialogForSlot(targetSlot)
             }
         } else if (requestCode == REQUEST_PICK_AVATAR && resultCode == RESULT_OK) {
@@ -4033,6 +4142,24 @@ class MainActivity : Activity() {
         }
     }
 
+    private fun detectMegaDriveRomSlot(bytes: ByteArray): Pair<Boolean, GameSlot?> {
+        if (bytes.size < 0x200) return false to null
+        // Soportar ROM binaria estándar (.md/.bin/.gen) o interleaved (.smd de 512 bytes de cabecera)
+        val hasSegaDirect = String(bytes, 0x100, 16, Charsets.ISO_8859_1).contains("SEGA", ignoreCase = true)
+        val isSmd = !hasSegaDirect && bytes.size > 0x200 && ((bytes.size - 0x200) % 0x4000 == 0) &&
+            (bytes[8].toInt() and 0xFF) == 0xAA && (bytes[9].toInt() and 0xFF) == 0xBB
+        if (!hasSegaDirect && !isSmd) return false to null
+        if (!hasSegaDirect) return true to null
+        val titles = String(bytes, 0x120, 96, Charsets.ISO_8859_1).uppercase()
+        val detected = when {
+            titles.contains("SOLEIL") || titles.contains("CRUSADER OF CENTY") || titles.contains("RAGNA") -> GameSlot.SOLEIL
+            titles.contains("STORY OF THOR") || titles.contains("BEYOND OASIS") -> GameSlot.STORY_OF_THOR
+            titles.contains("LIGHT CRUSADER") -> GameSlot.LIGHT_CRUSADER
+            else -> null
+        }
+        return true to detected
+    }
+
     private fun importRomFromUri(slot: GameSlot, uri: Uri) {
         try {
             val bytes = contentResolver.openInputStream(uri)?.use { input ->
@@ -4040,6 +4167,33 @@ class MainActivity : Activity() {
             }
             if (bytes == null || bytes.isEmpty()) {
                 Toast.makeText(this, "No se pudo leer el archivo elegido.", Toast.LENGTH_LONG).show()
+                return
+            }
+            if (isLauncherVisible) {
+                val (valid, detectedSlot) = detectMegaDriveRomSlot(bytes)
+                if (!valid) {
+                    Toast.makeText(
+                        this,
+                        "El archivo elegido no parece una ROM válida de Mega Drive.",
+                        Toast.LENGTH_LONG
+                    ).show()
+                    return
+                }
+                savedRomFile(slot).writeBytes(bytes)
+                refreshLauncherCards()
+                if (detectedSlot != null && detectedSlot != slot) {
+                    Toast.makeText(
+                        this,
+                        "Aviso: esta ROM parece ser ${detectedSlot.title} (guardada en ${slot.title}).",
+                        Toast.LENGTH_LONG
+                    ).show()
+                } else {
+                    Toast.makeText(
+                        this,
+                        "ROM de ${slot.title} lista.",
+                        Toast.LENGTH_SHORT
+                    ).show()
+                }
                 return
             }
             loadAndStartSlot(slot, bytes, persistRom = true)
@@ -4351,7 +4505,7 @@ class MainActivity : Activity() {
     private fun loadVisualAndHapticPrefs() {
         val prefs = getSharedPreferences(PREFS_NAME, MODE_PRIVATE)
         loadVisualFilterForSlot(activeSlot)
-        activeHapticIntensity = HapticIntensity.fromId(prefs.getString(KEY_HAPTIC_INTENSITY, HapticIntensity.OFF.id))
+        activeHapticIntensity = HapticIntensity.fromId(prefs.getString(KEY_HAPTIC_INTENSITY, HapticIntensity.MEDIUM.id))
         hapticManager.intensity = activeHapticIntensity
         updateButtonStyles()
     }
@@ -5063,6 +5217,7 @@ class MainActivity : Activity() {
         private const val KEY_LAST_SCREEN_ASPECT = "last_screen_aspect_v1"
         private const val KEY_VISUAL_FILTER = "visual_filter_v1"
         private const val KEY_HAPTIC_INTENSITY = "haptic_intensity_v1"
+        private const val KEY_INITIAL_CONTROLS_MAPPED = "initial_controls_mapped_v1"
         private const val KEY_BIND_A = "bind_a"
         private const val KEY_BIND_B = "bind_b"
         private const val KEY_BIND_C = "bind_c"
