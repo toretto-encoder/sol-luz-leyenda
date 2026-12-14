@@ -1,6 +1,6 @@
 # Estado del Proyecto — Sol, Luz y Leyenda (Trilogía RPG Mega Drive para Android)
 
-> Última actualización: **Versión Final v1.0.0 (`versionCode = 151`, Fase 10 completada y verificada en consola Android: compilación Release ThinLTO + R8 + recursos WebP/MP3 optimizados, filtro Suavizado xBR-lite, validación estricta de ROM/BSO, configuración inicial de controles, Light Crusader en español sin pantalla SRAM y rendimiento 60 fps pulido al máximo)**. Motor gráfico/audio de los 3 juegos 100 % intacto.
+> Última actualización: **Versión v1.0.2 (`versionCode = 153`, verificada en Anbernic RG 477M, Retroid Pocket Classic, Anbernic RG Rotate y Retroid Pocket DUO: música del Launcher migrada a `MediaExtractor + MediaCodec + AudioTrack`, soporte nativo de BSO comprimidas en `.zip` y pantalla de bienvenida en primer arranque con autoimportación de las 3 ROMs y 3 BSO desde una única carpeta)**. Motor gráfico/audio de los 3 juegos 100 % intacto.
 
 ## 1. ROMs locales analizadas (NUNCA suben a GitHub — bloqueadas en `.gitignore`)
 - **`rom_local/Soleil (Spain).md`**: `2 MB` (`GM MK-01182-00`, oct 1994), binario directo, Región `'E'` (PAL → motor a 60 Hz), 3 botones (`'J'`), SRAM `8 KB` (`0x200001–0x203FFF`), checksum `0x9878`.
@@ -1135,6 +1135,15 @@
      - Conversión de fondo, medallones e iconos a **WebP** y re-codificación optimizada de `launcher_theme.mp3` (ahorro de **4,62 MB** en recursos sin pérdida visual perceptible).
      - Artefacto final **`sol-luz-leyenda-v1.0-release.apk`** (`versionCode = 151`, `versionName = "1.0.0"`).
 
+- **Actualización v1.0.1–v1.0.2 (verificada en Anbernic RG 477M — commit `df08618`):**
+  1. **Soporte nativo de BSO comprimidas en `.zip` (`BsoPlayer.kt`, `GrimoireDialog.kt`, `MainActivity.kt`):**
+     - Lectura directa en memoria (`ByteArrayMediaDataSource` + `ZipInputStream`) de las pistas `.ogg` dentro de archivos `.zip` (mantiene bucles exactos `LOOPSTART`/`LOOPLENGTH` y continuidad Original ↔ Remasterizada), coexistiendo con el modo clásico por carpeta. Botones **`Elegir .zip`** y **`Elegir carpeta`** en el diálogo BSO.
+  2. **Pantalla de bienvenida con autoimportación en primer arranque (`MainActivity.kt`, `GrimoireDialog.kt`):**
+     - Si es el primer arranque sin ROMs guardadas, permite elegir una única carpeta con las 3 ROMs (`.md`/`.bin`/`.gen`/`.smd` o `.zip`) y las 3 BSO (`.zip` o subcarpetas); detecta y asigna cada juego automáticamente (con resumen ✓ y opción `Hacerlo manual`), pasando después al mapeo global de controles y al Launcher listo para jugar.
+  3. **Motor de música del Launcher para Android 14+ / MediaTek (`LauncherMusicPlayer.kt`):**
+     - Migrado de `MediaPlayer` a `MediaExtractor + MediaCodec + AudioTrack` PCM leyendo `R.raw.launcher_theme` a memoria (mismo motor probado de las BSO remasterizadas), solucionando definitivamente el silencio en la Anbernic RG 477M con bucle infinito y fade-in/fade-out suaves.
+  4. **Release pública `v1.0.2`:** Artefacto **`sol-luz-leyenda-v1.0.2-release.apk`** (`versionCode = 153`, `versionName = "1.0.2"`).
+
 ## 3. Resumen del estado actual y hoja de ruta
 - **Launcher y juegos:** Pantalla **«Sol, Luz y Leyenda»** con *Soleil*, *The Story of Thor* y *Light Crusader* funcionando a 60 Hz, ROM y guardado SRAM independientes por juego (`soleil_save.srm`, `thor_save.srm`, `lightcrusader_save.srm`).
 - **Soleil (CERRADO DEFINITIVAMENTE AL 100 % — Fase 8O, commit `de1dd5a`):**
@@ -1149,7 +1158,7 @@
 - **Controles y rendimiento:** Hilo dedicado acoplado a VSync de 60 Hz, audio FM + PSG a 44.100 Hz estéreo, soporte físico y táctil de 3 y 6 botones (verificado en Retroid Pocket Classic `8:7`, Anbernic RG Rotate `1:1` y Retroid Pocket DUO `16:9`), remapeador `A/B/C` + `X/Y/Z/Mode`.
 - **Próximos pasos acordados (recta final de Fase 9 — Edición Definitiva «La Trinidad Dorada»):**
   - ✅ **Completados y verificados:** Diseño visual *La Trinidad Dorada* (Launcher adaptativo + Menú Grimorio + Controles globales y por juego + Mando Táctil Mega Drive + Pastilla flotante contextual + BSO navegable con mando, Fases 9A–9L), **Save States** con 5 ranuras/miniaturas/continuidad BSO (Fases 9M–9M2), **Música propia SUNO en el Launcher** + pastilla exacta en diálogos interactivos de *Light Crusader* (Fases 9M3–9M4), **Filtros visuales OpenGL ES 2.0 (7 modos por juego) + Vibración háptica contextual calibrada en los 3 juegos + fluidez 60 fps en Classic** (Fases 9N–9N13), **Sistema propio de logros offline** (156 logros oficiales RetroAchievements en castellano + capturas automáticas + timbre PlayStation + Perfil/Avatar Telegram + Tarjeta PNG compartible, Fases 9O–9O6) y **Backup `.sllbackup` entre consolas Android + blindaje anti-ráfaga de logros** (Fases 9P–9P2).
-  - ✅ **Proyecto completado — Versión Final v1.0.0 (`sol-luz-leyenda-v1.0-release.apk`):** Todas las fases (0 a 10) verificadas en hardware real (Retroid Pocket Classic `8:7`, Anbernic RG Rotate `1:1` y Retroid Pocket DUO `16:9`).
+  - ✅ **Proyecto completado — Versión estable v1.0.2 (`sol-luz-leyenda-v1.0.2-release.apk`):** Todas las fases y mejoras post-lanzamiento verificadas en hardware real (Anbernic RG 477M, Retroid Pocket Classic `8:7`, Anbernic RG Rotate `1:1` y Retroid Pocket DUO `16:9`). Repositorio público en `https://github.com/toretto-encoder/sol-luz-leyenda` con GitHub Releases automáticas.
 
 ## 4. Notas técnicas
 - En este PC Windows no hay Java/C++/CMake locales; toda la compilación de APK ocurre en **GitHub Actions** (`ubuntu-latest`).
