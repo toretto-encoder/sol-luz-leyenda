@@ -6,7 +6,8 @@ enum class AspectMode(val id: Int, val label: String) {
     RATIO_4_3(0, "4:3"),
     RATIO_16_9(1, "16:9"),
     RATIO_8_7(2, "8:7"),
-    RATIO_1_1(3, "1:1")
+    RATIO_1_1(3, "1:1"),
+    RATIO_16_10(4, "16:10")
 }
 
 enum class GameSlot(

@@ -25,6 +25,8 @@ soleil::AspectRatioMode toAspectMode(jint mode) {
             return soleil::AspectRatioMode::Ratio8_7;
         case 3:
             return soleil::AspectRatioMode::Ratio1_1;
+        case 4:
+            return soleil::AspectRatioMode::Ratio16_10;
         default:
             return soleil::AspectRatioMode::Ratio4_3;
     }

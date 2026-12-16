@@ -4619,7 +4619,8 @@ class MainActivity : Activity() {
         return when {
             screenRatio <= 1.07f -> AspectMode.RATIO_1_1   // ej. Anbernic RG Rotate (720x720)
             screenRatio <= 1.24f -> AspectMode.RATIO_8_7   // ej. Retroid Pocket Classic (1240x1080)
-            screenRatio <= 1.50f -> AspectMode.RATIO_4_3   // ej. Retroid Pocket DUO inferior 4:3
+            screenRatio <= 1.47f -> AspectMode.RATIO_4_3   // ej. Retroid Pocket DUO inferior 4:3
+            screenRatio <= 1.69f -> AspectMode.RATIO_16_10 // ej. Steam Deck (1280x800) / tablets 16:10
             else -> AspectMode.RATIO_16_9                  // ej. Retroid Pocket DUO superior 16:9
         }
     }
@@ -4862,6 +4863,7 @@ class MainActivity : Activity() {
         val items = listOf(
             "Auto — Pantalla actual (${detected.label})" + if (aspectAutoMode) "  ✓" else "",
             "4:3 — Clásico Mega Drive" + if (!aspectAutoMode && activeMode == AspectMode.RATIO_4_3) "  ✓" else "",
+            "16:10 — Steam Deck / Panorámico" + if (!aspectAutoMode && activeMode == AspectMode.RATIO_16_10) "  ✓" else "",
             "16:9 — Panorámico" + if (!aspectAutoMode && activeMode == AspectMode.RATIO_16_9) "  ✓" else "",
             "8:7 — Pantalla casi cuadrada" + if (!aspectAutoMode && activeMode == AspectMode.RATIO_8_7) "  ✓" else "",
             "1:1 — Pantalla cuadrada" + if (!aspectAutoMode && activeMode == AspectMode.RATIO_1_1) "  ✓" else ""
@@ -4875,9 +4877,10 @@ class MainActivity : Activity() {
             when (which) {
                 0 -> enableAutoAspectMode()
                 1 -> { aspectAutoMode = false; saveAspectAutoPref(false); selectAspectMode(AspectMode.RATIO_4_3) }
-                2 -> { aspectAutoMode = false; saveAspectAutoPref(false); selectAspectMode(AspectMode.RATIO_16_9) }
-                3 -> { aspectAutoMode = false; saveAspectAutoPref(false); selectAspectMode(AspectMode.RATIO_8_7) }
-                4 -> { aspectAutoMode = false; saveAspectAutoPref(false); selectAspectMode(AspectMode.RATIO_1_1) }
+                2 -> { aspectAutoMode = false; saveAspectAutoPref(false); selectAspectMode(AspectMode.RATIO_16_10) }
+                3 -> { aspectAutoMode = false; saveAspectAutoPref(false); selectAspectMode(AspectMode.RATIO_16_9) }
+                4 -> { aspectAutoMode = false; saveAspectAutoPref(false); selectAspectMode(AspectMode.RATIO_8_7) }
+                5 -> { aspectAutoMode = false; saveAspectAutoPref(false); selectAspectMode(AspectMode.RATIO_1_1) }
             }
             if (!isFullscreen) {
                 refreshGrimoireFocusVisuals()
