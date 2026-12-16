@@ -4353,7 +4353,13 @@ void Vdp::renderScanline(int mdY, uint8_t* rgbaOut, int outW, int outH) const {
                 const bool isThorHudSpr = useThorExt && highPrio &&
                                           ((baseTile >= 0x0781U && baseTile <= 0x07A7U) || baseTile == 0x05C7U);
                 if (thorWidenHud && isThorHudSpr) {
-                    sprX += (sprX < 160) ? -offsetX : offsetX;
+                    // Anclar solo sprites del HUD lateral real ([-24..16] izq, [288..328] der),
+                    // sin partir textos centrados que reutilizan la misma zona de tiles (ej. "PRESS" / "START BUTTON" en modo demo).
+                    if (sprX <= 40) {
+                        sprX -= offsetX;
+                    } else if (sprX >= 272) {
+                        sprX += offsetX;
+                    }
                 }
 
                 const int sy = mdY - sprY;

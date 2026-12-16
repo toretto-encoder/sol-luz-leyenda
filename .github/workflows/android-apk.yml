@@ -15,7 +15,7 @@ permissions:
 
 jobs:
   build-release-apk:
-    name: Compilar APK Release (v1.0.3)
+    name: Compilar APK Release (v1.0.4)
     runs-on: ubuntu-latest
 
     steps:
@@ -148,14 +148,14 @@ jobs:
         run: |
           set -euo pipefail
           mkdir -p dist
-          cp android/app/build/outputs/apk/release/app-release.apk dist/sol-luz-leyenda-v1.0.3-release.apk
-          ls -lh dist/sol-luz-leyenda-v1.0.3-release.apk
+          cp android/app/build/outputs/apk/release/app-release.apk dist/sol-luz-leyenda-v1.0.4-release.apk
+          ls -lh dist/sol-luz-leyenda-v1.0.4-release.apk
 
       - name: Subir APK como artefacto descargable
         uses: actions/upload-artifact@v4
         with:
-          name: sol-luz-leyenda-v1.0.3-release-apk
-          path: dist/sol-luz-leyenda-v1.0.3-release.apk
+          name: sol-luz-leyenda-v1.0.4-release-apk
+          path: dist/sol-luz-leyenda-v1.0.4-release.apk
           retention-days: 30
 
       - name: Publicar GitHub Release automatica (tags v*)
@@ -167,16 +167,15 @@ jobs:
           set -euo pipefail
           TAG="${GITHUB_REF_NAME}"
           cat <<'EOF' > dist/release-notes.md
-          Lanzamiento **v1.0.3** de **Sol, Luz y Leyenda (La Trinidad Dorada)** para Android:
-          - Nueva relación de aspecto nativa **16:10** (`384×224` en H40 / `308×224` en H32) sin estiramiento ni recortes, pensada para **Steam Deck** y tablets/consolas 16:10, compatible con los 3 juegos (*Soleil*, *The Story of Thor* y *Light Crusader*).
-          - Autodetección de pantallas `16:10` en el modo **Auto** y opción manual `16:10 — Steam Deck / Panorámico` en el menú de relación de aspecto.
+          Lanzamiento **v1.0.4** de **Sol, Luz y Leyenda (La Trinidad Dorada)** para Android:
+          - **The Story of Thor (`16:9` y `16:10`):** Corregido el recorte/separación del texto centrado `"PRESS"` / `"START BUTTON"` durante la demostración inicial, restringiendo el anclaje lateral del HUD exclusivamente a los sprites ubicados en los bordes izquierdo y derecho.
 
-          **Instalación:** Descarga e instala `sol-luz-leyenda-v1.0.3-release.apk` (actualiza directamente sobre versiones anteriores conservando tus partidas, logros y BSO).
+          **Instalación:** Descarga e instala `sol-luz-leyenda-v1.0.4-release.apk` (actualiza directamente sobre versiones anteriores conservando tus partidas, logros y BSO).
           EOF
           if gh release view "${TAG}" >/dev/null 2>&1; then
-            gh release upload "${TAG}" dist/sol-luz-leyenda-v1.0.3-release.apk --clobber
+            gh release upload "${TAG}" dist/sol-luz-leyenda-v1.0.4-release.apk --clobber
           else
-            gh release create "${TAG}" dist/sol-luz-leyenda-v1.0.3-release.apk \
+            gh release create "${TAG}" dist/sol-luz-leyenda-v1.0.4-release.apk \
               --title "Sol, Luz y Leyenda ${TAG} — La Trinidad Dorada" \
               --notes-file dist/release-notes.md
           fi
