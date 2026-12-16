@@ -15,7 +15,7 @@
 **Soleil** · **The Story of Thor** · **Light Crusader**
 
 <p>
-  <img src="https://img.shields.io/badge/Versión-1.0.2-D4AF37?style=for-the-badge" alt="Versión 1.0.2" />
+  <img src="https://img.shields.io/badge/Versión-1.0.3-D4AF37?style=for-the-badge" alt="Versión 1.0.3" />
   <img src="https://img.shields.io/badge/Plataforma-Android-3DDC84?style=for-the-badge&logo=android&logoColor=white" alt="Android" />
   <img src="https://img.shields.io/badge/Motor-C%2B%2B20%20%7C%20Kotlin%20%7C%20OpenGL%20ES%202.0-1F4B99?style=for-the-badge" alt="Tech Stack" />
   <a href="LICENSE"><img src="https://img.shields.io/badge/Licencia-MIT-blue?style=for-the-badge" alt="Licencia MIT" /></a>
